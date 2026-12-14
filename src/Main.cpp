@@ -369,6 +369,17 @@ private:
                 }
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
             if (args.contains ("palette")) v.openPalette();
+            if (args.contains ("auto"))
+                if (auto* t = v.session.tracks()[1])
+                {
+                    t->state.setProperty ("d4wnAuto", true, nullptr);
+                    if (auto* vp = t->getVolumePlugin())
+                    {
+                        auto& cv = vp->volParam->getCurve();
+                        for (int k = 0; k < 5; ++k)
+                            cv.addPoint (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (k * 4.0)), vp->volParam->valueRange.convertFrom0to1 (k % 2 ? 0.4f : 0.8f), 0.0f, nullptr);
+                    }
+                }
             if (args.contains ("reorder"))
             {
                 auto ts = v.session.tracks();

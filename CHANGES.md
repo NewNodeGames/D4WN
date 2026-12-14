@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- Automation lanes: A on a track header opens a lane under it; pick any knob (volume, pan, every plugin knob), click for a point, drag to move, right-click to delete
+- Key editor: a VELOCITY lane under the notes - drag across to draw
+- Key editor TOOLS (Ableton 12 / FL Studio): chop, strum, arpeggiate, flam, reverse, invert, double / half speed, legato, random velocity
+- Ruler: drag to set the loop range; right-click: insert or delete a bar, insert / delete / duplicate the loop range
+- Zoom: G out, H in, Z fits the song (glue moved to Ctrl+J)
 - Mixer: drag a channel by its name onto another one to move it there (a line shows where); onto a COMP it still ducks
 - Arrangement: drag a track header up or down to move the track
 - SNAP on/off and the grid (bar, 1/4 ... 1/64, free) top left in the arrangement; the key editor follows it

@@ -96,7 +96,18 @@ private:
     te::Clip* sectionAt (Point<float>) const;
     int rowH() const { return compact ? 40 : 58; }
     Rectangle<int> lanes() const { return getLocalBounds().withTrimmedLeft (headerW).withTrimmedTop (rulerH); }
-    Rectangle<int> rowOf (int i) const { return { 0, rulerH + i * rowH() - scrollY, getWidth(), rowH() }; }
+    /* rows: each track, with its automation lane under it when shown (A on the header) */
+    static constexpr int autoH = 66;
+    bool autoShown (te::AudioTrack& t) const { return ! compact && (bool) t.state.getProperty ("d4wnAuto", false); }
+    int laneH (int i) const { auto* t = s.tracks()[i]; return t != nullptr && autoShown (*t) ? autoH : 0; }
+    int rowTop (int i) const { int y = rulerH - scrollY; for (int j = 0; j < i; ++j) y += rowH() + laneH (j); return y; }
+    Rectangle<int> rowOf (int i) const { return { 0, rowTop (i), getWidth(), rowH() }; }
+    Rectangle<int> laneOf (int i) const { return { 0, rowTop (i) + rowH(), getWidth(), laneH (i) }; }
+    Rectangle<float> autoChip (int i) const { auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * 32 - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
+    te::AutomatableParameter* autoParam (te::AudioTrack&) const;
+    void autoMenu (te::AudioTrack&);
+    int autoRow = -1, autoPoint = -1;
+    int autoAt (int row, Point<float>) const;
     Rectangle<int> addButton() const;
     float beatToX (double b) const { return (float) headerW + (float) (b - scrollBeats) * pxPerBeat; }
     double xToBeat (float x) const { return scrollBeats + (x - (float) headerW) / pxPerBeat; }
@@ -126,6 +137,8 @@ private:
     Rectangle<float> gridChip() const { return { 72, 4, 64, 19 }; }
     double snapX (float x, bool fine) const { const double b = xToBeat (x); return fine ? b : s.snapBeat (b); }
     void gridMenu();
+    void rulerMenu (double beat);
+    double rulerDown = 0;
     void clipMenu();
 public:
     void paintOverChildren (Graphics& g) override
@@ -138,7 +151,7 @@ public:
         }
         if (headerDropAt >= 0)
         {
-            const float y = (float) (rulerH + headerDropAt * rowH() - scrollY);
+            const float y = (float) rowTop (headerDropAt);
             g.setColour (theme::GLOW);
             g.fillRect (0.0f, y - 1.5f, (float) getWidth(), 3.0f);
         }
@@ -172,6 +185,7 @@ public:
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     void fitToScale();
     void humanize();
+    void tool (int id);
 private:
     Session& s;
     static constexpr int keyW = 64, headH = 28;
@@ -179,7 +193,11 @@ private:
     float topNote = 84.0f;               /* the pitch at the top edge */
     double grid = 0.25;                  /* in beats: follows the song's SNAP / GRID (free: 1/64) */
     void followGrid() { grid = s.snapOn() ? jmin (1.0, s.gridBeats()) : 0.0625; }
-    Rectangle<int> area() const { return getLocalBounds().withTrimmedLeft (keyW).withTrimmedTop (headH); }
+    static constexpr int velH = 70;      /* the velocity lane under the notes */
+    Rectangle<int> area() const { return getLocalBounds().withTrimmedLeft (keyW).withTrimmedTop (headH).withTrimmedBottom (velH); }
+    Rectangle<int> velLane() const { return getLocalBounds().withTrimmedLeft (keyW).removeFromBottom (velH); }
+    bool painting = false;               /* dragging in the velocity lane */
+    void paintVelocity (Point<float>);
     float beatToX (double b) const { return (float) keyW + (float) (b - scrollBeats) * pxPerBeat; }
     double xToBeat (float x) const { return scrollBeats + (x - (float) keyW) / pxPerBeat; }
     float noteToY (int n) const { return (float) headH + (topNote - (float) n) * noteH; }

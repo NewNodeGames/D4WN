@@ -372,7 +372,7 @@ void MainView::openPalette()
     add ("EDIT", "Redo", "Ctrl+Shift+Z", [this] { session.edit->getUndoManager().redo(); });
     add ("EDIT", "Duplicate clips", "Ctrl+D", [this] { session.duplicateClips (1); });
     add ("EDIT", "Split clips at the playhead", "Alt+X", [this] { session.splitClipsAtPlayhead(); });
-    add ("EDIT", "Glue clips", "G", [this] { session.glueClips(); });
+    add ("EDIT", "Glue clips", "Ctrl+J", [this] { session.glueClips(); });
     add ("EDIT", "Quantize clips", "Q", [this] { session.quantizeClips (0.25); });
     add ("TRACK", "Audio track (mic, guitar, hardware)", "", [this] { session.addAudioTrack(); session.changed(); });
     add ("TRACK", "Bounce the selected track to audio", "", [this] { if (auto* t = session.selectedTrack()) session.bounceInPlace (*t); });
@@ -397,6 +397,8 @@ void MainView::openPalette()
     add ("KEYS", "Piano roll: frame select", "Ctrl+drag", {});
     add ("KEYS", "Arrangement: copy a clip", "Alt+drag", {});
     add ("KEYS", "Clips: mute", "Shift+M", {});
+    add ("KEYS", "Zoom out / in / fit the song", "G / H / Z", {});
+    add ("KEYS", "Loop range: drag in the ruler", "", {});
     palette = std::make_unique<CommandPalette> (c, [this] { MessageManager::callAsync ([this] { palette.reset(); grabKeyboardFocus(); }); });
     addAndMakeVisible (*palette);
     palette->setBounds (getLocalBounds());

@@ -30,12 +30,17 @@ make a chord clip with smooth voicings, or fit MIDI clips to the chords).
 
 Editing like Cubase: Ctrl+click or drag a frame to select more, Alt+drag copies, right-click a clip for cut / copy /
 paste / duplicate / repeat / split / glue / mute / quantize / transpose / legato / rename / colour.
-Ctrl+C, X, V, **D**, Del, Alt+X (split), Shift+M (mute), G (glue).
+Ctrl+C, X, V, **D**, Del, Alt+X (split), Shift+M (mute), Ctrl+J (glue), G / H / Z (zoom).
 
 Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,
 right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **INSTRUMENTS** and **EFFECTS** as icons. Click: a new track / onto the selected track; drag onto a track. Right-click a plugin: favourite, add to your own folders (BASS, PADS ...), hide it. Every plugin menu shows your folders first.
 
 Key editor extras: the scale lights up, ghost notes of the other tracks, move into the scale, humanize. Track right-click: duplicate, bounce to audio.
+
+## Automation
+**A** on a track header opens its automation lane. Click the name to pick a knob (volume, pan, any plugin knob). Click: a point, drag: move it, right-click: delete it. Shift: without the grid.
+
+Ruler: drag for the loop range, right-click to insert or delete bars. **G / H / Z**: zoom out, in, fit.
 
 ## MOD
 Modulators per track, like Bitwig: **LFO**, **STEPS** (draw them), **RANDOM**, **FOLLOW** (the track's loudness),
