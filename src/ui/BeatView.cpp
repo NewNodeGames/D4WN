@@ -25,7 +25,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         c->insertNewChannel (i);
         if (auto* ch = c->getChannels()[i])
         {
-            ch->noteNumber = 60 + i;
+            ch->noteNumber = s.freeLaneNote();
             ch->name = "Channel " + String (i + 1);
         }
         s.changed();
@@ -110,6 +110,27 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     steps32.setTooltip ("32 steps: two bars");
     random.setTooltip ("Throw the dice on the whole pattern");
     addCh.setTooltip ("Add a channel; right-click its name to load a sample");
+    const char* tabTips[4] = { "STEP: velocity, chance, length and sound locks of the selected step",
+                               "SAMPLE: the selected lane's sample - region, reverse, tune, slicer",
+                               "SHAPE: envelope, filter and drive of the selected lane",
+                               "PLAY: choke group, one shot / gate, swing, duplicate, own track" };
+    for (int i = 0; i < 4; ++i)
+    {
+        addAndMakeVisible (tabBtn[i]);
+        tabBtn[i].textHeight = 11.0f;
+        tabBtn[i].setTooltip (tabTips[i]);
+        tabBtn[i].isOn = [this, i] { return tab == i; };
+        tabBtn[i].onClick = [this, i] {
+            tab = i;
+            if (i > 0) { s.ensureKit(); lanePanel->page = i; lanePanel->update(); }
+            for (auto& b : tabBtn) b.repaint();
+            resized(); repaint(); };
+    }
+    lanePanel = std::make_unique<LanePanel> (s);
+    lanePanel->lane = [this] { return selCh; };
+    lanePanel->onLoad = [this] { chooseSample (selCh); };
+    lanePanel->onSlice = [this] (const File& f) { SliceDialog::open (s, f); };
+    addChildComponent (*lanePanel);
     s.addChangeListener (this);
     rebuild();
     startTimerHz (30);
@@ -166,11 +187,19 @@ void ChannelRack::resized()
         knobs[i]->setBounds (nameW + 6, headH + i * rowH, knobW - 6, rowH);
 
     auto p = panelArea().reduced (18, 0);
-    for (auto* k : { &stepVel, &stepChance, &stepLen }) k->setVisible (panelOpen);
-    clearStep.setVisible (panelOpen);
-    if (panelOpen)
     {
-        auto row = p.withTop (110).withHeight (84);
+        auto tr = p.withTop (10).withHeight (28);
+        const int tw = (tr.getWidth() - 6) / 4;
+        for (auto& b : tabBtn) { b.setVisible (panelOpen); b.setBounds (tr.removeFromLeft (tw)); tr.removeFromLeft (2); }
+    }
+    lanePanel->setVisible (panelOpen && tab > 0);
+    if (panelOpen && tab > 0) lanePanel->setBounds (p.withTop (tabsH + 12).withBottom (getHeight() - 10));
+    const bool stepPage = panelOpen && tab == 0;
+    for (auto* k : { &stepVel, &stepChance, &stepLen }) k->setVisible (stepPage);
+    clearStep.setVisible (stepPage);
+    if (stepPage)
+    {
+        auto row = p.withTop (110 + tabsH).withHeight (84);
         const int kw = row.getWidth() / 3;
         stepVel.setBounds (row.removeFromLeft (kw));
         stepChance.setBounds (row.removeFromLeft (kw));
@@ -196,8 +225,8 @@ void ChannelRack::resized()
         }
     }
     else for (auto* k : lockKnobs) k->setVisible (false);
-    for (auto* b : { &kitBtn, &pagePrev, &pageNext }) b->setVisible (panelOpen);
-    lockSearch.setVisible (panelOpen && s.beatInstrument() != nullptr && s.beatInstrument()->getNumAutomatableParameters() > 0);
+    for (auto* b : { &kitBtn, &pagePrev, &pageNext }) b->setVisible (stepPage);
+    lockSearch.setVisible (stepPage && s.beatInstrument() != nullptr && s.beatInstrument()->getNumAutomatableParameters() > 0);
 }
 
 Rectangle<float> ChannelRack::nameRect (int ch) const
@@ -319,12 +348,13 @@ void ChannelRack::paintPanel (Graphics& g)
     g.fillRect (a);
     g.setColour (LINE);
     g.drawVerticalLine (a.getX(), 0, (float) getHeight());
-    auto r = a.reduced (18, 0).toFloat();
-    print (g, "STEP", r.withTop (14).withHeight (18), Justification::centredLeft, 11.0f, DIM);
+    if (tab > 0) return;   /* the lane pages paint themselves */
+    auto r = a.reduced (18, 0).toFloat().withTrimmedTop ((float) tabsH);
+    print (g, "STEP", r.withTop (r.getY() + 14).withHeight (18), Justification::centredLeft, 11.0f, DIM);
     auto* c = s.stepClip();
     const String chName = c != nullptr && c->getChannels()[selCh] != nullptr ? c->getChannels()[selCh]->name.get() : String();
-    print (g, String (selSt + 1) + "  " + chName.toUpperCase(), r.withTop (32).withHeight (28), Justification::centredLeft, 20.0f);
-    print (g, "right-click a step to pick it", r.withTop (62).withHeight (16), Justification::centredLeft, 11.0f, DIM);
+    print (g, String (selSt + 1) + "  " + chName.toUpperCase(), r.withTop (r.getY() + 32).withHeight (28), Justification::centredLeft, 20.0f);
+    print (g, "right-click a step to pick it", r.withTop (r.getY() + 62).withHeight (16), Justification::centredLeft, 11.0f, DIM);
     const char* names[] = { "VELOCITY", "CHANCE", "LENGTH" };
     for (int i = 0; i < 3; ++i)
     {
@@ -406,6 +436,7 @@ void ChannelRack::mouseDown (const MouseEvent& e)
     {
         if (nameRect (ch).contains (e.position))
         {
+            selectLane (ch);
             if (e.mods.isPopupMenu()) channelMenu (ch);
             else preview (ch);
             return;
@@ -430,6 +461,7 @@ void ChannelRack::mouseDown (const MouseEvent& e)
                     return;
                 }
                 selCh = ch; selSt = st;
+                if (tab > 0) lanePanel->update();
                 /* left toggles; a drag paints the same value (FL Studio style) */
                 paintValue = e.mods.isPopupMenu() ? 0 : (p.getNote (ch, st) ? 0 : 1);
                 p.setNote (ch, st, paintValue == 1);
@@ -508,33 +540,96 @@ void ChannelRack::preview (int ch)
 void ChannelRack::channelMenu (int ch)
 {
     PopupMenu m;
-    m.addItem ("Load sample...", [this, ch] {
-        auto fc = std::make_shared<FileChooser> ("Load a sample", File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
-        fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, ch, fc] (const FileChooser& f) {
-            auto file = f.getResult();
-            auto* c = s.stepClip();
-            if (! file.existsAsFile() || c == nullptr) return;
-            auto* bt = s.beatTrack();
-            auto* sampler = bt != nullptr ? bt->pluginList.findFirstPluginOfType<te::SamplerPlugin>() : nullptr;
-            auto* chan = c->getChannels()[ch];
-            if (sampler == nullptr || chan == nullptr) return;
-            if (ch < sampler->getNumSounds()) sampler->setSoundMedia (ch, file.getFullPathName());
-            else
-            {
-                sampler->addSound (file.getFullPathName(), file.getFileNameWithoutExtension(), 0.0, 0.0, 1.0f);
-                sampler->setSoundParams (sampler->getNumSounds() - 1, chan->noteNumber.get(), chan->noteNumber.get(), chan->noteNumber.get());
-            }
-            chan->name = file.getFileNameWithoutExtension();
-            s.changed();
-        });
+    m.addItem ("Load sample...", [this, ch] { chooseSample (ch); });
+    m.addItem ("Slice a loop...", [this] {
+        auto fc = std::make_shared<FileChooser> ("Slice a loop", File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
+        fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, fc] (const FileChooser& f) {
+            if (f.getResult().existsAsFile()) SliceDialog::open (s, f.getResult()); });
     });
+    m.addSeparator();
+    PopupMenu fill;
+    for (int n : { 2, 4, 8, 16 })
+        fill.addItem ("Every " + String (n) + " steps", [this, ch, n] {
+            if (auto* c = s.stepClip()) { auto p = c->getPattern (0); for (int st = 0; st < p.getNumNotes(); ++st) p.setNote (ch, st, st % n == 0); repaint(); } });
+    m.addSubMenu ("Fill", fill);
     m.addItem ("Clear steps", [this, ch] { if (auto* c = s.stepClip()) { c->getPattern (0).clearChannel (ch); repaint(); } });
     m.addItem ("Randomise", [this, ch] { if (auto* c = s.stepClip()) { c->getPattern (0).randomiseChannel (ch); repaint(); } });
     m.addItem ("Shift right", [this, ch] { if (auto* c = s.stepClip()) { c->getPattern (0).shiftChannel (ch, true); repaint(); } });
     m.addItem ("Shift left", [this, ch] { if (auto* c = s.stepClip()) { c->getPattern (0).shiftChannel (ch, false); repaint(); } });
     m.addSeparator();
+    m.addItem ("Rename...", [this, ch] {
+        auto* c = s.stepClip();
+        if (c == nullptr || c->getChannels()[ch] == nullptr) return;
+        auto* w = new AlertWindow ("Rename lane", {}, MessageBoxIconType::NoIcon);
+        w->addTextEditor ("name", c->getChannels()[ch]->name.get());
+        w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
+        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->enterModalState (true, ModalCallbackFunction::create ([this, ch, w] (int r) {
+            if (r == 1) if (auto* cl = s.stepClip()) if (auto* chan = cl->getChannels()[ch]) { chan->name = w->getTextEditorContents ("name").trim(); s.changed(); }
+        }), true);
+    });
+    m.addItem ("Duplicate", s.kit() != nullptr, false, [this, ch] { s.duplicateLane (ch); });
+    m.addItem ("Own track (own mixer channel)", s.kit() != nullptr, false, [this, ch] { s.laneToOwnTrack (ch); });
+    m.addItem ("Edit sound", [this, ch] { selectLane (ch); tabBtn[1].onClick(); });
     m.addItem ("Remove channel", [this, ch] { if (auto* c = s.stepClip()) if (c->getChannels().size() > 1) { c->removeChannel (ch); s.changed(); } });
     m.showMenuAsync ({});
+}
+
+void ChannelRack::selectLane (int ch)
+{
+    selCh = ch;
+    if (tab > 0) lanePanel->update();
+    repaint();
+}
+
+void ChannelRack::chooseSample (int ch)
+{
+    auto fc = std::make_shared<FileChooser> ("Load a sample", File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
+    fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, ch, fc] (const FileChooser& f) {
+        if (f.getResult().existsAsFile()) loadSampleTo (ch, f.getResult()); });
+}
+
+void ChannelRack::loadSampleTo (int ch, const File& file)
+{
+    auto* c = s.stepClip();
+    auto* k = s.ensureKit();
+    if (c == nullptr || k == nullptr) { s.say ("Samples go into the built-in D4WN KIT: switch KIT to \"D4WN kit\" first"); return; }
+    auto* chan = c->getChannels()[ch];
+    if (chan == nullptr) return;
+    const int note = chan->noteNumber.get();
+    k->removePad (note);                      /* a fresh sound: no knobs of the old one */
+    k->setPadFile (note, file);
+    chan->name = file.getFileNameWithoutExtension();
+    selectLane (ch);
+    s.changed();
+}
+
+bool ChannelRack::isInterestedInFileDrag (const StringArray& files)
+{
+    for (auto& f : files) if (File (f).hasFileExtension ("wav;aif;aiff;flac;ogg;mp3")) return true;
+    return false;
+}
+
+void ChannelRack::filesDropped (const StringArray& files, int x, int y)
+{
+    const File f (files[0]);
+    auto smp = KitPlugin::load (f);
+    if (smp == nullptr) return;
+    const double secs = smp->buf.getNumSamples() / smp->rate;
+    auto* c = s.stepClip();
+    if (c == nullptr) return;
+    int ch = -1;
+    for (int i = 0; i < c->getChannels().size(); ++i) if (y >= headH + i * rowH && y < headH + (i + 1) * rowH && x < getWidth() - (panelOpen ? panelW : 0)) ch = i;
+    /* a long sound is a loop: cut it; a short one is a hit for the lane under the mouse (or a new lane) */
+    if (secs > 1.2) { SliceDialog::open (s, f); return; }
+    if (ch < 0)
+    {
+        if (c->getChannels().size() >= 16) return;
+        ch = c->getChannels().size();
+        c->insertNewChannel (ch);
+        if (auto* chan = c->getChannels()[ch]) chan->noteNumber = s.freeLaneNote();
+    }
+    loadSampleTo (ch, f);
 }
 
 /* ============================================================================== BeatView === */

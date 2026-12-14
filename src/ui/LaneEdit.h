@@ -1,0 +1,517 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* The rack's lane editor (one lane of D4WN KIT: SAMPLE, SHAPE, PLAY) and the slicer window.
+ * FL Studio's channel settings, cut down to what gets used and laid out in one panel. */
+#pragma once
+#include "Theme.h"
+#include "../Session.h"
+#include "../KitPlugin.h"
+
+/* a waveform: the region (start/end handles) or, for the slicer, the slice markers */
+class WaveView : public Component
+{
+public:
+    kit::SampleRef smp;
+    float a = 0.0f, b = 1.0f, fadeIn = 0.0f, fadeOut = 0.0f;   /* fades as fractions of the region (only drawn) */
+    bool reverse = false, markerMode = false;
+    std::vector<double> markers;                              /* 0..1 */
+    std::function<void (float, float)> onRegion;
+    std::function<void()> onMarkers;
+    Colour col = theme::GLOW;
+
+    void setSample (kit::SampleRef s) { if (s != smp) { smp = std::move (s); peaks.clear(); } repaint(); }
+    void paint (Graphics& g) override
+    {
+        using namespace theme;
+        auto r = getLocalBounds().toFloat();
+        g.setColour (WELL);
+        g.fillRoundedRectangle (r, 6.0f);
+        g.setColour (LINE_HI);
+        g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
+        if (smp == nullptr) { print (g, markerMode ? "No sound" : "No sample - drop one here or LOAD", r, Justification::centred, 11.0f, DIM); return; }
+        makePeaks();
+        const float mid = r.getCentreY(), h = r.getHeight() * 0.45f;
+        const float x0 = a * r.getWidth(), x1 = b * r.getWidth();
+        for (int x = 0; x < (int) peaks.size(); ++x)
+        {
+            const bool in = markerMode || ((float) x >= x0 && (float) x <= x1);
+            g.setColour (in ? col.withAlpha (0.85f) : DIM.withAlpha (0.35f));
+            const auto [lo, hi] = peaks[(size_t) x];
+            g.drawVerticalLine (x, mid - hi * h, mid - lo * h + 1.0f);
+        }
+        if (! markerMode)
+        {
+            g.setColour (Colour (0x99000000));
+            g.fillRect (r.withRight (x0));
+            g.fillRect (r.withLeft (x1));
+            for (auto [x, label] : { std::pair { x0, "S" }, std::pair { x1, "E" } })
+            {
+                g.setColour (TEXT);
+                g.drawVerticalLine ((int) x, r.getY(), r.getBottom());
+                auto hr = Rectangle<float> (x - 7, r.getY() + 2, 14, 14);
+                g.fillRoundedRectangle (hr, 3);
+                print (g, label, hr, Justification::centred, 9.0f, Colour (0xff050607));
+            }
+            /* the fades as lines over the region */
+            const float w = x1 - x0;
+            g.setColour (WARN.withAlpha (0.8f));
+            if (fadeIn > 0) g.drawLine (x0, r.getBottom() - 2, x0 + jmin (w, fadeIn * w), r.getY() + 18, 1.2f);
+            if (fadeOut > 0) g.drawLine (x1 - jmin (w, fadeOut * w), r.getY() + 18, x1, r.getBottom() - 2, 1.2f);
+            if (reverse) print (g, "REVERSE", r.reduced (6, 4), Justification::bottomRight, 9.5f, WARN);
+        }
+        else
+            for (size_t i = 0; i < markers.size(); ++i)
+            {
+                const float x = (float) markers[i] * r.getWidth();
+                g.setColour (WARN);
+                g.drawVerticalLine ((int) x, r.getY(), r.getBottom());
+                auto lr = Rectangle<float> (x + 2, r.getY() + 2, 22, 13);
+                print (g, String ((int) i + 1), lr, Justification::centredLeft, 10.0f, WARN);
+            }
+    }
+    void resized() override { peaks.clear(); }
+    void mouseDown (const MouseEvent& e) override
+    {
+        const float w = (float) getWidth(), fx = e.position.x / w;
+        grab = -1;
+        if (! markerMode)
+        {
+            grab = std::abs (fx - a) * w < std::abs (fx - b) * w ? 0 : 1;   /* the nearer handle follows the mouse */
+            mouseDrag (e);
+            return;
+        }
+        for (size_t i = 0; i < markers.size(); ++i)
+            if (std::abs (markers[i] * w - e.position.x) < 6)
+            {
+                if (e.mods.isPopupMenu() && i > 0) { markers.erase (markers.begin() + (long) i); if (onMarkers) onMarkers(); repaint(); return; }
+                grab = (int) i;
+                return;
+            }
+        if (! e.mods.isPopupMenu())
+        {
+            markers.push_back (jlimit (0.0, 1.0, (double) fx));
+            std::sort (markers.begin(), markers.end());
+            if (onMarkers) onMarkers();
+            repaint();
+        }
+    }
+    void mouseDrag (const MouseEvent& e) override
+    {
+        const float fx = jlimit (0.0f, 1.0f, e.position.x / (float) getWidth());
+        if (! markerMode && grab >= 0)
+        {
+            if (grab == 0) a = jmin (fx, b - 0.002f); else b = jmax (fx, a + 0.002f);
+            if (onRegion) onRegion (a, b);
+            repaint();
+        }
+        else if (markerMode && grab > 0 && grab < (int) markers.size())
+        {
+            const double lo = markers[(size_t) grab - 1] + 0.002, hi = grab + 1 < (int) markers.size() ? markers[(size_t) grab + 1] - 0.002 : 1.0;
+            markers[(size_t) grab] = jlimit (lo, hi, (double) fx);
+            if (onMarkers) onMarkers();
+            repaint();
+        }
+    }
+    void mouseMove (const MouseEvent&) override { setMouseCursor (markerMode ? MouseCursor::CrosshairCursor : MouseCursor::LeftRightResizeCursor); }
+
+private:
+    std::vector<std::pair<float, float>> peaks;
+    int grab = -1;
+    void makePeaks()
+    {
+        const int w = getWidth();
+        if ((int) peaks.size() == w || smp == nullptr) return;
+        peaks.assign ((size_t) w, { 0.0f, 0.0f });
+        const auto& buf = smp->buf;
+        const int n = buf.getNumSamples(), nc = buf.getNumChannels();
+        const float norm = 1.0f / jmax (0.05f, smp->peak);
+        for (int x = 0; x < w; ++x)
+        {
+            const int s0 = (int) ((int64) x * n / w), s1 = jmax (s0 + 1, (int) ((int64) (x + 1) * n / w));
+            float lo = 0, hi = 0;
+            for (int c = 0; c < nc; ++c)
+            {
+                auto mm = FloatVectorOperations::findMinAndMax (buf.getReadPointer (c, s0), jmin (s1, n) - s0);
+                lo = jmin (lo, mm.getStart()); hi = jmax (hi, mm.getEnd());
+            }
+            peaks[(size_t) x] = { lo * norm, hi * norm };
+        }
+    }
+};
+
+/* ------------------------------------------------------------------------------------------ the lane --- */
+class LanePanel : public Component, private ChangeListener
+{
+public:
+    LanePanel (Session& se) : s (se)
+    {
+        addAndMakeVisible (wave);
+        wave.onRegion = [this] (float a, float b) { if (auto* k = s.kit()) { k->setKnob (note(), kit::START, a); k->setKnob (note(), kit::END, b); } };
+        auto knobFor = [this] (int which, uint32 seed, const char* tip) {
+            auto* k = knobs.add (new ArtKnob (44.0f, seed));
+            addChildComponent (k);
+            k->get = [this, which] { auto* kt = s.kit(); return kt != nullptr ? kt->knob (note(), which) : kit::knobDefault (which); };
+            k->set = [this, which] (float v) { if (auto* kt = s.kit()) { kt->setKnob (note(), which, v); wave.repaint(); } };
+            k->resetTo = kit::knobDefault (which);
+            k->text = [this, which] { auto* kt = s.kit(); return read (which, kt != nullptr ? kt->knob (note(), which) : kit::knobDefault (which)); };
+            k->setTooltip (tip);
+            knobWhich.add (which);
+            return k;
+        };
+        knobFor (kit::TUNE, 701, "Tune in semitones");
+        knobFor (kit::FINE, 702, "Fine tune in cents");
+        knobFor (kit::GAIN, 703, "Level of this sound");
+        knobFor (kit::PAN, 704, "Left / right");
+        knobFor (kit::FADEIN, 705, "Fade in: softens a click at the start");
+        knobFor (kit::FADEOUT, 706, "Fade out: softens the end of a slice");
+        knobFor (kit::ATTACK, 711, "Attack: how fast it comes in");
+        knobFor (kit::DECAY, 712, "Decay: how fast it dies away (all the way right: the whole sample)");
+        knobFor (kit::RELEASE, 713, "Release: how long it rings after the step ends (in GATE mode)");
+        knobFor (kit::CUTOFF, 714, "Filter cutoff");
+        knobFor (kit::RESO, 715, "Filter resonance");
+        knobFor (kit::DRIVE, 716, "Drive: warm to dirty");
+        knobFor (kit::SWING, 721, "Swing for this lane only: the off-beat 16ths come later");
+        auto btn = [this] (CapButton& b, const char* tip) { addChildComponent (b); b.textHeight = 11.0f; b.setTooltip (tip); };
+        btn (loadBtn, "Load a sample onto this lane (or drop a file on the lane)");
+        btn (revBtn, "Play it backwards");
+        btn (normBtn, "Bring the loudest point to 0 dB");
+        btn (sliceBtn, "Cut a loop into lanes: every hit gets its own lane and step");
+        btn (fitBtn, "Fit a loop to the song's tempo (it plays faster or slower)");
+        btn (gateBtn, "ONE SHOT: always plays to the end  |  GATE: stops with the step's length");
+        btn (dupBtn, "A copy of this lane with its sound and steps");
+        btn (ownBtn, "Move this lane to a track of its own, with its own fader and effects in MIX");
+        for (int i = 0; i < 4; ++i)
+        {
+            btn (filterBtn[i], "Filter type");
+            filterBtn[i].isOn = [this, i] { return (int) flag ("filter", 0) == i; };
+            filterBtn[i].onClick = [this, i] { setFlag ("filter", i); };
+        }
+        for (int i = 0; i < 5; ++i)
+        {
+            btn (chokeBtn[i], "Choke group: a sound in the same group stops the others (closed hat cuts the open hat)");
+            chokeBtn[i].isOn = [this, i] { return (int) flag ("choke", 0) == i; };
+            chokeBtn[i].onClick = [this, i] { setFlag ("choke", i); };
+        }
+        revBtn.isOn = [this] { return (bool) flag ("reverse", false); };
+        revBtn.onClick = [this] { setFlag ("reverse", ! (bool) flag ("reverse", false)); };
+        gateBtn.isOn = [this] { return (bool) flag ("gate", false); };
+        gateBtn.onClick = [this] { setFlag ("gate", ! (bool) flag ("gate", false)); };
+        fitBtn.isOn = [this] { return (double) flag ("fitBpm", 0.0) > 1; };
+        fitBtn.onClick = [this] {
+            auto* k = s.kit();
+            if (k == nullptr) return;
+            if ((double) flag ("fitBpm", 0.0) > 1) { setFlag ("fitBpm", 0.0); return; }
+            auto smp = k->sampleOf (note());
+            if (smp == nullptr) return;
+            const double secs = (k->knob (note(), kit::END) - k->knob (note(), kit::START)) * smp->buf.getNumSamples() / smp->rate;
+            setFlag ("fitBpm", kit::guessBpm (std::abs (secs)));
+        };
+        normBtn.onClick = [this] { if (auto* k = s.kit()) { k->normalise (note()); repaint(); } };
+        loadBtn.onClick = [this] { if (onLoad) onLoad(); };
+        sliceBtn.onClick = [this] { if (auto* k = s.kit()) { auto f = k->padFile (note()); if (onSlice && f.existsAsFile()) onSlice (f); } };
+        dupBtn.onClick = [this] { s.duplicateLane (lane()); };
+        ownBtn.onClick = [this] { s.laneToOwnTrack (lane()); };
+        s.addChangeListener (this);
+    }
+    ~LanePanel() override { s.removeChangeListener (this); }
+
+    int page = 1;                                      /* 1 SAMPLE, 2 SHAPE, 3 PLAY */
+    std::function<int()> lane;                         /* the rack's selected lane */
+    std::function<void()> onLoad;
+    std::function<void (const File&)> onSlice;
+
+    void update()
+    {
+        auto* k = s.kit();
+        const bool ok = k != nullptr;
+        if (ok)
+        {
+            wave.setSample (k->sampleOf (note()));
+            wave.a = jmin (k->knob (note(), kit::START), k->knob (note(), kit::END));
+            wave.b = jmax (k->knob (note(), kit::START), k->knob (note(), kit::END));
+            const double len = jmax (1.0e-6, (double) (wave.b - wave.a) * (wave.smp != nullptr ? wave.smp->buf.getNumSamples() / wave.smp->rate : 1.0));
+            wave.fadeIn = (float) (kit::fadeInMs (k->knob (note(), kit::FADEIN)) / 1000.0 / len);
+            wave.fadeOut = (float) (kit::fadeOutMs (k->knob (note(), kit::FADEOUT)) / 1000.0 / len);
+            wave.reverse = (bool) flag ("reverse", false);
+        }
+        wave.setVisible (ok && page == 1);
+        for (int i = 0; i < knobs.size(); ++i)
+        {
+            const int w = knobWhich[i];
+            const int pg = w == kit::SWING ? 3 : (w >= kit::ATTACK && w <= kit::DRIVE) ? 2 : 1;
+            knobs[i]->setVisible (ok && pg == page);
+        }
+        for (auto* b : { &loadBtn, &revBtn, &normBtn, &sliceBtn, &fitBtn }) b->setVisible (ok && page == 1);
+        for (auto& b : filterBtn) b.setVisible (ok && page == 2);
+        for (auto& b : chokeBtn) b.setVisible (ok && page == 3);
+        for (auto* b : { &gateBtn, &dupBtn, &ownBtn }) b->setVisible (ok && page == 3);
+        fitBtn.text = (double) flag ("fitBpm", 0.0) > 1 ? "FIT " + String ((double) flag ("fitBpm", 0.0), 1) : String ("FIT TO TEMPO");
+        gateBtn.text = (bool) flag ("gate", false) ? "GATE" : "ONE SHOT";
+        resized();
+        repaint();
+        for (auto* c : getChildren()) c->repaint();
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().withTrimmedTop (44);
+        const int w = r.getWidth();
+        auto row = [&r] (int h) { auto x = r.removeFromTop (h); r.removeFromTop (10); return x; };
+        auto split = [] (Rectangle<int> x, Array<Component*> cs, int gap = 4) {
+            const int cw = (x.getWidth() - gap * (cs.size() - 1)) / jmax (1, cs.size());
+            for (auto* c : cs) { c->setBounds (x.removeFromLeft (cw)); x.removeFromLeft (gap); }
+        };
+        auto knobRow = [&] (Array<int> which) {
+            auto x = row (70);
+            Array<Component*> cs;
+            for (int k : which) cs.add (knobs[knobWhich.indexOf (k)]);
+            split (x.withTrimmedTop (16), cs, 6);
+        };
+        if (page == 1)
+        {
+            wave.setBounds (row (104));
+            split (row (28), { &loadBtn, &revBtn, &normBtn });
+            split (row (28), { &sliceBtn, &fitBtn });
+            r.removeFromTop (4);
+            knobRow ({ kit::TUNE, kit::FINE, kit::GAIN, kit::PAN });
+            knobRow ({ kit::FADEIN, kit::FADEOUT });
+        }
+        else if (page == 2)
+        {
+            r.removeFromTop (4);
+            knobRow ({ kit::ATTACK, kit::DECAY, kit::RELEASE });
+            r.removeFromTop (10);
+            split (row (28).withTrimmedLeft (0), { &filterBtn[0], &filterBtn[1], &filterBtn[2], &filterBtn[3] });
+            knobRow ({ kit::CUTOFF, kit::RESO, kit::DRIVE });
+        }
+        else
+        {
+            r.removeFromTop (20);
+            split (row (28), { &chokeBtn[0], &chokeBtn[1], &chokeBtn[2], &chokeBtn[3], &chokeBtn[4] });
+            r.removeFromTop (16);
+            split (row (28), { &gateBtn });
+            r.removeFromTop (4);
+            knobRow ({ kit::SWING });
+            r.removeFromTop (6);
+            split (row (30), { &dupBtn, &ownBtn });
+        }
+        ignoreUnused (w);
+    }
+
+    void paint (Graphics& g) override
+    {
+        using namespace theme;
+        auto r = getLocalBounds().toFloat();
+        auto* c = s.stepClip();
+        auto* ch = c != nullptr ? c->getChannels()[lane()] : nullptr;
+        print (g, ch != nullptr ? ch->name.get().toUpperCase() : String(), r.withHeight (26), Justification::centredLeft, 18.0f);
+        print (g, "note " + String (note()) + (s.kit() != nullptr && s.kit()->padFile (note()).existsAsFile() ? "  |  " + s.kit()->padFile (note()).getFileName() : String()),
+               r.withTop (24).withHeight (14), Justification::centredLeft, 10.0f, DIM);
+        if (s.kit() == nullptr)
+        {
+            print (g, "SAMPLE, SHAPE and PLAY edit the sounds of the built-in D4WN KIT. The KIT now is a plugin with its own panel: switch KIT to \"D4WN kit\" to edit samples here.",
+                   r.withTop (60).withHeight (100), Justification::topLeft, 12.0f, TEXT.withAlpha (0.6f), 5);
+            return;
+        }
+        for (int i = 0; i < knobs.size(); ++i)
+            if (knobs[i]->isVisible())
+            {
+                static const char* names[kit::NKNOB] = { "START", "END", "FADE IN", "FADE OUT", "TUNE", "FINE", "LEVEL", "PAN", "ATTACK", "DECAY", "RELEASE", "CUTOFF", "RESO", "DRIVE", "SWING" };
+                auto kb = knobs[i]->getBounds().toFloat();
+                print (g, names[knobWhich[i]], kb.withY (kb.getY() - 15).withHeight (13), Justification::centred, 9.5f, DIM);
+            }
+        if (page == 2 && filterBtn[0].isVisible())
+            print (g, "FILTER", filterBtn[0].getBounds().toFloat().withY ((float) filterBtn[0].getY() - 16).withHeight (13).withWidth (80), Justification::centredLeft, 9.5f, DIM);
+        if (page == 3 && chokeBtn[0].isVisible())
+        {
+            print (g, "CHOKE GROUP", chokeBtn[0].getBounds().toFloat().withY ((float) chokeBtn[0].getY() - 16).withHeight (13).withWidth (120), Justification::centredLeft, 9.5f, DIM);
+            print (g, "PLAYS", gateBtn.getBounds().toFloat().withY ((float) gateBtn.getY() - 16).withHeight (13).withWidth (120), Justification::centredLeft, 9.5f, DIM);
+        }
+    }
+
+private:
+    Session& s;
+    WaveView wave;
+    OwnedArray<ArtKnob> knobs;
+    Array<int> knobWhich;
+    CapButton loadBtn { "LOAD", 731 }, revBtn { "REVERSE", 732 }, normBtn { "NORMALIZE", 733 }, sliceBtn { "SLICE...", 734 }, fitBtn { "FIT TO TEMPO", 735 };
+    CapButton filterBtn[4] { { "OFF", 741 }, { "LP", 742 }, { "HP", 743 }, { "BP", 744 } };
+    CapButton chokeBtn[5] { { "OFF", 751 }, { "1", 752 }, { "2", 753 }, { "3", 754 }, { "4", 755 } };
+    CapButton gateBtn { "ONE SHOT", 761 }, dupBtn { "DUPLICATE", 762 }, ownBtn { "OWN TRACK", 763 };
+
+    int note() const
+    {
+        auto* c = s.stepClip();
+        auto* ch = c != nullptr && lane ? c->getChannels()[lane()] : nullptr;
+        return ch != nullptr ? ch->noteNumber.get() : 36;
+    }
+    var flag (const char* id, var def) const { auto* k = s.kit(); return k != nullptr ? k->flag (note(), id, def) : def; }
+    void setFlag (const char* id, var v) { if (auto* k = s.kit()) { k->setFlag (note(), id, v); update(); } }
+    static String read (int which, float v)
+    {
+        switch (which)
+        {
+            case kit::TUNE:    { const int st = kit::semis (v); return (st > 0 ? "+" : "") + String (st); }
+            case kit::FINE:    return String (roundToInt (kit::cents (v))) + " c";
+            case kit::GAIN:    return String (kit::gainDb (v), 1) + " dB";
+            case kit::PAN:     return std::abs (v - 0.5f) < 0.01f ? String ("C") : (v < 0.5f ? "L" : "R") + String (roundToInt (std::abs (v - 0.5f) * 200));
+            case kit::FADEIN:  return String (roundToInt (kit::fadeInMs (v))) + " ms";
+            case kit::FADEOUT: return String (roundToInt (kit::fadeOutMs (v))) + " ms";
+            case kit::ATTACK:  return String (roundToInt (kit::attackMs (v))) + " ms";
+            case kit::DECAY:   return kit::decayOff (v) ? String ("FULL") : String (kit::decayS (v), 2) + " s";
+            case kit::RELEASE: return String (roundToInt (kit::releaseMs (v))) + " ms";
+            case kit::CUTOFF:  { const float hz = kit::cutoffHz (v); return hz >= 1000 ? String (hz / 1000.0f, 1) + "k" : String (roundToInt (hz)); }
+            default:           return String (roundToInt (v * 100)) + " %";
+        }
+    }
+    void changeListenerCallback (ChangeBroadcaster*) override { if (isShowing()) update(); }
+};
+
+/* ------------------------------------------------------------------------------------------ the slicer --- */
+class SliceDialog : public Component
+{
+public:
+    SliceDialog (Session& se, const File& f) : s (se), file (f)
+    {
+        smp = KitPlugin::load (f);
+        addAndMakeVisible (wave);
+        wave.markerMode = true;
+        wave.setSample (smp);
+        wave.onMarkers = [this] { mode = -1; for (auto& b : modeBtn) b.repaint(); repaint(); };
+        if (smp != nullptr)
+        {
+            /* the hits are found in a mono mix */
+            const int n = smp->buf.getNumSamples();
+            mono.resize ((size_t) n);
+            for (int i = 0; i < n; ++i)
+            {
+                float x = 0;
+                for (int c = 0; c < smp->buf.getNumChannels(); ++c) x += smp->buf.getSample (c, i);
+                mono[(size_t) i] = x / (float) smp->buf.getNumChannels();
+            }
+            seconds = n / smp->rate;
+            bpm = kit::guessBpm (seconds, &bars);
+        }
+        const char* names[] = { "HITS", "1/4", "1/8", "1/16" };
+        for (int i = 0; i < 4; ++i)
+        {
+            modeBtn[i].text = names[i];
+            addAndMakeVisible (modeBtn[i]);
+            modeBtn[i].textHeight = 11.0f;
+            modeBtn[i].isOn = [this, i] { return mode == i; };
+            modeBtn[i].onClick = [this, i] { mode = i; slice(); };
+        }
+        modeBtn[0].setTooltip ("Cut at every hit the slicer hears (SENS: how many)");
+        addAndMakeVisible (sens);
+        sens.get = [this] { return sensitivity; };
+        sens.set = [this] (float v) { sensitivity = v; mode = 0; slice(); };
+        sens.resetTo = 0.5f;
+        sens.text = [this] { return String (roundToInt (sensitivity * 100)) + " %"; };
+        sens.setTooltip ("How many hits: more to the right");
+        addAndMakeVisible (bpmField);
+        bpmField.setFont (theme::mono (15.0f));
+        bpmField.setJustification (Justification::centred);
+        bpmField.setColour (TextEditor::backgroundColourId, theme::WELL);
+        bpmField.setColour (TextEditor::outlineColourId, theme::LINE_HI);
+        bpmField.setText (String (bpm, 2), false);
+        bpmField.onTextChange = [this] { const double v = bpmField.getText().getDoubleValue(); if (v >= 40 && v <= 300) { bpm = v; if (mode > 0) slice(); repaint(); } };
+        bpmField.setTooltip ("The loop's tempo (found from its length): the steps are placed with it");
+        for (auto* b : { &replaceBtn, &addBtn, &cancelBtn }) { addAndMakeVisible (b); b->textHeight = 12.0f; }
+        replaceBtn.setTooltip ("The slices replace the rack's lanes");
+        addBtn.setTooltip ("The slices are added under the lanes there are");
+        replaceBtn.onClick = [this] { go (true); };
+        addBtn.onClick = [this] { go (false); };
+        cancelBtn.onClick = [this] { close(); };
+        slice();
+        setSize (820, 380);
+    }
+
+    static void open (Session& s, const File& f)
+    {
+        DialogWindow::LaunchOptions o;
+        o.content.setOwned (new SliceDialog (s, f));
+        o.dialogTitle = "SLICE " + f.getFileName().toUpperCase();
+        o.dialogBackgroundColour = Colour (0xff0d0f12);
+        o.escapeKeyTriggersCloseButton = true;
+        o.useNativeTitleBar = true;
+        o.resizable = true;
+        o.launchAsync();
+    }
+
+    void paint (Graphics& g) override
+    {
+        using namespace theme;
+        g.fillAll (Colour (0xff0d0f12));
+        auto r = getLocalBounds().reduced (18).toFloat();
+        print (g, "SLICER", r.withHeight (24), Justification::centredLeft, 18.0f);
+        print (g, String ((int) wave.markers.size()) + " SLICES  |  " + String (seconds, 2) + " s  |  " + String (bars) + (bars == 1 ? " BAR" : " BARS"),
+               r.withHeight (24), Justification::centredRight, 12.0f, wave.markers.size() > 16 ? REC : DIM);
+        print (g, "click: add a cut  |  drag a cut: move it  |  right-click a cut: remove it", wave.getBounds().toFloat().translated (0, (float) wave.getHeight() + 4).withHeight (14),
+               Justification::centredLeft, 10.0f, DIM);
+        auto lbl = [&] (Component& c, const char* t) { print (g, t, c.getBounds().toFloat().withY ((float) c.getY() - 16).withHeight (13).withWidth (120), Justification::centredLeft, 9.5f, DIM); };
+        lbl (modeBtn[0], "CUT AT");
+        lbl (sens, "SENS");
+        lbl (bpmField, "LOOP BPM");
+        if (wave.markers.size() > 16)
+            print (g, "The rack holds 16 lanes: fewer cuts (SENS down or a coarser grid)", Rectangle<float> (r.getX(), r.getBottom() - 54, r.getWidth(), 14), Justification::centredLeft, 11.0f, REC);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (18);
+        r.removeFromTop (34);
+        wave.setBounds (r.removeFromTop (170));
+        r.removeFromTop (40);
+        auto row = r.removeFromTop (60);
+        for (auto& b : modeBtn) { b.setBounds (row.removeFromLeft (64).withTrimmedTop (16).withHeight (30)); row.removeFromLeft (4); }
+        row.removeFromLeft (20);
+        sens.setBounds (row.removeFromLeft (70).withTrimmedTop (14));
+        row.removeFromLeft (20);
+        bpmField.setBounds (row.removeFromLeft (100).withTrimmedTop (16).withHeight (30));
+        auto bottom = getLocalBounds().reduced (18).removeFromBottom (34);
+        cancelBtn.setBounds (bottom.removeFromRight (100));
+        bottom.removeFromRight (8);
+        addBtn.setBounds (bottom.removeFromRight (130));
+        bottom.removeFromRight (8);
+        replaceBtn.setBounds (bottom.removeFromRight (160));
+    }
+
+private:
+    Session& s;
+    File file;
+    kit::SampleRef smp;
+    std::vector<float> mono;
+    double seconds = 0, bpm = 120;
+    int bars = 1, mode = 0;
+    float sensitivity = 0.5f;
+    WaveView wave;
+    CapButton modeBtn[4] { { "", 771 }, { "", 772 }, { "", 773 }, { "", 774 } };
+    ArtKnob sens { 40.0f, 775 };
+    TextEditor bpmField;
+    CapButton replaceBtn { "REPLACE LANES", 776 }, addBtn { "ADD LANES", 777 }, cancelBtn { "CANCEL", 778 };
+
+    void slice()
+    {
+        wave.markers.clear();
+        if (smp == nullptr || mono.empty()) return;
+        if (mode == 0)
+            for (int at : kit::onsets (mono.data(), (int) mono.size(), smp->rate, sensitivity)) wave.markers.push_back ((double) at / (double) mono.size());
+        else
+        {
+            const double step = 60.0 / bpm * (mode == 1 ? 1.0 : mode == 2 ? 0.5 : 0.25);
+            for (double t = 0; t < seconds - 0.01; t += step) wave.markers.push_back (t / seconds);
+        }
+        for (auto& b : modeBtn) b.repaint();
+        sens.repaint();
+        wave.repaint();
+        repaint();
+    }
+    void go (bool replace)
+    {
+        if (wave.markers.empty() || wave.markers.size() > 16) return;
+        std::vector<double> starts;
+        for (double m : wave.markers) starts.push_back (m * seconds);
+        if (s.sliceLoop (file, starts, seconds, bpm, replace)) close();
+    }
+    void close() { if (auto* dw = findParentComponentOfClass<DialogWindow>()) dw->exitModalState (0); }
+};

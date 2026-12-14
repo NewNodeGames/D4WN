@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- D4WN KIT: the BEAT track's own drum sampler - every lane its own sample with start/end, reverse, normalize, fit to tempo, tune, level, pan, fades, envelope, filter, drive, choke groups, one shot or gate and its own swing
+- The rack's panel has pages: STEP, SAMPLE, SHAPE, PLAY (click a lane's name to pick it)
+- Slicer: drop a long drum loop on the rack - it is cut at its hits (or on a grid) into lanes, and the pattern plays it at the song's tempo
+- Lane menu: Fill every 2/4/8/16, rename, duplicate, own track (own mixer channel), edit sound
+- Songs from earlier versions: the BEAT track's kit becomes a D4WN KIT by itself
 - Ruler like Cubase: drag down / up zooms, left / right moves the song; the wheel over the ruler scrolls; Ctrl+drag draws a loop; Home goes back to bar 1
 - The names on the instrument tiles all have the same size (long ones on two lines)
 - Fixed: after changing the kit or switching PLAYS, the controller (pads, transport) and the MIDI monitor stopped working

@@ -18,7 +18,23 @@ A step rack like FL Studio: narrow steps, lanes for STEPS, VELOCITY, CHANCE and 
 (click a step) with its knobs and **sound locks** (the instrument's knobs per step). KIT picks the sound: the
 built-in kit or one of the SWTD drum machines.
 
-**The SWTD drum machines** (HERZRASEN, DRUMFRUIT, HEXENKESSEL, T000R!, HD-0815, PILSNER-23, COLLAPSE, MF FRANZBAER)
+**D4WN KIT** (the built-in kit) gives every lane its own sound. Click a lane's name and open the panel's pages:
+- **SAMPLE**: the waveform with start and end (drag them), LOAD, REVERSE, NORMALIZE, FIT TO TEMPO, TUNE, FINE,
+  LEVEL, PAN, FADE IN / OUT.
+- **SHAPE**: ATTACK, DECAY, RELEASE; a filter (LP, HP, BP) with CUTOFF and RESO; DRIVE.
+- **PLAY**: CHOKE GROUP (a sound in the same group stops the others - closed hat cuts open hat), ONE SHOT or GATE,
+  SWING for this lane only, DUPLICATE, OWN TRACK (the lane moves to its own track with its own fader in MIX).
+
+**The slicer**: drop a long drum loop onto the rack (or right-click a lane: Slice a loop...). D4WN finds the hits
+(SENS: how many) or cuts on a grid (1/4, 1/8, 1/16), and the loop's tempo from its length. REPLACE LANES or ADD
+LANES: every slice becomes a lane, and the pattern plays the loop as it was - at the song's tempo. Move steps to
+flip it, play the slices on the pads. A short sound dropped on a lane loads onto that lane.
+
+Right-click a lane's name: load, slice, **Fill** (every 2, 4, 8, 16 steps), rename, duplicate, own track, edit
+sound.
+
+**The SWTD drum machines** (HERZRASEN, DRUMFRUIT, HEXENKESSEL, T000R!, HD-0815, PILSNER-23, COLLAPSE, MF FRANZBAER,
+DAUERWELLE, DAMPF)
 link up by themselves (SWTD Link): the rack's lanes get their voices' names and notes, the step panel shows each
 voice's own knobs. **PLAYS** on the top right decides who plays the beat: the machine's own sequencer (it opens in
 its SEQ view) or D4WN's rack.

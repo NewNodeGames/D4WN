@@ -8,6 +8,7 @@
 #include "../Session.h"
 #include "Theme.h"
 #include "../PluginLibrary.h"
+#include "LaneEdit.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -255,7 +256,7 @@ private:
 };
 
 /* --------------------------------------------------------------------------- channel rack --- */
-class ChannelRack : public Component, public TooltipClient, private Timer, private ChangeListener
+class ChannelRack : public Component, public TooltipClient, public FileDragAndDropTarget, private Timer, private ChangeListener
 {
 public:
     String getTooltip() override { return lane == 0 ? "Click a step: on/off  |  drag across: paint  |  right-click: clear  |  click a name: listen, right-click it: load a sample" : "Drag up and down on a step to set its value"; }
@@ -265,9 +266,20 @@ public:
     void resized() override;
     void mouseDown (const MouseEvent&) override;
     void mouseDrag (const MouseEvent&) override;
+    /* a sample dropped on a lane: onto that lane; a long loop: the slicer */
+    bool isInterestedInFileDrag (const StringArray&) override;
+    void filesDropped (const StringArray&, int x, int y) override;
 private:
     Session& s;
     static constexpr int headH = 44, nameW = 170, knobW = 46;
+    /* the panel's pages: STEP (the selected step) and the selected lane's sound (D4WN KIT) */
+    CapButton tabBtn[4] { { "STEP", 56 }, { "SAMPLE", 57 }, { "SHAPE", 58 }, { "PLAY", 59 } };
+    int tab = 0;
+    std::unique_ptr<LanePanel> lanePanel;
+    void selectLane (int ch);
+    void loadSampleTo (int ch, const File&);
+    void chooseSample (int ch);
+    static constexpr int tabsH = 40;
     int rowH = 40;
     OwnedArray<ArtKnob> knobs;
     CapButton steps16 { "16", 41 }, steps32 { "32", 42 }, clear { "CLEAR", 43 }, random { "RANDOM", 44 }, addCh { "+ CHANNEL", 45 };
@@ -275,7 +287,7 @@ private:
     CapButton laneBtn[4] { { "STEPS", 46 }, { "VELOCITY", 47 }, { "CHANCE", 48 }, { "LENGTH", 49 } };
     int lane = 0;
     /* the step panel on the right (Elektron/HERZRASEN style): everything about one step, with room for knobs */
-    CapButton panelBtn { "STEP PANEL", 50 }, playlistBtn { "PLAYLIST", 51 }, clearStep { "CLEAR STEP", 52 };
+    CapButton panelBtn { "PANEL", 50 }, playlistBtn { "PLAYLIST", 51 }, clearStep { "CLEAR STEP", 52 };
     ArtKnob stepVel { 52.0f, 61 }, stepChance { 52.0f, 62 }, stepLen { 52.0f, 63 };
     OwnedArray<ArtKnob> lockKnobs;                     /* 9 per page: the instrument's knobs, locked per step */
     CapButton kitBtn { "KIT", 53 }, pagePrev { "<", 54 }, pageNext { ">", 55 };
@@ -283,7 +295,7 @@ private:
     TextEditor lockSearch;
     te::AutomatableParameter* lockParam (int i) const;
     Array<te::AutomatableParameter*> lockList() const;   /* the instrument's knobs matching the search */
-    int lockSectionY() const { return 214; }
+    int lockSectionY() const { return 214 + tabsH; }
     static Colour lockColour (int paramIndex) { return theme::trackColour (paramIndex + 2); }
     bool panelOpen = true;
     int selCh = 0, selSt = 0;
