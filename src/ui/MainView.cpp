@@ -74,6 +74,7 @@ void MainView::SwtdScan::timerCallback()
    D4WN builds the tracks for it and shows only the workspaces that belong to it. */
 class StartCard : public Component
 {
+    static constexpr int kTiles = 4;   /* HARDWARE (DAWless) comes back with the RIG workspace */
 public:
     explicit StartCard (MainView& m) : main (m)
     {
@@ -102,7 +103,7 @@ public:
         print (g, "Pick one or more. D4WN sets up the tracks and shows only what you need. You can add the rest any time.",
                head, Justification::centredLeft, 13.5f, DIM);
 
-        for (int i = 0; i < 5; ++i) tile (g, i);
+        for (int i = 0; i < kTiles; ++i) tile (g, i);
 
         auto lv = levelRow().toFloat();
         print (g, "HOW MUCH DO YOU WANT TO SEE?", lv.withWidth (260), Justification::centredLeft, 12.0f, DIM);
@@ -123,7 +124,7 @@ public:
 
     void mouseDown (const MouseEvent& e) override
     {
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < kTiles; ++i)
             if (tileArea (i).contains (e.getPosition())) { chosen ^= flagOf (i); repaint(); start.repaint(); return; }
         for (int i = 0; i < 2; ++i)
             if (levelBtn (i).contains (e.getPosition())) { pro = i == 1; repaint(); return; }
@@ -140,7 +141,7 @@ private:
     Rectangle<int> tileArea (int i) const
     {
         auto c = cardArea().reduced (36, 26).withTrimmedTop (96).withHeight (250);
-        const int w = (c.getWidth() - 4 * 14) / 5;
+        const int w = (c.getWidth() - (kTiles - 1) * 14) / kTiles;
         return { c.getX() + i * (w + 14), c.getY(), w, c.getHeight() };
     }
     Rectangle<int> levelRow() const { return cardArea().reduced (36, 26).withTrimmedTop (96 + 250 + 26).withHeight (40); }
@@ -279,7 +280,6 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress::F1Key) { setView (0); return true; }
     if (k == KeyPress::F2Key) { setView (1); return true; }
     if (k == KeyPress::F3Key) { setView (2); return true; }
-    if (k == KeyPress::F4Key) { setView (3); return true; }
     if (k == KeyPress::F5Key) { setView (4); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k == KeyPress ('s', ModifierKeys::commandModifier, 0)) { session.save(); return true; }

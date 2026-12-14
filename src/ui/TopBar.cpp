@@ -165,7 +165,7 @@ void TopBar::applyMode()
     const bool pro = s.pro();
     for (auto* b : { &loop, &setupMenu }) b->setVisible (pro);
     beat.setVisible (s.shows (Session::beats));
-    rig.setVisible (s.shows (Session::hardware));
+    rig.setVisible (false);   /* RIG (DAWless) comes back later; its code stays */
     live.setVisible (pro);
     resized();
     repaint();
