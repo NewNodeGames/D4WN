@@ -235,7 +235,7 @@ private:
     /* RBJ cookbook */
     Coefs shelf (bool low, double f, double gainDb, double q = 0.707) const
     {
-        const double A = std::pow (10.0, gainDb / 40.0), w = 2 * M_PI * f / fs, cs = std::cos (w), sn = std::sin (w);
+        const double A = std::pow (10.0, gainDb / 40.0), w = 2 * 3.14159265358979323846 * f / fs, cs = std::cos (w), sn = std::sin (w);
         const double al = sn / (2 * q), sq = 2 * std::sqrt (A) * al;
         double b0, b1, b2, a0, a1, a2;
         if (low) { b0 = A * ((A + 1) - (A - 1) * cs + sq); b1 = 2 * A * ((A - 1) - (A + 1) * cs); b2 = A * ((A + 1) - (A - 1) * cs - sq);
@@ -246,12 +246,12 @@ private:
     }
     Coefs bandpass (double f, double q) const
     {
-        const double w = 2 * M_PI * f / fs, cs = std::cos (w), al = std::sin (w) / (2 * q), a0 = 1 + al;
+        const double w = 2 * 3.14159265358979323846 * f / fs, cs = std::cos (w), al = std::sin (w) / (2 * q), a0 = 1 + al;
         return { (float) (al / a0), 0.0f, (float) (-al / a0), (float) (-2 * cs / a0), (float) ((1 - al) / a0) };
     }
     Coefs pass (bool lowpass, double f, double q = 0.70710678) const
     {
-        const double w = 2 * M_PI * f / fs, cs = std::cos (w), al = std::sin (w) / (2 * q), a0 = 1 + al;
+        const double w = 2 * 3.14159265358979323846 * f / fs, cs = std::cos (w), al = std::sin (w) / (2 * q), a0 = 1 + al;
         if (lowpass) return { (float) ((1 - cs) / 2 / a0), (float) ((1 - cs) / a0), (float) ((1 - cs) / 2 / a0), (float) (-2 * cs / a0), (float) ((1 - al) / a0) };
         return { (float) ((1 + cs) / 2 / a0), (float) (-(1 + cs) / a0), (float) ((1 + cs) / 2 / a0), (float) (-2 * cs / a0), (float) ((1 - al) / a0) };
     }
