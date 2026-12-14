@@ -1192,3 +1192,163 @@ void Session::importLinkPattern()
         pat.setVelocities (i, vel);
     }
 }
+
+/* ------------------------------------------------------------------------------------ clip editing --- */
+static te::Clip* findClip (te::Edit& e, te::EditItemID id)
+{
+    for (auto* t : te::getAudioTracks (e))
+        for (auto* c : t->getClips()) if (c->itemID == id) return c;
+    return nullptr;
+}
+
+Array<te::Clip*> Session::selectedClips() const
+{
+    Array<te::Clip*> out;
+    for (auto id : clipSel) if (auto* c = findClip (*edit, id)) out.add (c);
+    if (out.isEmpty()) if (auto* c = selectedClip()) out.add (c);
+    return out;
+}
+
+bool Session::isClipSelected (te::Clip* c) const { return c != nullptr && (clipSel.contains (c->itemID) || (clipSel.isEmpty() && c == selectedClip())); }
+void Session::selectOnly (te::Clip* c) { clipSel.clear(); if (c != nullptr) clipSel.add (c->itemID); changed(); }
+void Session::toggleClipSelected (te::Clip* c)
+{
+    if (c == nullptr) return;
+    if (clipSel.isEmpty()) if (auto* cur = selectedClip()) if (cur != c) clipSel.add (cur->itemID);
+    if (clipSel.contains (c->itemID)) clipSel.removeAllInstancesOf (c->itemID); else clipSel.add (c->itemID);
+    changed();
+}
+void Session::setClipSelection (const Array<te::Clip*>& cs) { clipSel.clear(); for (auto* c : cs) clipSel.add (c->itemID); changed(); }
+
+void Session::copyClips()
+{
+    auto cs = selectedClips();
+    if (cs.isEmpty()) return;
+    auto ts = tracks();
+    int firstTrack = INT_MAX;
+    for (auto* c : cs) firstTrack = jmin (firstTrack, ts.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack())));
+    clipboard = std::make_unique<te::Clipboard::Clips>();
+    for (auto* c : cs)
+    {
+        c->flushStateToValueTree();
+        clipboard->addClip (ts.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack())) - firstTrack, c->state);
+    }
+}
+
+void Session::cutClips() { copyClips(); deleteClips(); }
+
+void Session::pasteClips()
+{
+    if (clipboard == nullptr) return;
+    te::AudioTrack* t = selTrack.isValid() ? nullptr : nullptr;
+    for (auto* x : tracks()) if (x->itemID == selTrack) t = x;
+    if (t == nullptr) t = tracks().getFirst();
+    if (t == nullptr) return;
+    te::EditInsertPoint ip (*edit);
+    te::Clipboard::ContentType::EditPastingOptions o (*edit, ip);
+    o.startTrack = t;
+    o.startTime = edit->getTransport().getPosition();
+    clipboard->pasteIntoEdit (o);
+    changed();
+}
+
+void Session::duplicateClips (int times)
+{
+    auto cs = selectedClips();
+    if (cs.isEmpty()) return;
+    auto start = cs[0]->getPosition().getStart(), end = cs[0]->getPosition().getEnd();
+    for (auto* c : cs) { start = jmin (start, c->getPosition().getStart()); end = jmax (end, c->getPosition().getEnd()); }
+    const auto len = end - start;
+    Array<te::Clip*> last;
+    for (int n = 1; n <= times; ++n)
+        for (auto* c : cs)
+            if (auto copy = te::duplicateClip (*c))
+            {
+                copy->setStart (c->getPosition().getStart() + len * (double) n, false, true);
+                if (n == times) last.add (copy.get());
+            }
+    setClipSelection (last);   /* Ctrl+D again goes on */
+}
+
+void Session::deleteClips()
+{
+    auto cs = selectedClips();
+    for (auto* c : cs) c->removeFromParent();
+    clipSel.clear();
+    selectClip (nullptr);
+    changed();
+}
+
+void Session::splitClipsAtPlayhead()
+{
+    const auto at = edit->getTransport().getPosition();
+    auto cs = selectedClips();
+    if (cs.isEmpty())   /* nothing selected: every clip under the playhead */
+        for (auto* t : tracks()) for (auto* c : t->getClips()) if (c->getPosition().time.contains (at)) cs.add (c);
+    for (auto* c : cs)
+        if (c->getPosition().time.contains (at) && at > c->getPosition().getStart())
+            if (auto* ct = dynamic_cast<te::ClipTrack*> (c->getTrack())) ct->splitClip (*c, at);
+    clipSel.clear();
+    changed();
+}
+
+void Session::glueClips()
+{
+    Array<te::MidiClip*> mcs;
+    for (auto* c : selectedClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c)) mcs.add (m);
+    if (mcs.size() < 2) return;
+    auto r = te::mergeMidiClips (mcs);
+    if (! r.wasOk()) Logger::writeToLog ("glue: " + r.getErrorMessage());
+    clipSel.clear();
+    changed();
+}
+
+void Session::muteClips()
+{
+    auto cs = selectedClips();
+    bool anyOn = false;
+    for (auto* c : cs) anyOn = anyOn || ! c->isMuted();
+    for (auto* c : cs) c->setMuted (anyOn);
+    changed();
+}
+
+void Session::quantizeClips (double grid)
+{
+    auto* um = &edit->getUndoManager();
+    for (auto* c : selectedClips())
+        if (auto* m = dynamic_cast<te::MidiClip*> (c))
+            for (auto* n : m->getSequence().getNotes())
+            {
+                const double b = std::round (n->getStartBeat().inBeats() / grid) * grid;
+                n->setStartAndLength (te::BeatPosition::fromBeats (b), n->getLengthBeats(), um);
+            }
+    changed();
+}
+
+void Session::transposeClips (int semis)
+{
+    auto* um = &edit->getUndoManager();
+    for (auto* c : selectedClips())
+        if (auto* m = dynamic_cast<te::MidiClip*> (c))
+            for (auto* n : m->getSequence().getNotes()) n->setNoteNumber (jlimit (0, 127, n->getNoteNumber() + semis), um);
+    changed();
+}
+
+/* every note lasts up to the next one (chords stay chords) */
+void Session::legatoClips()
+{
+    auto* um = &edit->getUndoManager();
+    for (auto* c : selectedClips())
+        if (auto* m = dynamic_cast<te::MidiClip*> (c))
+        {
+            auto& notes = m->getSequence().getNotes();
+            for (auto* n : notes)
+            {
+                double next = m->getLengthInBeats().inBeats();
+                for (auto* o : notes)
+                    if (o->getStartBeat().inBeats() > n->getStartBeat().inBeats() + 1.0e-6) next = jmin (next, o->getStartBeat().inBeats());
+                n->setStartAndLength (n->getStartBeat(), te::BeatDuration::fromBeats (jmax (0.0625, next - n->getStartBeat().inBeats())), um);
+            }
+        }
+    changed();
+}

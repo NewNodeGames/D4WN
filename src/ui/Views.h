@@ -57,7 +57,7 @@ private:
 class Arrange : public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
-    String getTooltip() override { return "Double-click a lane: new clip  |  drag a clip: move (shift: fine)  |  Del: delete  |  ruler: jump  |  ctrl+wheel: zoom  |  right-click a track: options"; }
+    String getTooltip() override { return "Double-click: new clip  |  drag: move (alt: copy, shift: fine)  |  ctrl+click / drag a frame: select more  |  right-click: edit menu  |  ctrl+C/V/D, Del"; }
     Arrange (Session&, Host&);
     ~Arrange() override;
     bool compact = false;               /* in BEAT: smaller rows, no record buttons */
@@ -91,6 +91,19 @@ private:
     std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
     te::Clip::Ptr dragClip;
     double dragStartBeat = 0, dragOffset = 0;
+    std::vector<std::pair<te::Clip::Ptr, double>> dragStarts;   /* every selected clip and where it began */
+    bool dragCopied = false, banding = false;
+    Line<int> band;
+    void clipMenu();
+public:
+    void paintOverChildren (Graphics& g) override
+    {
+        if (! banding) return;
+        auto r = Rectangle<int> (band.getStart(), band.getEnd()).toFloat();
+        g.setColour (theme::GLOW.withAlpha (0.12f)); g.fillRect (r);
+        g.setColour (theme::GLOW.withAlpha (0.8f)); g.drawRect (r, 1.0f);
+    }
+private:
     bool draggingRuler = false;
 
     void paintClip (Graphics&, te::Clip&, Rectangle<float>, bool selected);

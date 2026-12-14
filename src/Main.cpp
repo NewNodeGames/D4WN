@@ -102,6 +102,29 @@ private:
                     eq->midGain2->setParameter (5.0f, sendNotification); eq->midQ2->setParameter (2.0f, sendNotification); eq->hiGain->setParameter (-6.0f, sendNotification);
                     std::printf ("eq: 50 Hz %.1f, 400 Hz %.1f, 2500 Hz %.1f, 15 kHz %.1f dB\n", eq->getDBGainAtFrequency (50), eq->getDBGainAtFrequency (400), eq->getDBGainAtFrequency (2500), eq->getDBGainAtFrequency (15000));
                 }
+            if (args.contains ("clipops"))
+                if (auto* synth = v.session.tracks()[1])
+                {
+                    auto count = [&] { return synth->getClips().size(); };
+                    v.session.selectOnly (synth->getClips()[0]);
+                    v.session.duplicateClips (2);
+                    const int afterDup = count();
+                    v.session.selectOnly (synth->getClips()[0]);
+                    v.session.copyClips();
+                    v.session.selectTrack (synth);
+                    v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (64)));
+                    v.session.pasteClips();
+                    const int afterPaste = count();
+                    v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (66)));
+                    v.session.selectOnly (nullptr);
+                    v.session.splitClipsAtPlayhead();
+                    const int afterSplit = count();
+                    Array<te::Clip*> two { synth->getClips()[afterSplit - 2], synth->getClips()[afterSplit - 1] };
+                    v.session.setClipSelection (two);
+                    v.session.glueClips();
+                    std::printf ("clipops: dup %d, paste %d, split %d, glue %d\n", afterDup, afterPaste, afterSplit, count());
+                    v.session.edit->getTransport().setPosition (te::TimePosition());
+                }
             if (args.contains ("arranger"))
             {
                 v.session.addSection (0, 16); v.session.addSection (16, 16); v.session.addSection (32, 32);

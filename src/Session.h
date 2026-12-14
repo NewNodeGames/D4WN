@@ -143,8 +143,29 @@ public:
     void moveSection (te::Clip&, bool later);        /* swaps it with its neighbour */
     void loopSection (te::Clip&);
 
+    /* CLIP EDITING (arrangement): a selection of clips and what Cubase does with it */
+    Array<te::Clip*> selectedClips() const;
+    bool isClipSelected (te::Clip*) const;
+    void selectOnly (te::Clip*);
+    void toggleClipSelected (te::Clip*);
+    void setClipSelection (const Array<te::Clip*>&);
+    void copyClips();
+    void cutClips();
+    void pasteClips();                                 /* at the playhead, onto the selected track */
+    void duplicateClips (int times = 1);               /* right after the selection */
+    void deleteClips();
+    void splitClipsAtPlayhead();
+    void glueClips();                                  /* MIDI clips on one track become one */
+    void muteClips();
+    void quantizeClips (double grid);
+    void transposeClips (int semitones);
+    void legatoClips();
+    bool hasClipboard() const { return clipboard != nullptr; }
+
     void changed() { sendChangeMessage(); }
     std::vector<swtd::link::Voice> link;
+    Array<te::EditItemID> clipSel;
+    std::unique_ptr<te::Clipboard::Clips> clipboard;
 
 private:
     te::EditItemID selTrack, selClip;

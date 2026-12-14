@@ -94,7 +94,7 @@ void Arrange::paint (Graphics& g)
         }
         for (int i = 0; i < ts.size(); ++i)
             for (auto* c : ts[i]->getClips())
-                paintClip (g, *c, clipRect (*c, i), c == selClip);
+                paintClip (g, *c, clipRect (*c, i), c == selClip || s.isClipSelected (c));
     }
 
     /* the ruler */
@@ -332,25 +332,80 @@ void Arrange::mouseDown (const MouseEvent& e)
 
     auto* t = ts[row];
     if (t == nullptr) return;
+    grabKeyboardFocus();
     if (auto* c = clipAt (e.getPosition(), t))
     {
-        dragClip = c;
-        dragOffset = xToBeat ((float) e.x) - beatOf (*s.edit, c->getEditTimeRange().getStart());
+        const bool ctrl = e.mods.isCommandDown() || e.mods.isCtrlDown();
+        if (ctrl && ! e.mods.isPopupMenu()) { s.toggleClipSelected (c); return; }      /* ctrl+click: add / take away */
+        if (! s.isClipSelected (c)) s.selectOnly (c);
         if (auto* mc = dynamic_cast<te::MidiClip*> (c)) s.selectClip (mc);
         else s.selectTrack (t);
-        if (e.mods.isPopupMenu())
-        {
-            PopupMenu m;
-            m.addItem ("Delete clip", [this, c] { c->removeFromParent(); s.selectClip (nullptr); });
-            m.showMenuAsync ({});
-            dragClip = nullptr;
-        }
+        if (e.mods.isPopupMenu()) { clipMenu(); return; }
+        dragClip = c;
+        dragOffset = xToBeat ((float) e.x) - beatOf (*s.edit, c->getEditTimeRange().getStart());
+        dragStarts.clear();
+        for (auto* x : s.selectedClips()) dragStarts.push_back ({ x, beatOf (*s.edit, x->getEditTimeRange().getStart()) });
+        dragCopied = false;
     }
     else
     {
+        if (e.mods.isPopupMenu()) { clipMenu(); return; }
+        s.selectOnly (nullptr);
         s.selectClip (nullptr);
         s.selectTrack (t);
+        band = { e.getPosition(), e.getPosition() };   /* drag on empty space: a selection frame */
+        banding = true;
     }
+}
+
+void Arrange::clipMenu()
+{
+    const bool any = ! s.selectedClips().isEmpty();
+    bool midi = false;
+    for (auto* c : s.selectedClips()) midi = midi || dynamic_cast<te::MidiClip*> (c) != nullptr;
+    PopupMenu m;
+    m.addItem ("Cut\tCtrl+X", any, false, [this] { s.cutClips(); });
+    m.addItem ("Copy\tCtrl+C", any, false, [this] { s.copyClips(); });
+    m.addItem ("Paste at playhead\tCtrl+V", s.hasClipboard(), false, [this] { s.pasteClips(); });
+    m.addItem ("Duplicate\tCtrl+D", any, false, [this] { s.duplicateClips (1); });
+    PopupMenu rep;
+    for (int n : { 2, 3, 4, 8, 16 }) rep.addItem (String (n) + " times", [this, n] { s.duplicateClips (n); });
+    m.addSubMenu ("Repeat", rep, any);
+    m.addSeparator();
+    m.addItem ("Split at playhead\tAlt+X", [this] { s.splitClipsAtPlayhead(); });
+    m.addItem ("Glue together\tG", midi && s.selectedClips().size() > 1, false, [this] { s.glueClips(); });
+    m.addItem ("Mute / unmute\tShift+M", any, false, [this] { s.muteClips(); });
+    m.addItem ("Delete\tDel", any, false, [this] { s.deleteClips(); });
+    if (midi)
+    {
+        m.addSeparator();
+        PopupMenu q;
+        for (auto [name, g] : { std::pair<const char*, double> { "1/4", 1.0 }, { "1/8", 0.5 }, { "1/16", 0.25 }, { "1/32", 0.125 } })
+            q.addItem (name, [this, g] { s.quantizeClips (g); });
+        m.addSubMenu ("Quantize", q);
+        PopupMenu tr;
+        for (int st : { 12, 7, 5, 1, -1, -5, -7, -12 }) tr.addItem ((st > 0 ? "+" : "") + String (st) + (std::abs (st) == 12 ? " (octave)" : ""), [this, st] { s.transposeClips (st); });
+        m.addSubMenu ("Transpose", tr);
+        m.addItem ("Legato", [this] { s.legatoClips(); });
+    }
+    if (any)
+    {
+        m.addSeparator();
+        auto* c = s.selectedClips().getFirst();
+        m.addItem ("Rename ...", [this, c] {
+            auto* w = new AlertWindow ("Rename clip", {}, MessageBoxIconType::NoIcon);
+            w->addTextEditor ("n", c->getName());
+            w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
+            w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+            w->enterModalState (true, ModalCallbackFunction::create ([this, c, w] (int r) { if (r == 1) { c->setName (w->getTextEditorContents ("n")); s.changed(); } }), true);
+        });
+        PopupMenu col;
+        for (int i = 0; i < 12; ++i)
+            col.addColouredItem (100 + i, "Colour " + String (i + 1), theme::trackColour (i), true, false, nullptr);
+        col.addItem ("Track colour", [this] { for (auto* x : s.selectedClips()) x->setColour ({}); s.changed(); });
+        m.addSubMenu ("Colour", col);
+    }
+    m.showMenuAsync ({}, [this] (int r) { if (r >= 100 && r < 112) { for (auto* x : s.selectedClips()) x->setColour (theme::trackColour (r - 100)); s.changed(); } });
 }
 
 void Arrange::mouseDrag (const MouseEvent& e)
@@ -360,13 +415,38 @@ void Arrange::mouseDrag (const MouseEvent& e)
         s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, xToBeat ((float) e.x)))));
         return;
     }
-    if (dragClip == nullptr || e.mods.isPopupMenu()) return;
+    if (banding)
+    {
+        band.setEnd (e.getPosition());
+        auto r = Rectangle<int> (band.getStart(), band.getEnd()).toFloat();
+        Array<te::Clip*> in;
+        auto ts = s.tracks();
+        for (int i = 0; i < ts.size(); ++i)
+            for (auto* c : ts[i]->getClips()) if (clipRect (*c, i).intersects (r)) in.add (c);
+        s.setClipSelection (in);
+        repaint();
+        return;
+    }
+    if (dragClip == nullptr || e.mods.isPopupMenu() || e.getDistanceFromDragStart() < 3) return;
+    /* alt+drag: a copy goes where you drop, the original stays (Cubase) */
+    if (e.mods.isAltDown() && ! dragCopied)
+    {
+        for (auto& [c, b] : dragStarts) if (auto copy = te::duplicateClip (*c)) ignoreUnused (copy);
+        dragCopied = true;
+    }
     const double snapTo = e.mods.isShiftDown() ? 0.25 : 1.0;
     const double start = jmax (0.0, std::round ((xToBeat ((float) e.x) - dragOffset) / snapTo) * snapTo);
-    dragClip->setStart (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (start)), false, true);
+    const double delta = start - beatOf (*s.edit, s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (0))) - [this] {
+        for (auto& [c, b] : dragStarts) if (c == dragClip.get()) return b;
+        return 0.0; }();
+    double minStart = 1.0e9;
+    for (auto& [c, b] : dragStarts) minStart = jmin (minStart, b);
+    const double d = jmax (-minStart, delta);
+    for (auto& [c, b] : dragStarts)
+        c->setStart (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b + d)), false, true);
 }
 
-void Arrange::mouseUp (const MouseEvent&) { dragClip = nullptr; draggingRuler = false; }
+void Arrange::mouseUp (const MouseEvent&) { dragClip = nullptr; draggingRuler = false; banding = false; dragStarts.clear(); repaint(); }
 
 Rectangle<float> Arrange::sectionRect (te::Clip& c) const
 {
@@ -421,8 +501,17 @@ void Arrange::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 
 bool Arrange::keyPressed (const KeyPress& k)
 {
-    if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey)
-        if (auto* c = s.selectedClip()) { c->removeFromParent(); s.selectClip (nullptr); return true; }
+    const auto cmd = ModifierKeys::commandModifier;
+    if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) { s.deleteClips(); return true; }
+    if (k == KeyPress ('c', cmd, 0)) { s.copyClips(); return true; }
+    if (k == KeyPress ('x', cmd, 0)) { s.cutClips(); return true; }
+    if (k == KeyPress ('v', cmd, 0)) { s.pasteClips(); return true; }
+    if (k == KeyPress ('d', cmd, 0)) { s.duplicateClips (1); return true; }
+    if (k == KeyPress ('a', cmd, 0)) { Array<te::Clip*> all; for (auto* t : s.tracks()) for (auto* c : t->getClips()) all.add (c); s.setClipSelection (all); return true; }
+    if (k == KeyPress ('x', ModifierKeys::altModifier, 0)) { s.splitClipsAtPlayhead(); return true; }
+    if (k == KeyPress ('m', ModifierKeys::shiftModifier, 0)) { s.muteClips(); return true; }
+    if (k == KeyPress ('g', 0, 0)) { s.glueClips(); return true; }
+    if (k == KeyPress::escapeKey) { s.selectOnly (nullptr); return true; }
     return false;
 }
 
