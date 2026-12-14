@@ -16,7 +16,7 @@ if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
 endif()
 
 set(DAW_APP_NAME "D4WN" CACHE STRING "the app name")
-set(DAW_BUG_RELAY "" CACHE STRING "address of the bug-report relay (tools/bug-relay)")
+set(DAW_BUG_RELAY "https://d4wn-bugs.swtdr34mz.workers.dev" CACHE STRING "address of the bug-report relay (tools/bug-relay)")
 set(DAW_TE_DIR "" CACHE PATH "a tracktion_engine checkout with modules/juce (empty: from GitHub)")
 set(TE_ADD_EXAMPLES OFF CACHE BOOL "" FORCE)
 
