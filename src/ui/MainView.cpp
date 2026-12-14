@@ -86,14 +86,28 @@ static Array<File> looseSwtdPlugins()
     Array<File> out;
     for (auto& r : roots)
         if (r.isDirectory())
-            for (auto& f : r.findChildFiles (File::findFilesAndDirectories, true, "*.vst3"))
-                if (f.getRelativePathFrom (r).upToFirstOccurrenceOf (".vst3", false, true).containsChar ('/') == false || f.getParentDirectory().getFileName().toUpperCase().contains ("SWTD"))
-                    if (looksSwtd (f) || f.getParentDirectory().getFileName().toUpperCase().contains ("SWTD")) out.addIfNotAlreadyThere (f);
+        {
+            /* only the plugins themselves: in the folder, or one folder down (SWTDR34MZ, a maker's folder) - never the file inside a .vst3 bundle */
+            Array<File> cand = r.findChildFiles (File::findFilesAndDirectories, false, "*.vst3");
+            for (auto& sub : r.findChildFiles (File::findDirectories, false))
+                if (! sub.hasFileExtension ("vst3")) cand.addArray (sub.findChildFiles (File::findFilesAndDirectories, false, "*.vst3"));
+            for (auto& f : cand)
+                if (looksSwtd (f) || f.getParentDirectory().getFileName().toUpperCase().contains ("SWTD")) out.addIfNotAlreadyThere (f);
+        }
     return out;
 }
 
 MainView::SwtdScan::SwtdScan (te::Engine& e) : engine (e)
 {
+    {
+        auto& kl = engine.getPluginManager().knownPluginList;
+        for (auto& d : kl.getTypes())
+        {
+            const auto p = d.fileOrIdentifier.replaceCharacter ('\\', '/').toLowerCase();
+            const int i = p.indexOf (".vst3/");
+            if (i >= 0 && i + 6 < p.length()) kl.removeType (d);   /* the file inside a bundle: the bundle itself is the plugin */
+        }
+    }
     /* the loose ones first, file by file; the SWTDR34MZ folders after them */
     StringArray known;
     for (auto& d : engine.getPluginManager().knownPluginList.getTypes()) known.add (d.fileOrIdentifier);

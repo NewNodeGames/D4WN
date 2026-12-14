@@ -477,12 +477,28 @@ bool Session::isSwtdPlugin (te::Plugin& p)
     return false;
 }
 
+/* a plugin found twice (the .vst3 bundle and the file inside it, or two copies on disk) is listed once */
+static bool insideBundle (const String& path)
+{
+    const auto p = path.replaceCharacter ('\\', '/').toLowerCase();
+    const int i = p.indexOf (".vst3/");
+    return i >= 0 && i + 6 < p.length();
+}
+
 static Array<PluginDescription> pick (te::Engine& e, bool swtd, bool instruments)
 {
     Array<PluginDescription> out;
-    for (auto& d : e.getPluginManager().knownPluginList.getTypes())
+    StringArray seen;
+    auto types = e.getPluginManager().knownPluginList.getTypes();
+    std::stable_sort (types.begin(), types.end(), [] (auto& a, auto& b) { return insideBundle (a.fileOrIdentifier) < insideBundle (b.fileOrIdentifier); });
+    for (auto& d : types)
         if (Session::isSwtd (d) == swtd && d.isInstrument == instruments)
+        {
+            const auto key = (d.pluginFormatName + "|" + d.manufacturerName + "|" + d.name).toLowerCase();
+            if (seen.contains (key)) continue;
+            seen.add (key);
             out.add (d);
+        }
     std::sort (out.begin(), out.end(), [] (auto& a, auto& b) { return a.name.compareIgnoreCase (b.name) < 0; });
     return out;
 }
