@@ -14,23 +14,6 @@ namespace
         Typeface::Ptr semi = Typeface::createSystemTypefaceFor (BinaryData::ChakraPetchMedium_ttf, BinaryData::ChakraPetchMedium_ttfSize);
         Typeface::Ptr heavy = Typeface::createSystemTypefaceFor (BinaryData::ChakraPetchBold_ttf, BinaryData::ChakraPetchBold_ttfSize);
         Image tag = ImageCache::getFromMemory (BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize);
-        Image grain;
-        Res()
-        {
-            /* fine machined grain: faint vertical brushing and specks */
-            grain = Image (Image::ARGB, 256, 256, true);
-            Random r (77);
-            Image::BitmapData bd (grain, Image::BitmapData::writeOnly);
-            float col[256];
-            for (auto& c : col) c = r.nextFloat();
-            for (int y = 0; y < 256; ++y)
-                for (int x = 0; x < 256; ++x)
-                {
-                    const float v = col[x] * 0.6f + r.nextFloat() * 0.4f;
-                    const uint8 a = (uint8) (v * 9.0f);
-                    bd.setPixelColour (x, y, (v > 0.5f ? Colours::white : Colours::black).withAlpha (a));
-                }
-        }
     };
     Res* res = nullptr;
     Res& R() { if (res == nullptr) res = new Res(); return *res; }
@@ -48,31 +31,20 @@ Font mono (float h) { return Font (FontOptions (R().heavy).withHeight (h)); }
 
 void releaseCaches() { delete res; res = nullptr; }
 
+/* the shape of every panel and button: softly rounded (the cut corners looked too hard) */
 Path chamfer (Rectangle<float> r, float c)
 {
-    c = jmin (c, r.getWidth() * 0.4f, r.getHeight() * 0.4f);
     Path p;
-    p.startNewSubPath (r.getX(), r.getY());
-    p.lineTo (r.getRight() - c, r.getY());
-    p.lineTo (r.getRight(), r.getY() + c);
-    p.lineTo (r.getRight(), r.getBottom());
-    p.lineTo (r.getX() + c, r.getBottom());
-    p.lineTo (r.getX(), r.getBottom() - c);
-    p.closeSubPath();
+    p.addRoundedRectangle (r, jmin (c * 0.75f, r.getHeight() * 0.35f, r.getWidth() * 0.35f));
     return p;
 }
 
-void coat (Graphics& g, Rectangle<int> a, Rectangle<int>, uint32 seed, Colour base)
+/* panels: plain dark, no texture - like the SWTD plugins' studio views */
+void coat (Graphics& g, Rectangle<int> a, Rectangle<int>, uint32, Colour base)
 {
     if (a.isEmpty()) return;
-    g.setGradientFill (ColourGradient (base.brighter (0.06f), 0, (float) a.getY(), base.darker (0.15f), 0, (float) a.getBottom(), false));
+    g.setColour (base);
     g.fillRect (a);
-    Graphics::ScopedSaveState ss (g);
-    g.reduceClipRegion (a);
-    g.setTiledImageFill (R().grain, (int) (seed * 37) % 256, (int) (seed * 91) % 256, 1.0f);
-    g.fillRect (a);
-    g.setColour (Colour (0x12ffffff));
-    g.drawHorizontalLine (a.getY(), (float) a.getX(), (float) a.getRight());
 }
 
 void well (Graphics& g, Rectangle<float> r, float corner)
@@ -117,19 +89,17 @@ void cap (Graphics& g, Rectangle<float> r, float on, uint32, Colour light)
     auto p = chamfer (r.reduced (0.5f), cut);
     if (on <= 0.0f)
     {
-        g.setGradientFill (ColourGradient (Colour (0xff1a1d22), r.getX(), r.getY(), Colour (0xff0d0f12), r.getX(), r.getBottom(), false));
+        g.setGradientFill (ColourGradient (Colour (0xff1b1e23), r.getX(), r.getY(), Colour (0xff111317), r.getX(), r.getBottom(), false));
         g.fillPath (p);
-        g.setColour (LINE_HI);
+        g.setColour (Colour (0xff23272e));
         g.strokePath (p, PathStrokeType (1.0f));
-        g.setColour (Colour (0x14ffffff));
-        g.drawHorizontalLine ((int) r.getY() + 1, r.getX() + 2, r.getRight() - cut - 1);
     }
     else
     {
         g.setGradientFill (ColourGradient (light.interpolatedWith (Colours::white, 0.25f).withMultipliedAlpha (on), r.getCentreX(), r.getY(),
                                            light.darker (0.5f).withMultipliedAlpha (0.5f + 0.5f * on), r.getCentreX(), r.getBottom(), false));
         g.fillPath (p);
-        g.setColour (light.interpolatedWith (Colours::white, 0.5f).withAlpha (0.9f));
+        g.setColour (light.withAlpha (0.35f));
         g.strokePath (p, PathStrokeType (1.0f));
     }
 }
@@ -325,7 +295,7 @@ void CapButton::paint (Graphics& g)
     theme::cap (g, r, on ? 0.85f : 0.0f, var, light);
     const Colour ink = on ? Colour (0xff050607) : (icon == rec ? theme::REC : theme::TEXT);
     if (icon == none) { theme::print (g, text, r.reduced (3, 0), Justification::centred, textHeight, on ? Colour (0xff050607) : theme::TEXT); return; }
-    const float s = jmin (r.getHeight() * 0.38f, 14.0f);
+    const float s = jmin (r.getHeight() * 0.24f, 9.0f);
     auto c = r.getCentre();
     Path p;
     g.setColour (ink);

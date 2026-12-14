@@ -51,6 +51,9 @@ private:
         {
             setUsingNativeTitleBar (true);
             setContentOwned (new MainView (e), false);
+            /* draw on the graphics card: smooth meters, playheads and scrolling (falls back to software by itself) */
+            gl.setComponentPaintingEnabled (true);
+            gl.attachTo (*getContentComponent());
             setResizable (true, false);
             setResizeLimits (1100, 680, 10000, 10000);
             /* a pleasant first size: at most 1600 x 960 and 85 % of the screen */
@@ -64,7 +67,8 @@ private:
             if (auto* mv = dynamic_cast<MainView*> (getContentComponent()))
                 if (mv->session.mode() == Session::Mode::unset) mv->askMode();
         }
-        ~Window() override { settings().setValue ("window", getBounds().toString()); clearContentComponent(); }
+        ~Window() override { settings().setValue ("window", getBounds().toString()); gl.detach(); clearContentComponent(); }
+        OpenGLContext gl;
         void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
 
         static PropertiesFile& settings()

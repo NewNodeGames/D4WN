@@ -84,6 +84,7 @@ target_link_libraries(SwtdDaw PRIVATE
     juce::juce_audio_devices
     juce::juce_audio_processors
     juce::juce_audio_utils
+    juce::juce_opengl
     juce::juce_recommended_config_flags
     D4wnData)
 
