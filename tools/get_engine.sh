@@ -7,4 +7,6 @@ mkdir -p "$DIR" && cd "$DIR"
 [ -d .git ] || git init -q
 git fetch -q --depth 1 https://github.com/Tracktion/tracktion_engine.git $SHA
 git checkout -q FETCH_HEAD
-git submodule update -q --init --depth 1 modules/juce
+git submodule init -q modules/juce
+git config submodule.modules/juce.url https://github.com/juce-framework/JUCE.git   # the engine lists it as ssh
+git submodule update -q --depth 1 modules/juce
