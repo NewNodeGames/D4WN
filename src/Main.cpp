@@ -93,6 +93,8 @@ private:
             if (args[5] == "voice") { v.session.setupSong (Session::voice | Session::synths, Session::Mode::beginner); v.applyMode(); v.setView (args[2].getIntValue()); }
             if (args[5] == "bug") v.reportBug();
             if (args[5] == "master") v.openMastering();
+            if (args.contains ("sends"))
+                if (auto* synth = v.session.tracks()[1]) { v.session.setSendLevel (*synth, 0, 0.7f); v.session.setSendLevel (*synth, 1, 0.5f); if (auto* b = v.session.beatTrack()) v.session.setSidechain (*synth, b); }
             if (auto kit = SystemStats::getEnvironmentVariable ("D4WN_KIT", {}); kit.isNotEmpty())
             {
                 auto& pm = engine->getPluginManager();
@@ -174,6 +176,15 @@ private:
                                 if (b % 4 == 2) c->getSequence().addNote (38, at, te::BeatDuration::fromBeats (0.25), 100, 0, nullptr);
                                 c->getSequence().addNote (42, at, te::BeatDuration::fromBeats (0.2), 80, 0, nullptr);
                             }
+            }
+            /* sends and a sidechain in the chain too */
+            if (auto* synth = s.tracks()[1])
+            {
+                s.setSendLevel (*synth, Session::busReverb, 0.7f);
+                s.setSendLevel (*synth, Session::busDelay, 0.6f);
+                if (auto* beat = s.beatTrack()) s.setSidechain (*synth, beat);
+                std::printf ("tracks: %d (FX returns added), synth ducks under %s\n", s.tracks().size(),
+                             s.sidechainOf (*synth) != nullptr ? s.sidechainOf (*synth)->getName().toRawUTF8() : "nothing");
             }
             const File out (File::getCurrentWorkingDirectory().getChildFile (args[2]));
             out.deleteFile();

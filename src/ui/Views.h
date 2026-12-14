@@ -217,7 +217,7 @@ private:
 };
 
 class MixStrip;
-class MixView : public Component, private Timer, private ChangeListener
+class MixView : public Component, public DragAndDropContainer, private Timer, private ChangeListener
 {
 public:
     MixView (Session&, Host&, bool compact = false);

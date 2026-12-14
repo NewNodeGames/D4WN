@@ -907,3 +907,92 @@ void Session::applyLocks()
             }
     }
 }
+
+/* ------------------------------------------------------------------------------ sends, sidechain --- */
+static const Identifier returnID ("d4wnReturn");
+
+bool Session::isReturnTrack (te::AudioTrack& t) { return t.state.hasProperty (returnID); }
+
+te::AudioTrack* Session::returnTrack (int bus, bool create)
+{
+    for (auto* t : tracks()) if (isReturnTrack (*t) && (int) t->state[returnID] == bus) return t;
+    if (! create) return nullptr;
+    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, tracks().getLast()), nullptr);
+    if (t == nullptr) return nullptr;
+    t->state.setProperty (returnID, bus, nullptr);
+    t->setName (bus == busReverb ? "FX REVERB" : "FX DELAY");
+    t->setColour (Colour (0xff6f7882));
+    if (auto r = edit->getPluginCache().createNewPlugin (te::AuxReturnPlugin::xmlTypeName, {}))
+    {
+        if (auto* ar = dynamic_cast<te::AuxReturnPlugin*> (r.get())) ar->busNumber = bus;
+        t->pluginList.insertPlugin (r, 0, nullptr);
+    }
+    if (auto fx = edit->getPluginCache().createNewPlugin (bus == busReverb ? te::ReverbPlugin::xmlTypeName : te::DelayPlugin::xmlTypeName, {}))
+        t->pluginList.insertPlugin (fx, 1, nullptr);
+    ensureChannelStrip (t->pluginList);
+    changed();
+    return t.get();
+}
+
+static te::AuxSendPlugin* findSend (te::AudioTrack& t, int bus)
+{
+    for (auto* p : t.pluginList) if (auto* a = dynamic_cast<te::AuxSendPlugin*> (p); a != nullptr && a->getBusNumber() == bus) return a;
+    return nullptr;
+}
+
+float Session::sendLevel (te::AudioTrack& t, int bus) const
+{
+    auto* a = findSend (t, bus);
+    return a != nullptr ? te::decibelsToVolumeFaderPosition (a->getGainDb()) : 0.0f;
+}
+
+void Session::setSendLevel (te::AudioTrack& t, int bus, float pos)
+{
+    auto* a = findSend (t, bus);
+    if (a == nullptr)
+    {
+        if (pos <= 0.001f) return;
+        returnTrack (bus, true);
+        auto p = edit->getPluginCache().createNewPlugin (te::AuxSendPlugin::create());
+        a = dynamic_cast<te::AuxSendPlugin*> (p.get());
+        if (a == nullptr) return;
+        a->busNumber = bus;
+        /* after the strip and inserts, before the fader: a post-insert, pre-fader-ish send that follows mutes */
+        int at = t.pluginList.size();
+        for (int i = 0; i < t.pluginList.size(); ++i)
+            if (dynamic_cast<te::VolumeAndPanPlugin*> (t.pluginList[i]) != nullptr) { at = i + 1; break; }
+        t.pluginList.insertPlugin (p, at, nullptr);
+    }
+    a->setGainDb (te::volumeFaderPositionToDB (jlimit (0.0f, 1.0f, pos)));
+}
+
+void Session::setSidechain (te::AudioTrack& target, te::AudioTrack* source)
+{
+    auto* c = compOf (&target);
+    if (c == nullptr) return;
+    if (source == nullptr || source == &target)
+    {
+        c->setSidechainSourceID ({});
+        c->useSidechainTrigger = false;
+    }
+    else
+    {
+        c->setSidechainSourceID (source->itemID);
+        c->guessSidechainRouting();
+        c->useSidechainTrigger = true;
+        /* the classic pump: hard ratio, instant attack, a release that breathes with the beat */
+        setComp (*c, drums, jmax (0.5f, compAmount (*c)));
+        c->ratio.getParameter().setParameter (1.0f / 8.0f, sendNotification);
+        c->attackMs.getParameter().setParameter (1.0f, sendNotification);
+        c->releaseMs.getParameter().setParameter (140.0f, sendNotification);
+        c->setEnabled (true);
+    }
+    changed();
+}
+
+te::AudioTrack* Session::sidechainOf (te::AudioTrack& t) const
+{
+    auto* c = compOf (&t);
+    if (c == nullptr || ! c->useSidechainTrigger.get()) return nullptr;
+    return dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, c->getSidechainSourceID()));
+}

@@ -117,6 +117,16 @@ public:
     void removeLocks (int ch, int st);
     void applyLocks();
 
+    /* SENDS: two shared effect tracks, REVERB (bus 0) and DELAY (bus 1), created the first time a send is turned up */
+    enum { busReverb = 0, busDelay = 1 };
+    float sendLevel (te::AudioTrack&, int bus) const;            /* 0..1 fader position */
+    void setSendLevel (te::AudioTrack&, int bus, float);
+    te::AudioTrack* returnTrack (int bus, bool create);
+    static bool isReturnTrack (te::AudioTrack&);
+    /* SIDECHAIN: one track's compressor ducks under another track (kick -> bass) */
+    void setSidechain (te::AudioTrack& target, te::AudioTrack* source);   /* null: off */
+    te::AudioTrack* sidechainOf (te::AudioTrack&) const;
+
     void changed() { sendChangeMessage(); }
 
 private:

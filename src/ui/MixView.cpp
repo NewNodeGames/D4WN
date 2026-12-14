@@ -135,7 +135,7 @@ private:
 };
 
 /* --------------------------------------------------------------------------------- strip --- */
-class MixStrip : public Component
+class MixStrip : public Component, public DragAndDropTarget
 {
 public:
     MixStrip (Session& se, Host& h, te::AudioTrack* track, int index, bool compactStrip)
@@ -148,6 +148,17 @@ public:
         addAndMakeVisible (fader);
         if (t != nullptr) { addAndMakeVisible (mute); addAndMakeVisible (solo); }
         if (! compact) { addAndMakeVisible (eq); addAndMakeVisible (amount); addAndMakeVisible (compOn); addAndMakeVisible (compType); }
+        if (! compact && hasSends())
+            for (int b = 0; b < 2; ++b)
+            {
+                auto* k = sends.add (new ArtKnob (30.0f, (uint32) (800 + index * 3 + b)));
+                addAndMakeVisible (k);
+                k->get = [this, b] { return s.sendLevel (*t, b); };
+                k->set = [this, b] (float v) { s.setSendLevel (*t, b, v); };
+                k->resetTo = 0.0f;
+                k->light = b == 0 ? Colour (0xff8b5cff) : Colour (0xffffb020);
+                k->setTooltip (b == 0 ? "Send to the shared REVERB (the FX track appears by itself)" : "Send to the shared DELAY (the FX track appears by itself)");
+            }
 
         fader.get = [this] { auto* v = vol(); return v != nullptr ? te::decibelsToVolumeFaderPosition (v->getVolumeDb()) : 0.0f; };
         fader.set = [this] (float x) { if (auto* v = vol()) v->setVolumeDb (te::volumeFaderPositionToDB (x)); };
@@ -175,9 +186,20 @@ public:
             for (int i = 0; i < Session::numCompTypes; ++i)
                 m.addItem (Session::compTypeName (i), true, false, [this, i] {
                     if (auto* c = s.compOf (t)) { Session::setComp (*c, i, Session::compAmount (*c)); c->setEnabled (true); repaint(); } });
+            if (t != nullptr)
+            {
+                PopupMenu sc;
+                for (auto* other : s.tracks())
+                    if (other != t) sc.addItem (other->getName(), true, s.sidechainOf (*t) == other, [this, other] { s.setSidechain (*t, other); });
+                m.addSeparator();
+                m.addSubMenu ("Duck under (sidechain)", sc);
+                m.addItem ("Sidechain off", s.sidechainOf (*t) != nullptr, false, [this] { s.setSidechain (*t, nullptr); });
+            }
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (compType));
         };
-        compType.setTooltip ("Compressor character: GLUE (bus), DRUMS, SYNTH, VOX/GTR");
+        compType.setTooltip ("Compressor character: GLUE (bus), DRUMS, SYNTH, VOX/GTR - or duck under another track (drag its name here)");
+        compType.light = WARN;
+        compType.isOn = [this] { return t != nullptr && s.sidechainOf (*t) != nullptr; };
         amount.get = [this] { auto* c = s.compOf (t); return c != nullptr ? Session::compAmount (*c) : 0.0f; };
         amount.set = [this] (float v) { if (auto* c = s.compOf (t)) { Session::setComp (*c, Session::compType (*c), v); if (! c->isEnabled() && v > 0.02f) c->setEnabled (true); } };
         amount.resetTo = 0.3f;
@@ -232,6 +254,14 @@ public:
         }
         pan.setBounds (r.removeFromBottom (compact ? 34 : 44).withSizeKeepingCentre (compact ? 34 : 46, compact ? 34 : 44));
         r.removeFromBottom (6);
+        if (! sends.isEmpty())
+        {
+            auto sr = r.removeFromBottom (46);
+            sendRow = sr;
+            sends[0]->setBounds (sr.removeFromLeft (sr.getWidth() / 2).withTrimmedTop (12));
+            sends[1]->setBounds (sr.withTrimmedTop (12));
+            r.removeFromBottom (4);
+        }
         if (! compact)
         {
             const int eqH = jlimit (62, 130, r.getHeight() - (5 + 44 + 6 + 8 * slotH));
@@ -270,6 +300,7 @@ public:
         if (! compact)
         {
             if (auto* c = s.compOf (t)) compType.text = Session::compTypeName (Session::compType (*c));
+            if (t != nullptr) if (auto* src = s.sidechainOf (*t)) compType.text = "DUCK " + src->getName();
             auto plugins = inserts();
             const bool hasMastering = t != nullptr || std::any_of (plugins.begin(), plugins.end(), [] (auto* p) { return Session::isStreamPlugin (*p); });
             for (int i = 0; i < slots(); ++i)
@@ -301,6 +332,13 @@ public:
                 }
             }
         }
+
+        if (! sends.isEmpty())
+        {
+            print (g, "REVERB", sendRow.toFloat().removeFromLeft (sendRow.getWidth() * 0.5f).withHeight (12), Justification::centred, 9.0f, DIM);
+            print (g, "DELAY", sendRow.toFloat().withTrimmedLeft (sendRow.getWidth() * 0.5f).withHeight (12), Justification::centred, 9.0f, DIM);
+        }
+        if (dragHover) { g.setColour (WARN.withAlpha (0.25f)); g.fillRect (compArea()); g.setColour (WARN); g.drawRect (compArea(), 1.5f); }
 
         /* the meter: two slim bars, light rising into warm and red, a peak line */
         auto m = meterArea();
@@ -345,6 +383,26 @@ public:
         g.fillRect (name.reduced (1, 1));
         const String label = t != nullptr ? t->getName() : String ("MASTER");
         print (g, label, name.reduced (4, 0), Justification::centred, compact ? 10.5f : 12.0f, t != nullptr ? Colour (0xff050607) : TEXT);
+    }
+
+    /* drag a track's name onto another track's compressor: the second one ducks under the first (sidechain) */
+    void mouseDrag (const MouseEvent& e) override
+    {
+        if (t != nullptr && e.mouseDownPosition.y > getHeight() - nameH() && e.getDistanceFromDragStart() > 6)
+            if (auto* c = DragAndDropContainer::findParentDragContainerFor (this))
+                if (! c->isDragAndDropActive()) c->startDragging ("track:" + t->itemID.toString(), this);
+    }
+    Rectangle<float> compArea() const { return compOn.getBounds().getUnion (compType.getBounds()).getUnion (amount.getBounds()).toFloat().expanded (3); }
+    bool isInterestedInDragSource (const SourceDetails& d) override { return t != nullptr && ! compact && d.description.toString().startsWith ("track:") && d.sourceComponent.get() != this; }
+    void itemDragMove (const SourceDetails& d) override { const bool h = compArea().contains (d.localPosition.toFloat()); if (h != dragHover) { dragHover = h; repaint(); } }
+    void itemDragExit (const SourceDetails&) override { dragHover = false; repaint(); }
+    void itemDropped (const SourceDetails& d) override
+    {
+        dragHover = false;
+        const auto id = te::EditItemID::fromVar (d.description.toString().fromFirstOccurrenceOf ("track:", false, false));
+        if (auto* src = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, id)); src != nullptr && compArea().contains (d.localPosition.toFloat()))
+            s.setSidechain (*t, src);
+        repaint();
     }
 
     void mouseDown (const MouseEvent& e) override
@@ -394,6 +452,10 @@ private:
     ArtFader fader;
     EqDisplay eq;
     CapButton mute, solo, compOn, compType;
+    OwnedArray<ArtKnob> sends;
+    Rectangle<int> sendRow;
+    bool dragHover = false;
+    bool hasSends() const { return t != nullptr && ! Session::isReturnTrack (*t); }
     te::LevelMeasurer::Client client;
     te::LevelMeasurer* measurer = nullptr;
     float level[2] = { -100.0f, -100.0f }, peak = -100.0f, shown[3] = { 1, 1, 1 };
@@ -412,7 +474,8 @@ private:
         Array<te::Plugin*> out;
         auto& list = t != nullptr ? t->pluginList : s.edit->getMasterPluginList();
         for (auto* p : list)
-            if (dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr && ! Session::isHiddenPlugin (*p))
+            if (dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr && ! Session::isHiddenPlugin (*p)
+                && dynamic_cast<te::AuxSendPlugin*> (p) == nullptr && dynamic_cast<te::AuxReturnPlugin*> (p) == nullptr)
                 out.add (p);
         return out;
     }
