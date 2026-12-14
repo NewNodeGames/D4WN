@@ -1145,11 +1145,15 @@ bool Session::connectLink (bool importPattern)
     if (link.empty()) return false;
 
     /* the plugin's own sequencer goes quiet: the rack plays it from now on */
-    if (auto key = swtd::link::dawProperty (state); key.isNotEmpty() && ! (bool) state[Identifier (key)])
+    if (auto key = swtd::link::dawProperty (state); key.isNotEmpty() && state[Identifier (key)].toString() != swtd::link::dawValue (state))
     {
-        state.setProperty (Identifier (key), true, nullptr);
+        state.setProperty (Identifier (key), swtd::link::dawValue (state), nullptr);
         if (auto out = state.createXml()) setPluginXml (*inst, *out, outer.get());
     }
+    /* or through a knob */
+    if (auto lt = state.getChildWithName (swtd::link::tag); lt.hasProperty ("dawParam"))
+        for (auto* ap : beatInstrument()->getAutomatableParameters())
+            if (ap->getParameterName() == lt["dawParam"].toString()) { ap->setParameter ((float) lt["dawParamValue"], sendNotification); break; }
     if (importPattern) importLinkPattern();
     Logger::writeToLog ("SWTD Link: " + String ((int) link.size()) + " voices");
     changed();
