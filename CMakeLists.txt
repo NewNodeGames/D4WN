@@ -63,7 +63,8 @@ target_sources(SwtdDaw PRIVATE
     src/ui/RigView.cpp
     src/ui/LiveView.cpp
     src/ui/MasterPage.cpp
-    src/ui/ChordBar.cpp)
+    src/ui/ChordBar.cpp
+    src/ui/ModView.cpp)
 
 target_compile_definitions(SwtdDaw PRIVATE
     DAW_APP_NAME="${DAW_APP_NAME}"

@@ -458,6 +458,27 @@ private:
     void changeListenerCallback (ChangeBroadcaster*) override { rebuild(); }
 };
 
+/* ---------------------------------------------------------------------- MOD (modulators) --- */
+class ModCard;
+class ModView : public Component, private ChangeListener
+{
+public:
+    explicit ModView (Session&);
+    ~ModView() override;
+    void paint (Graphics&) override;
+    void resized() override;
+private:
+    Session& s;
+    OwnedArray<CapButton> adders;
+    Viewport viewport;
+    Component content;
+    OwnedArray<ModCard> cards;
+    te::EditItemID shownTrack;
+    void add (int kind);
+    void rebuild();
+    void changeListenerCallback (ChangeBroadcaster*) override;
+};
+
 class TrackView : public Component, public DragAndDropContainer
 {
 public:
@@ -469,7 +490,8 @@ private:
     Arrange arrange;
     PianoRoll keys;
     MixView mixer;
-    CapButton editorTab { "EDITOR", 81 }, mixerTab { "MIXER", 82 }, zoneTab { "INSTRUMENTS", 84 };
+    CapButton editorTab { "EDITOR", 81 }, mixerTab { "MIXER", 82 }, modTab { "MOD", 85 }, zoneTab { "INSTRUMENTS", 84 };
+    ModView mods;
     InstrumentZone zone;
     bool zoneOpen = true;
     int lower = 0;
@@ -535,6 +557,7 @@ public:
     Session session;
     void showRack() { beat.setPluginMode (false); }
     void showChords() { chordBarShown = true; resized(); }
+    void showMod() { track.setLower (2); }
 private:
     te::Engine& engine;
     TopBar top;

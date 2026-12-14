@@ -144,6 +144,21 @@ private:
                     std::printf ("clipops: dup %d, paste %d, split %d, glue %d\n", afterDup, afterPaste, afterSplit, count());
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("mod"))
+                if (auto* synth = v.session.tracks()[1])
+                {
+                    v.session.selectTrack (synth);
+                    auto* ml = synth->getModifierList();
+                    auto lfo = ml->insertModifier (ValueTree (te::IDs::LFO), -1, nullptr);
+                    auto steps = ml->insertModifier (ValueTree (te::IDs::STEP), -1, nullptr);
+                    int n = 0;
+                    for (auto* p : synth->pluginList.getPlugins())
+                        for (auto* ap : p->getAutomatableParameters())
+                            if (n < 2 && (ap->getParameterName().containsIgnoreCase ("cutoff") || ap->getParameterName().containsIgnoreCase ("pan"))) { ap->addModifier (*lfo, 0.6f); ++n; }
+                    if (auto* st = dynamic_cast<te::StepModifier*> (steps.get())) for (int i = 0; i < 16; ++i) st->setStep (i, i % 4 == 0 ? 1.0f : -0.5f);
+                    std::printf ("mod: %d modulators, %d targets\n", ml->getModifiers().size(), n);
+                    v.showMod();
+                }
             if (args.contains ("perf"))
                 if (auto* synth = v.session.tracks()[1])
                 {
@@ -305,6 +320,11 @@ private:
                 std::printf ("tracks: %d (FX returns added), synth ducks under %s\n", s.tracks().size(),
                              s.sidechainOf (*synth) != nullptr ? s.sidechainOf (*synth)->getName().toRawUTF8() : "nothing");
             }
+            /* an LFO on the synth's volume must move the sound (modulation reaches the export) */
+            if (SystemStats::getEnvironmentVariable ("D4WN_MOD", {}).isNotEmpty())
+                if (auto* synth = s.tracks()[1])
+                    if (auto lfo = synth->getModifierList()->insertModifier (ValueTree (te::IDs::LFO), -1, nullptr))
+                        if (auto* vp = synth->getVolumePlugin()) { vp->volParam->addModifier (*lfo, -1.0f); std::printf ("LFO on the synth volume\n"); }
             /* CHORD MODE on the synth must leave its clip as written */
             if (SystemStats::getEnvironmentVariable ("D4WN_CHORDS", {}).isNotEmpty())
                 if (auto* synth = s.tracks()[1]) { s.selectTrack (synth); s.setChordMode (true); std::printf ("chord mode on the synth\n"); }

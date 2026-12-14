@@ -973,7 +973,7 @@ void PianoRoll::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 }
 
 /* ============================================================================ TrackView === */
-TrackView::TrackView (Session& s, Host& h) : arrange (s, h), keys (s), mixer (s, h, true), zone (s)
+TrackView::TrackView (Session& s, Host& h) : arrange (s, h), keys (s), mixer (s, h, true), mods (s), zone (s)
 {
     addAndMakeVisible (arrange);
     addAndMakeVisible (zone);
@@ -984,6 +984,12 @@ TrackView::TrackView (Session& s, Host& h) : arrange (s, h), keys (s), mixer (s,
     zoneTab.setTooltip ("The instruments on the right: click one for a new track, drag it onto a track to swap");
     addAndMakeVisible (keys);
     addChildComponent (mixer);
+    addChildComponent (mods);
+    addAndMakeVisible (modTab);
+    modTab.textHeight = 11.0f;
+    modTab.isOn = [this] { return lower == 2; };
+    modTab.onClick = [this] { setLower (lower == 2 ? -1 : 2); };
+    modTab.setTooltip ("MOD in the lower zone: LFOs, steps, random, follow and keys that move any knob (like Bitwig)");
     addAndMakeVisible (bar);
     for (auto* b : { &editorTab, &mixerTab }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
     editorTab.isOn = [this] { return lower == 0; };
@@ -1002,6 +1008,7 @@ void TrackView::setLower (int which)
     lower = which;
     keys.setVisible (which == 0);
     mixer.setVisible (which == 1);
+    mods.setVisible (which == 2);
     bar.setVisible (which >= 0);
     editorTab.repaint(); mixerTab.repaint();
     resized();
@@ -1020,10 +1027,12 @@ void TrackView::resized()
     editorTab.setBounds (tabs.removeFromLeft (84));
     tabs.removeFromLeft (6);
     mixerTab.setBounds (tabs.removeFromLeft (84));
+    tabs.removeFromLeft (6);
+    modTab.setBounds (tabs.removeFromLeft (84));
     zoneTab.setBounds (tabs.removeFromRight (110));
     if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     if (lower < 0) { arrange.setBounds (r); return; }
-    Component* lowerComp = lower == 0 ? (Component*) &keys : (Component*) &mixer;
+    Component* lowerComp = lower == 0 ? (Component*) &keys : lower == 1 ? (Component*) &mixer : (Component*) &mods;
     Component* comps[] = { &arrange, &bar, lowerComp };
     layout.layOutComponents (comps, 3, r.getX(), r.getY(), r.getWidth(), r.getHeight(), true, true);
 }
