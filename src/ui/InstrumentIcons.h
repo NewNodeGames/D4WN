@@ -3,6 +3,7 @@
 /* Tiles for the instruments (right zone), the way Arturia shows its instruments: each one its own colour and a
  * 2-3 character code (F1, DRO, HZR ...), a small sign for what it is, the name under it. */
 #pragma once
+#include "DotFont.h"
 #include "Theme.h"
 
 namespace icons
@@ -78,62 +79,43 @@ inline String code (const String& nameIn)
     return n.removeCharacters (" -_").substring (0, 2);
 }
 
-/* a tile: the instrument's colour, its code big, a small sign for what it is (keys, box, drums, cables) */
+/* a tile: black and square; the code in SWTD dot type in the instrument's colour, the name under it in small dots */
 inline void draw (Graphics& g, Rectangle<float> r, const String& name, bool isDrum, bool hover)
 {
     const auto lk = lookOf (name, isDrum);
     Colour acc (lk.accent);
-    /* white-ish or black accents (BA-55, SUPERLOVA): the body colour carries the tile */
     if ((acc.getPerceivedBrightness() > 0.85f || acc.getPerceivedBrightness() < 0.2f) && Colour (lk.body).getPerceivedBrightness() > 0.3f) acc = Colour (lk.body);
-    g.setColour (Colour (hover ? 0xff1c1f24 : 0xff121418));
-    g.fillRoundedRectangle (r, 10.0f);
-    g.setColour (hover ? acc.withAlpha (0.9f) : Colour (0x18ffffff));
-    g.drawRoundedRectangle (r.reduced (0.5f), 10.0f, hover ? 1.5f : 1.0f);
+    /* a touch calmer than the panel colour, so a wall of tiles does not glare */
+    acc = acc.withMultipliedSaturation (0.85f).withMultipliedBrightness (acc.getPerceivedBrightness() > 0.7f ? 0.9f : 1.0f);
 
-    auto sq = r.reduced (10).withTrimmedBottom (r.getHeight() * 0.24f);
-    sq = sq.withSizeKeepingCentre (jmin (sq.getWidth(), sq.getHeight() * 1.25f), sq.getHeight());
-    g.setGradientFill (ColourGradient (acc.brighter (0.15f), sq.getX(), sq.getY(), acc.darker (0.55f), sq.getRight(), sq.getBottom(), false));
-    g.fillRoundedRectangle (sq, 8.0f);
-    g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.16f), sq.getX(), sq.getY(), Colours::white.withAlpha (0.0f), sq.getX(), sq.getY() + sq.getHeight() * 0.55f, false));
-    g.fillRoundedRectangle (sq, 8.0f);
-    const bool light = acc.getPerceivedBrightness() > 0.62f;
-    const Colour ink = light ? Colour (0xff101114) : Colours::white;
+    g.setColour (Colour (hover ? 0xff121417 : 0xff08090b));
+    g.fillRoundedRectangle (r, 9.0f);
+    g.setColour (hover ? acc.withAlpha (0.75f) : acc.withAlpha (0.22f));
+    g.drawRoundedRectangle (r.reduced (0.5f), 9.0f, hover ? 1.4f : 1.0f);
 
-    /* the code */
+    /* the code, as big as it fits */
     const auto c = code (name);
-    theme::print (g, c, sq.reduced (6, 0).withTrimmedBottom (sq.getHeight() * 0.08f), Justification::centred,
-                  jmin (sq.getHeight() * 0.46f, sq.getWidth() * (c.length() > 2 ? 0.30f : 0.40f)), ink);
+    auto top = r.reduced (8).withTrimmedBottom (r.getHeight() * 0.26f);
+    const float pitch = jmin (top.getHeight() / 8.0f, top.getWidth() / ((float) c.length() * 6.0f + 1.0f));
+    dots::draw (g, c, top, pitch, acc, true, true);
 
-    /* the sign, small in the corner */
-    auto sign = sq.reduced (7).removeFromBottom (sq.getHeight() * 0.2f).removeFromRight (sq.getHeight() * 0.32f);
-    g.setColour (ink.withAlpha (0.75f));
-    switch (lk.kind)
+    /* the sign, small top-left, in dots too */
     {
-        case keys:
-            for (int i = 0; i < 4; ++i) g.fillRect (sign.getX() + sign.getWidth() * i / 4.0f + 0.5f, sign.getY(), sign.getWidth() / 4.0f - 1.0f, sign.getHeight());
-            g.setColour (acc.darker (0.5f));
-            for (int i = 1; i < 4; ++i) if (i != 2) g.fillRect (sign.getX() + sign.getWidth() * i / 4.0f - sign.getWidth() / 14.0f, sign.getY(), sign.getWidth() / 7.0f, sign.getHeight() * 0.6f);
-            break;
-        case drums:
-            for (int i = 0; i < 4; ++i)
-                g.fillRoundedRectangle (sign.getX() + (i % 2) * sign.getWidth() / 2.0f + 0.5f, sign.getY() + (i / 2) * sign.getHeight() / 2.0f + 0.5f, sign.getWidth() / 2.0f - 1.5f, sign.getHeight() / 2.0f - 1.5f, 1.5f);
-            break;
-        case patch:
-        {
-            Path p; p.startNewSubPath (sign.getX(), sign.getY() + 2); p.cubicTo (sign.getX(), sign.getBottom() + 3, sign.getRight(), sign.getBottom() + 3, sign.getRight(), sign.getY() + 2);
-            g.strokePath (p, PathStrokeType (2.0f, PathStrokeType::curved, PathStrokeType::rounded));
-            break;
-        }
-        default:
-        {
-            const float d = jmin (sign.getWidth(), sign.getHeight());
-            g.drawEllipse (sign.withSizeKeepingCentre (d, d).reduced (1), 1.6f);
-            g.drawLine (sign.getCentreX(), sign.getCentreY(), sign.getCentreX(), sign.getCentreY() - d * 0.45f, 1.6f);
-        }
+        const float p2 = jmax (1.6f, r.getWidth() / 70.0f), x = r.getX() + 9, y = r.getY() + 9;
+        g.setColour (acc.withAlpha (0.55f));
+        auto dot = [&] (int cx, int cy) { g.fillEllipse (x + (float) cx * p2, y + (float) cy * p2, p2 * 0.75f, p2 * 0.75f); };
+        if (lk.kind == drums)      { for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) dot (i * 2, j * 2); }
+        else if (lk.kind == keys)  { for (int i = 0; i < 7; ++i) { dot (i, 3); dot (i, 4); } dot (1, 1); dot (2, 1); dot (4, 1); dot (5, 1); }
+        else if (lk.kind == patch) { const int pts[][2] = { {0,4},{1,2},{2,1},{3,1},{4,2},{5,4},{6,5} }; for (auto& q : pts) dot (q[0], q[1]); }
+        else                       { const int pts[][2] = { {2,0},{3,0},{1,1},{4,1},{1,2},{4,2},{2,3},{3,3},{2,1},{2,2} }; for (auto& q : pts) dot (q[0], q[1]); }
     }
 
-    /* the name under it */
-    theme::print (g, shortName (name), r.withTop (sq.getBottom() + 2).reduced (6, 0).withTrimmedBottom (4), Justification::centred,
-                  jmin (12.0f, r.getHeight() * 0.11f), hover ? theme::TEXT : theme::TEXT.withAlpha (0.8f));
+    /* the name: small dots, shortened to what fits */
+    String n = shortName (name).toUpperCase();
+    auto bottom = r.withTop (r.getBottom() - r.getHeight() * 0.24f).reduced (6, 2);
+    float np = jmin (1.9f, bottom.getHeight() / 9.0f);
+    if (dots::width (n, np) > bottom.getWidth()) np = jmax (1.3f, bottom.getWidth() / dots::width (n, 1.0f));   /* smaller dots before cutting */
+    while (n.length() > 3 && dots::width (n, np) > bottom.getWidth()) n = n.dropLastCharacters (1);
+    dots::draw (g, n, bottom, np, hover ? theme::TEXT : theme::TEXT.withAlpha (0.62f), false);
 }
 }

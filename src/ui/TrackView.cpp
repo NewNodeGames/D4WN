@@ -1894,8 +1894,8 @@ void InstrumentZone::layoutTiles()
     topH = (int) cy + 22 + 10;
 
     auto area = getLocalBounds().reduced (10, 0).withTrimmedTop (topH);
-    const int cols = 2;
-    const float gap = 8.0f, tw = ((float) area.getWidth() - gap * (float) (cols - 1)) / (float) cols, th = tw * 0.82f;
+    const int cols = area.getWidth() > 240 ? 3 : 2;   /* square tiles, three in a row */
+    const float gap = 7.0f, tw = ((float) area.getWidth() - gap * (float) (cols - 1)) / (float) cols, th = tw;
     float y = (float) area.getY() - (float) scrollY;
     String group;
     int col = 0;
@@ -1947,7 +1947,7 @@ void InstrumentZone::paint (Graphics& g)
         const auto& it = items.getReference (p.item);
         icons::draw (g, p.r, it.name, it.drum, p.item == hover);
         if (lib.isFavourite (it.key))
-            theme::print (g, String::fromUTF8 ("\xe2\x98\x85"), p.r.withSizeKeepingCentre (p.r.getWidth(), p.r.getHeight()).removeFromTop (18).removeFromRight (18), Justification::centred, 12.0f, Colour (0xffffc94a));
+            theme::print (g, String::fromUTF8 ("\xe2\x98\x85"), p.r.reduced (4).removeFromTop (14).removeFromRight (14), Justification::centred, 11.0f, Colour (0xffffc94a));
         if (lib.isHidden (it.key))
             { g.setColour (Colour (0x99000000)); g.fillRoundedRectangle (p.r, 6.0f); }
     }

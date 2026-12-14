@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Instrument shelf: black square tiles, three in a row, the code and name in SWTD dot type in the instrument's colour
 - SETUP > When you stop: back to the start (default, the loop's start when looping), back to where PLAY began, or stay
 - Controller PLAY stops when the song plays (for controllers without a STOP button, like the Launchkey Mini)
 - Controllers: the Launchkey Mini MK4 is recognised (it was taken for an unknown controller); network and software MIDI ports (MPC network MIDI, loopMIDI ...) are never taken for the controller

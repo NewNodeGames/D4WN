@@ -1,0 +1,91 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* The SWTD dot type: 5x7 dots like an LED matrix display, drawn round with a soft glow. Own glyphs, no font file. */
+#pragma once
+#include "../Common.h"
+
+namespace dots
+{
+inline const char* glyph (juce_wchar c)
+{
+    switch (c)
+    {
+        case 'A': return " ### #   ##   #######   ##   ##   #";
+        case 'B': return "#### #   ##   ##### #   ##   ##### ";
+        case 'C': return " ### #   ##    #    #    #   # ### ";
+        case 'D': return "#### #   ##   ##   ##   ##   ##### ";
+        case 'E': return "######    #    #### #    #    #####";
+        case 'F': return "######    #    #### #    #    #    ";
+        case 'G': return " ### #   ##    # ####   ##   # ####";
+        case 'H': return "#   ##   ##   #######   ##   ##   #";
+        case 'I': return " ###   #    #    #    #    #   ### ";
+        case 'J': return "  ###   #    #    #    # #  #  ##  ";
+        case 'K': return "#   ##  # # #  ##   # #  #  # #   #";
+        case 'L': return "#    #    #    #    #    #    #####";
+        case 'M': return "#   ### ### # ##   ##   ##   ##   #";
+        case 'N': return "#   ###  ## # ##  ###   ##   ##   #";
+        case 'O': return " ### #   ##   ##   ##   ##   # ### ";
+        case 'P': return "#### #   ##   ##### #    #    #    ";
+        case 'Q': return " ### #   ##   ##   ## # ##  #  ## #";
+        case 'R': return "#### #   ##   ##### # #  #  # #   #";
+        case 'S': return " #####    #     ###     #    ##### ";
+        case 'T': return "#####  #    #    #    #    #    #  ";
+        case 'U': return "#   ##   ##   ##   ##   ##   # ### ";
+        case 'V': return "#   ##   ##   ##   ##   # # #   #  ";
+        case 'W': return "#   ##   ##   ## # ## # ## # # # # ";
+        case 'X': return "#   ##   # # #   #   # # #   ##   #";
+        case 'Y': return "#   ##   # # #   #    #    #    #  ";
+        case 'Z': return "#####    #   #   #   #   #    #####";
+        case '0': return " ### #   ##  ### # ###  ##   # ### ";
+        case '1': return "  #   ##    #    #    #    #   ### ";
+        case '2': return " ### #   #    #   #   #   #   #####";
+        case '3': return "#####   #   #     #     ##   # ### ";
+        case '4': return "   #   ##  # # #  # #####   #    # ";
+        case '5': return "######    ####     #    ##   # ### ";
+        case '6': return "  ##  #   #    #### #   ##   # ### ";
+        case '7': return "#####    #   #   #   #    #    #   ";
+        case '8': return " ### #   ##   # ### #   ##   # ### ";
+        case '9': return " ### #   ##   # ####    #   #  ##  ";
+        case '-': return "               #####               ";
+        case '&': return " ##  #  # # #   #   # # ##  #  ## #";
+        case '!': return "  #    #    #    #    #         #  ";
+        case '.': return "                                #  ";
+        default:  return nullptr;   /* space and anything unknown: a gap */
+    }
+}
+
+/* the width of text at a dot pitch (dot spacing) */
+inline float width (const String& t, float pitch) { return t.isEmpty() ? 0.0f : ((float) t.length() * 6.0f - 1.0f) * pitch; }
+
+/* draws text centred in r; pitch = distance between dot centres; glow adds a soft halo per dot */
+inline void draw (Graphics& g, const String& textIn, Rectangle<float> r, float pitch, Colour c, bool glow = true, bool dimOff = false)
+{
+    const String t = textIn.toUpperCase();
+    const float w = width (t, pitch), h = 7.0f * pitch;
+    float x0 = r.getCentreX() - w * 0.5f;
+    const float y0 = r.getCentreY() - h * 0.5f;
+    const float d = pitch * 0.78f;
+    for (int i = 0; i < t.length(); ++i, x0 += 6.0f * pitch)
+    {
+        const char* gl = glyph (t[i]);
+        for (int row = 0; row < 7; ++row)
+            for (int col = 0; col < 5; ++col)
+            {
+                const bool on = gl != nullptr && (int) std::strlen (gl) > row * 5 + col && gl[row * 5 + col] == '#';
+                const float cx = x0 + (float) col * pitch + pitch * 0.5f, cy = y0 + (float) row * pitch + pitch * 0.5f;
+                if (! on)
+                {
+                    if (dimOff) { g.setColour (c.withAlpha (0.06f)); g.fillEllipse (cx - d * 0.5f, cy - d * 0.5f, d, d); }
+                    continue;
+                }
+                if (glow && pitch >= 3.0f)
+                {
+                    g.setColour (c.withAlpha (0.18f));
+                    g.fillEllipse (cx - d, cy - d, d * 2.0f, d * 2.0f);
+                }
+                g.setColour (c);
+                g.fillEllipse (cx - d * 0.5f, cy - d * 0.5f, d, d);
+            }
+    }
+}
+} // namespace dots
