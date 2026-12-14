@@ -2,6 +2,10 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "ui/Views.h"
 #include "ui/PluginWindow.h"
+#include "Safety.h"
+#include "ui/BugReport.h"
+
+File logFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("d4wn.log"); }
 
 /* D4WN --shot <file.png> <view 0|1|2> [w h]: renders a view to a PNG without a window (for checks and CI) */
 class D4wnApp : public JUCEApplication
@@ -14,8 +18,13 @@ public:
     void initialise (const String& cmd) override
     {
         LookAndFeel::setDefaultLookAndFeel (&look);
+        logFile().getParentDirectory().createDirectory();
+        if (logFile().getSize() > 2000000) logFile().deleteFile();
+        logger.reset (new FileLogger (logFile(), "D4WN " + String (DAW_VERSION) + " - " + SystemStats::getOperatingSystemName(), 0));
+        Logger::setCurrentLogger (logger.get());
         engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), nullptr);
 
+        engine->getPluginManager().createBuiltInType<SafetyPlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--shot") { shot (args); return; }
         window = std::make_unique<Window> (*engine);
@@ -27,6 +36,8 @@ public:
         engine.reset();
         theme::releaseCaches();
         LookAndFeel::setDefaultLookAndFeel (nullptr);
+        Logger::setCurrentLogger (nullptr);
+        logger.reset();
     }
 
     void systemRequestedQuit() override { quit(); }
@@ -71,6 +82,7 @@ private:
             v.setBounds (0, 0, w, h);
             v.setView (args[2].getIntValue());
             if (args[5] == "start") v.askMode();
+            if (args[5] == "bug") v.reportBug();
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
             if (args[5] == "beginner") { v.session.setMode (Session::Mode::beginner); v.applyMode(); }
             if (args[5] == "select" || args[6] == "select") v.session.selectClip (dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]));
@@ -86,6 +98,7 @@ private:
     D4wnLook look;
     std::unique_ptr<te::Engine> engine;
     std::unique_ptr<Window> window;
+    std::unique_ptr<FileLogger> logger;
 };
 
 START_JUCE_APPLICATION (D4wnApp)

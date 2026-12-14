@@ -4,7 +4,7 @@
 
 TopBar::TopBar (Session& se) : s (se)
 {
-    for (auto* b : { &play, &stop, &rec, &loop, &beat, &track, &mix, &mode, &plugins, &fileNew, &open, &save, &audio })
+    for (auto* b : { &play, &stop, &rec, &loop, &beat, &track, &mix, &bug, &mode, &plugins, &fileNew, &open, &save, &audio })
         addAndMakeVisible (b);
 
     play.icon = CapButton::play; play.text = {};
@@ -23,6 +23,10 @@ TopBar::TopBar (Session& se) : s (se)
     beat.isOn  = [this] { return view == 0; };  beat.onClick  = [this] { if (onView) onView (0); };
     track.isOn = [this] { return view == 1; };  track.onClick = [this] { if (onView) onView (1); };
     mix.isOn   = [this] { return view == 2; };  mix.onClick   = [this] { if (onView) onView (2); };
+    bug.icon = CapButton::bug;
+    bug.light = theme::REC;
+    bug.onClick = [this] { if (onBug) onBug(); };
+    bug.setTooltip ("Report a bug or an idea: goes straight to our Discord, no login");
     mode.isOn = [this] { return s.pro(); };
     mode.onClick = [this] { if (onMode) onMode(); };
     mode.setTooltip ("PRO shows everything; off: BEGINNER, as simple as it gets");
@@ -54,10 +58,10 @@ void TopBar::resized()
     bpmArea = display.withTrimmedLeft (180);
     r.removeFromLeft (18);
     for (auto* b : { &beat, &track, &mix }) { b->setBounds (r.removeFromLeft (bw + 8)); r.removeFromLeft (gap); }
-    for (auto* b : { &audio, &save, &open, &fileNew, &plugins, &mode })
+    for (auto* b : { &audio, &save, &open, &fileNew, &plugins, &mode, &bug })
     {
         if (! b->isVisible()) continue;
-        b->setBounds (r.removeFromRight (b == &plugins ? 84 : 62)); r.removeFromRight (gap);
+        b->setBounds (r.removeFromRight (b == &plugins ? 84 : b == &bug ? 48 : 62)); r.removeFromRight (b == &mode ? gap * 3 : gap);
     }
 }
 

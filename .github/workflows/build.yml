@@ -39,6 +39,8 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDAW_TE_DIR=$PWD/deps/tracktion_engine $EXTRA
       - name: Build
         run: cmake --build build --config Release --parallel 4
+      - name: Tests
+        run: ctest --test-dir build -C Release --output-on-failure
       - name: Screenshots (Linux)
         if: runner.os == 'Linux'
         run: |

@@ -1,0 +1,144 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* The bug button's window: a title, what happened, an optional Discord name. D4WN adds its version, the system and
+ * the last lines of its log, and sends it to the relay, which opens a thread in the Discord bug-reports forum.
+ * Without a relay (or offline) the report goes to the clipboard and Discord opens instead. Nobody has to log in. */
+#pragma once
+#include "Theme.h"
+
+#ifndef DAW_BUG_RELAY
+ #define DAW_BUG_RELAY ""
+#endif
+
+File logFile();
+
+class BugReportCard : public Component, private Thread
+{
+public:
+    BugReportCard() : Thread ("bug report")
+    {
+        for (auto* e : { &title, &body, &name })
+        {
+            addAndMakeVisible (e);
+            e->setFont (theme::font (15.0f, false));
+            e->setColour (TextEditor::backgroundColourId, theme::WELL);
+            e->setColour (TextEditor::outlineColourId, theme::LINE_HI);
+            e->setColour (TextEditor::focusedOutlineColourId, theme::GLOW);
+            e->setColour (TextEditor::textColourId, theme::TEXT);
+            e->setIndents (8, 6);
+        }
+        title.setTextToShowWhenEmpty ("Short title, e.g. Mixer fader jumps", theme::DIM);
+        body.setMultiLine (true, true);
+        body.setReturnKeyStartsNewLine (true);
+        body.setTextToShowWhenEmpty ("What happened? What did you expect? Steps to make it happen again.", theme::DIM);
+        name.setTextToShowWhenEmpty ("Your Discord name (optional, so we can answer)", theme::DIM);
+        title.setInputRestrictions (80);
+        body.setInputRestrictions (1500);
+        name.setInputRestrictions (40);
+        for (auto* b : { &send, &cancel }) { addAndMakeVisible (b); b->textHeight = 14.0f; }
+        send.isOn = [] { return true; };
+        send.onClick = [this] { submit(); };
+        cancel.onClick = [this] { close(); };
+    }
+    ~BugReportCard() override { stopThread (8000); }
+
+    std::function<void()> onClose;
+
+    void paint (Graphics& g) override
+    {
+        using namespace theme;
+        g.fillAll (Colour (0xd8000000));
+        auto c = card().toFloat();
+        g.setColour (COAT);
+        g.fillPath (chamfer (c, 14));
+        dawnLine (g, c.withHeight (2).withTrimmedRight (14));
+        g.setColour (LINE_HI);
+        g.strokePath (chamfer (c.reduced (0.5f), 14), PathStrokeType (1.0f));
+        auto head = c.reduced (24, 18).removeFromTop (34);
+        g.setColour (REC);
+        g.setFont (mono (22.0f));
+        g.drawText ("BUG REPORT", head, Justification::centredLeft);
+        print (g, "goes straight to the D4WN thread list in our Discord", head, Justification::centredRight, 12.0f, DIM);
+        print (g, status, Rectangle<float> (c.getX() + 24, send.getY() - 2.0f, c.getWidth() * 0.55f, 40), Justification::centredLeft, 12.5f, statusColour, 2);
+    }
+
+    void resized() override
+    {
+        auto c = card().reduced (24, 18);
+        c.removeFromTop (44);
+        title.setBounds (c.removeFromTop (36));
+        c.removeFromTop (8);
+        auto bottom = c.removeFromBottom (40);
+        cancel.setBounds (bottom.removeFromRight (100));
+        bottom.removeFromRight (8);
+        send.setBounds (bottom.removeFromRight (120));
+        c.removeFromBottom (10);
+        name.setBounds (c.removeFromBottom (34));
+        c.removeFromBottom (8);
+        body.setBounds (c);
+    }
+
+    void mouseDown (const MouseEvent& e) override { if (! card().contains (e.getPosition())) close(); }
+
+private:
+    TextEditor title, body, name;
+    CapButton send { "SEND", 601 }, cancel { "CANCEL", 602 };
+    String status = "Version, system and the last log lines are added automatically.", json;
+    Colour statusColour = theme::DIM;
+
+    Rectangle<int> card() const { return getLocalBounds().withSizeKeepingCentre (jmin (680, getWidth() - 40), jmin (470, getHeight() - 40)); }
+
+    void close() { if (onClose) MessageManager::callAsync ([cb = onClose] { cb(); }); }
+
+    static String logTail()
+    {
+        StringArray lines;
+        lines.addLines (logFile().loadFileAsString());
+        lines.removeRange (0, jmax (0, lines.size() - 25));
+        return lines.joinIntoString ("\n");
+    }
+
+    void submit()
+    {
+        if (isThreadRunning()) return;
+        if (title.isEmpty() || body.isEmpty()) { status = "Please give it a title and a few words."; statusColour = theme::WARN; repaint(); return; }
+        DynamicObject::Ptr o = new DynamicObject();
+        o->setProperty ("title", title.getText().trim());
+        o->setProperty ("body", body.getText().trim());
+        o->setProperty ("name", name.getText().trim());
+        o->setProperty ("version", String (DAW_VERSION));
+        o->setProperty ("os", SystemStats::getOperatingSystemName() + ", " + SystemStats::getCpuModel());
+        o->setProperty ("log", logTail());
+        json = JSON::toString (var (o.get()));
+        if (String (DAW_BUG_RELAY).isEmpty()) { fallback(); return; }
+        status = "Sending ...";
+        statusColour = theme::GLOW;
+        repaint();
+        startThread();
+    }
+
+    void run() override
+    {
+        int code = 0;
+        auto stream = URL (DAW_BUG_RELAY).withPOSTData (json)
+                        .createInputStream (URL::InputStreamOptions (URL::ParameterHandling::inPostData)
+                                                .withExtraHeaders ("Content-Type: application/json")
+                                                .withConnectionTimeoutMs (10000)
+                                                .withStatusCode (&code));
+        const bool ok = stream != nullptr && code == 200;
+        MessageManager::callAsync ([safe = Component::SafePointer<BugReportCard> (this), ok] {
+            if (safe == nullptr) return;
+            if (ok) { safe->status = "Sent. Thanks! You'll find it in Discord under bug reports."; safe->statusColour = theme::GLOW; safe->repaint(); Timer::callAfterDelay (1800, [safe] { if (safe != nullptr) safe->close(); }); }
+            else safe->fallback();
+        });
+    }
+
+    void fallback()
+    {
+        SystemClipboard::copyTextToClipboard ("D4WN · " + title.getText() + "\n\n" + body.getText() + "\n\n(D4WN " + DAW_VERSION + ", " + SystemStats::getOperatingSystemName() + ")");
+        URL ("https://discord.gg/38wPnGZb7").launchInDefaultBrowser();
+        status = "Couldn't send it from here. It's copied: paste it into bug reports on Discord (just opened).";
+        statusColour = theme::WARN;
+        repaint();
+    }
+};

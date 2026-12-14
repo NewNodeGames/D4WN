@@ -16,6 +16,7 @@ if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
 endif()
 
 set(DAW_APP_NAME "D4WN" CACHE STRING "the app name")
+set(DAW_BUG_RELAY "" CACHE STRING "address of the bug-report relay (tools/bug-relay)")
 set(DAW_TE_DIR "" CACHE PATH "a tracktion_engine checkout with modules/juce (empty: from GitHub)")
 set(TE_ADD_EXAMPLES OFF CACHE BOOL "" FORCE)
 
@@ -62,6 +63,7 @@ target_sources(SwtdDaw PRIVATE
 target_compile_definitions(SwtdDaw PRIVATE
     DAW_APP_NAME="${DAW_APP_NAME}"
     DAW_VERSION="${DAW_VERSION}"
+    DAW_BUG_RELAY="${DAW_BUG_RELAY}"
     JUCE_PLUGINHOST_VST3=1
     JUCE_PLUGINHOST_AU=1
     $<$<PLATFORM_ID:Linux>:JUCE_PLUGINHOST_LV2=1>
@@ -91,3 +93,9 @@ endif()
 if(APPLE)
     target_compile_options(SwtdDaw PRIVATE "-fno-aligned-allocation")
 endif()
+
+# tests: plain C++, no engine needed
+enable_testing()
+add_executable(SafetyTest tests/safety_test.cpp)
+target_compile_features(SafetyTest PRIVATE cxx_std_20)
+add_test(NAME safety COMMAND SafetyTest)

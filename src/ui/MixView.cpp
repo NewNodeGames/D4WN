@@ -213,14 +213,29 @@ public:
         repaint (readouts().toNearestInt());
     }
 
+    /* laid out from the bottom like Cubase's MixConsole: name, readouts, a fader of sensible length (not the whole
+       height), mute/solo, pan; the channel section and the inserts take what is left above */
     void resized() override
     {
         auto r = getLocalBounds().reduced (5, 0);
         r.removeFromTop (topH());
         r.removeFromBottom (nameH());
+        r.removeFromBottom (24);                                      /* readouts */
+        const int faderH = jlimit (compact ? 120 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
+        fader.setBounds (r.removeFromBottom (faderH).withTrimmedRight (compact ? 14 : 20));
+        r.removeFromBottom (4);
+        auto ms = r.removeFromBottom (24);
+        if (t != nullptr)
+        {
+            mute.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (2, 1));
+            solo.setBounds (ms.reduced (2, 1));
+        }
+        pan.setBounds (r.removeFromBottom (compact ? 34 : 44).withSizeKeepingCentre (compact ? 34 : 46, compact ? 34 : 44));
+        r.removeFromBottom (6);
         if (! compact)
         {
-            eq.setBounds (r.removeFromTop (62));
+            const int eqH = jlimit (62, 130, r.getHeight() - (5 + 44 + 6 + 8 * slotH));
+            eq.setBounds (r.removeFromTop (eqH));
             r.removeFromTop (5);
             auto row = r.removeFromTop (44);
             amount.setBounds (row.removeFromRight (44));
@@ -228,18 +243,9 @@ public:
             compOn.setBounds (row.removeFromTop (22).reduced (0, 1));
             compType.setBounds (row.reduced (0, 1));
             r.removeFromTop (6);
-            r.removeFromTop (slotH * slots() + 4);
+            numSlots = jlimit (1, 8, r.getHeight() / slotH);
+            slotTop = r.getY();
         }
-        pan.setBounds (r.removeFromTop (compact ? 34 : 44).withSizeKeepingCentre (compact ? 34 : 46, compact ? 34 : 44));
-        auto ms = r.removeFromTop (24);
-        if (t != nullptr)
-        {
-            mute.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (2, 1));
-            solo.setBounds (ms.reduced (2, 1));
-        }
-        r.removeFromTop (4);
-        r.removeFromBottom (24);
-        fader.setBounds (r.withTrimmedRight (compact ? 14 : 20));
     }
 
     void paint (Graphics& g) override
@@ -387,7 +393,8 @@ private:
     static constexpr int slotH = 20;
 
     int topH() const { return t == nullptr && ! compact ? 22 : 8; }
-    int slots() const { return s.pro() ? 5 : 1; }
+    int numSlots = 5, slotTop = 120;
+    int slots() const { return s.pro() ? numSlots : 1; }
     int nameH() const { return compact ? 22 : 28; }
     static float dbToNorm (float db) { return jlimit (0.0f, 1.0f, te::decibelsToVolumeFaderPosition (db)); }
     te::VolumeAndPanPlugin* vol() const { return t != nullptr ? t->getVolumePlugin() : s.edit->getMasterVolumePlugin().get(); }
@@ -397,14 +404,14 @@ private:
         Array<te::Plugin*> out;
         auto& list = t != nullptr ? t->pluginList : s.edit->getMasterPluginList();
         for (auto* p : list)
-            if (dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr && ! Session::isStripPlugin (*p))
+            if (dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr && ! Session::isHiddenPlugin (*p))
                 out.add (p);
         return out;
     }
 
     Rectangle<float> slot (int i) const
     {
-        const float y0 = (float) topH() + 62 + 5 + 44 + 6;
+        const float y0 = (float) slotTop;
         return { 5.0f, y0 + (float) (i * slotH), (float) getWidth() - 10.0f, (float) slotH - 2.0f };
     }
     Rectangle<float> meterArea() const

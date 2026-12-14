@@ -25,7 +25,7 @@ class TopBar : public Component, private Timer
 public:
     TopBar (Session&);
     std::function<void (int)> onView;
-    std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode;
+    std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode, onBug;
     void applyMode();
     int view = 0;
     void paint (Graphics&) override;
@@ -37,7 +37,7 @@ private:
     Session& s;
     CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, loop { "LOOP", 14 };
     CapButton beat { "BEAT", 21 }, track { "TRACK", 22 }, mix { "MIX", 23 };
-    CapButton mode { "PRO", 36 }, plugins { "PLUGINS", 31 }, fileNew { "NEW", 32 }, open { "OPEN", 33 }, save { "SAVE", 34 }, audio { "AUDIO", 35 };
+    CapButton bug { "", 37 }, mode { "PRO", 36 }, plugins { "PLUGINS", 31 }, fileNew { "NEW", 32 }, open { "OPEN", 33 }, save { "SAVE", 34 }, audio { "AUDIO", 35 };
     Rectangle<float> display, bpmArea, posArea;
     double dragBpm = 0;
     double shownBeat = -1, shownBpm = -1;
@@ -239,10 +239,11 @@ private:
     TooltipWindow tips { this, 600 };
     friend class StartCard;
     std::unique_ptr<FileChooser> chooser;
-    std::unique_ptr<Component> startCard;
+    std::unique_ptr<Component> startCard, bugCard;
     void scanPlugins();
     void audioSettings();
 public:
+    void reportBug();
     void lowerZone (int w) { track.setLower (w); }
     void askMode();
     void applyMode();

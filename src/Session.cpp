@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Session.h"
 #include "ui/Theme.h"
+#include "Safety.h"
 
 /* ------------------------------------------------------------------------------ the drum kit --- */
 /* the BEAT track's eight sounds, made here (no samples from anyone else): GM notes, so a SWTD drum machine on the
@@ -412,16 +413,25 @@ bool Session::isMasteringPlugin (const te::Plugin& p) { return p.getName().conta
 void Session::ensureMastering()
 {
     auto& list = edit->getMasterPluginList();
-    for (auto* p : list) if (isMasteringPlugin (*p)) return;
-    for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
-        if (d.name.containsIgnoreCase ("STR34M1X"))
-        {
-            if (auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
-                list.insertPlugin (p, -1, nullptr);
-            changed();
-            return;
-        }
+    bool has = false;
+    for (auto* p : list) has |= isMasteringPlugin (*p);
+    if (! has)
+        for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
+            if (d.name.containsIgnoreCase ("STR34M1X"))
+            {
+                if (auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+                    list.insertPlugin (p, -1, nullptr);
+                break;
+            }
+    /* the ear protection is always the very last thing */
+    for (auto* p : list)
+        if (p->getPluginType() == SafetyPlugin::xmlTypeName) p->deleteFromParent();
+    if (auto p = edit->getPluginCache().createNewPlugin (SafetyPlugin::xmlTypeName, {}))
+        list.insertPlugin (p, -1, nullptr);
+    changed();
 }
+
+bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const SafetyPlugin*> (&p) != nullptr; }
 
 /* ---------------------------------------------------------------------------- channel strip --- */
 static const Identifier stripID ("d4wnStrip"), compTypeID ("d4wnComp"), amountID ("d4wnAmount");

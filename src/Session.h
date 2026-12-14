@@ -70,6 +70,7 @@ public:
     static float compAmount (te::CompressorPlugin&);
     static void setComp (te::CompressorPlugin&, int type, float amount);
     static bool isStripPlugin (const te::Plugin&);
+    static bool isHiddenPlugin (const te::Plugin&);   /* strip + safety: not shown as inserts */
     Colour colourOf (te::AudioTrack&) const;
 
     void changed() { sendChangeMessage(); }

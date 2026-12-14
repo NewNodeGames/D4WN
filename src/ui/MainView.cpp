@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Views.h"
+#include "BugReport.h"
 
 MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this)
 {
@@ -11,6 +12,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.onView = [this] (int v) { setView (v); };
     top.onPlugins = [this] { scanPlugins(); };
     top.onSettings = [this] { audioSettings(); };
+    top.onBug = [this] { reportBug(); };
     top.onSave = [this] { session.save(); };
     top.onOpen = [this] {
         chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn");
@@ -74,6 +76,15 @@ private:
     }
 };
 
+void MainView::reportBug()
+{
+    auto* c = new BugReportCard();
+    c->onClose = [this] { bugCard.reset(); grabKeyboardFocus(); };
+    bugCard.reset (c);
+    addAndMakeVisible (c);
+    c->setBounds (getLocalBounds());
+}
+
 void MainView::askMode()
 {
     startCard = std::make_unique<StartCard> (*this);
@@ -111,6 +122,7 @@ void MainView::resized()
     for (Component* c : { (Component*) &beat, (Component*) &track, (Component*) &mix })
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
+    if (bugCard) bugCard->setBounds (getLocalBounds());
 }
 
 bool MainView::keyPressed (const KeyPress& k)
