@@ -28,6 +28,17 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         }
         s.changed();
     };
+    for (int i = 0; i < 4; ++i)
+    {
+        addAndMakeVisible (laneBtn[i]);
+        laneBtn[i].textHeight = 11.0f;
+        laneBtn[i].isOn = [this, i] { return lane == i; };
+        laneBtn[i].onClick = [this, i] { lane = i; for (auto& b : laneBtn) b.repaint(); repaint(); };
+    }
+    lane = jlimit (0, 3, SystemStats::getEnvironmentVariable ("D4WN_LANE", "0").getIntValue());   /* for screenshots */
+    laneBtn[1].setTooltip ("Velocity per step: drag up and down on a step");
+    laneBtn[2].setTooltip ("Chance per step: how often it plays (Elektron's trig probability)");
+    laneBtn[3].setTooltip ("Length per step: short blips to long notes");
     steps16.setTooltip ("16 steps: one bar of 16ths");
     steps32.setTooltip ("32 steps: two bars");
     random.setTooltip ("Throw the dice on the whole pattern");
@@ -42,6 +53,8 @@ ChannelRack::~ChannelRack() { s.removeChangeListener (this); }
 void ChannelRack::changeListenerCallback (ChangeBroadcaster*)
 {
     for (auto* b : { &steps16, &steps32, &addCh }) b->setVisible (s.pro());
+    for (auto& b : laneBtn) b.setVisible (s.pro());
+    if (! s.pro()) lane = 0;
     rebuild();
     repaint();
 }
@@ -72,6 +85,8 @@ void ChannelRack::resized()
     head.removeFromLeft (12);
     for (auto* b : { &clear, &random }) { b->setBounds (head.removeFromLeft (76)); head.removeFromLeft (4); }
     addCh.setBounds (head.removeFromRight (104));
+    head.removeFromRight (16);
+    for (int i = 3; i >= 0; --i) { laneBtn[i].setBounds (head.removeFromRight (i == 1 ? 84 : 72)); head.removeFromRight (2); }
 
     const int n = jmax (1, knobs.size());
     rowH = jlimit (30, 46, (getHeight() - headH - 8) / n);
@@ -127,7 +142,23 @@ void ChannelRack::paint (Graphics& g)
             /* every other group of four a shade lighter, as on the classic step sequencers */
             if ((st / 4) % 2 == 1 && ! on) { g.setColour (Colour (0x0effffff)); g.fillRoundedRectangle (r.expanded (1.5f), 4); }
             const float vel = (float) p.getVelocity (ch, st) / 127.0f;
-            cap (g, r, on ? (st == now ? 1.0f : 0.55f + 0.35f * (vel < 0 ? 1.0f : vel)) : 0.0f, (uint32) (ch * 64 + st + 7));
+            if (lane == 0)
+                cap (g, r, on ? (st == now ? 1.0f : 0.55f + 0.35f * (vel < 0 ? 1.0f : vel)) : 0.0f, (uint32) (ch * 64 + st + 7));
+            else
+            {
+                /* the lane: a bar per step, the value as its height */
+                g.setColour (Colour (0xff08090b));
+                g.fillPath (chamfer (r, 5));
+                g.setColour (LINE_HI);
+                g.strokePath (chamfer (r.reduced (0.5f), 5), PathStrokeType (1.0f));
+                if (on)
+                {
+                    const float v = laneValue (ch, st);
+                    auto bar = r.reduced (3).withTop (r.getBottom() - 3 - v * (r.getHeight() - 6));
+                    g.setColour (GLOW.withAlpha (st == now ? 1.0f : 0.8f));
+                    g.fillRect (bar);
+                }
+            }
             if (st == now && ! on) { g.setColour (GLOW.withAlpha (0.22f)); g.fillRoundedRectangle (r.reduced (2), 3); }
         }
     }
@@ -160,6 +191,14 @@ void ChannelRack::mouseDown (const MouseEvent& e)
         for (int st = 0; st < p.getNumNotes(); ++st)
             if (padRect (ch, st, p.getNumNotes()).contains (e.position))
             {
+                if (lane > 0)
+                {
+                    if (! p.getNote (ch, st)) { p.setNote (ch, st, true); }
+                    setLaneValue (ch, st, jlimit (0.0f, 1.0f, (padRect (ch, st, p.getNumNotes()).getBottom() - e.position.y) / padRect (ch, st, p.getNumNotes()).getHeight()));
+                    paintValue = 2;
+                    repaint();
+                    return;
+                }
                 /* right-click clears, left toggles; a drag paints the same value (FL Studio style) */
                 paintValue = e.mods.isPopupMenu() ? 0 : (p.getNote (ch, st) ? 0 : 1);
                 p.setNote (ch, st, paintValue == 1);
@@ -175,6 +214,18 @@ void ChannelRack::mouseDrag (const MouseEvent& e)
     auto* c = s.stepClip();
     if (c == nullptr || paintValue < 0) return;
     auto p = c->getPattern (0);
+    if (paintValue == 2)
+    {
+        for (int ch = 0; ch < c->getChannels().size(); ++ch)
+            for (int st = 0; st < p.getNumNotes(); ++st)
+            {
+                auto r = padRect (ch, st, p.getNumNotes());
+                if (e.position.x >= r.getX() && e.position.x < r.getRight() && ch == (int) ((e.mouseDownPosition.y - headH) / rowH) && p.getNote (ch, st))
+                    setLaneValue (ch, st, jlimit (0.0f, 1.0f, (r.getBottom() - e.position.y) / r.getHeight()));
+            }
+        repaint();
+        return;
+    }
     for (int ch = 0; ch < c->getChannels().size(); ++ch)
         for (int st = 0; st < p.getNumNotes(); ++st)
             if (padRect (ch, st, p.getNumNotes()).contains (e.position) && p.getNote (ch, st) != (paintValue == 1))
@@ -182,6 +233,32 @@ void ChannelRack::mouseDrag (const MouseEvent& e)
                 p.setNote (ch, st, paintValue == 1);
                 repaint();
             }
+}
+
+float ChannelRack::laneValue (int ch, int st) const
+{
+    auto* c = s.stepClip();
+    if (c == nullptr) return 0;
+    auto p = c->getPattern (0);
+    switch (lane)
+    {
+        case 1:  return jmax (0, p.getVelocity (ch, st)) / 127.0f;
+        case 2:  return p.getProbability (ch, st);
+        default: return (float) jlimit (0.0, 1.0, p.getGate (ch, st) / 2.0);
+    }
+}
+
+void ChannelRack::setLaneValue (int ch, int st, float v)
+{
+    auto* c = s.stepClip();
+    if (c == nullptr) return;
+    auto p = c->getPattern (0);
+    switch (lane)
+    {
+        case 1:  p.setVelocity (ch, st, jlimit (1, 127, (int) std::round (v * 127))); break;
+        case 2:  p.setProbability (ch, st, jlimit (0.05f, 1.0f, v)); break;
+        default: p.setGate (ch, st, jlimit (0.05, 2.0, (double) v * 2.0)); break;
+    }
 }
 
 void ChannelRack::preview (int ch)
