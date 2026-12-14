@@ -52,7 +52,7 @@ inline Look lookOf (const String& nameIn, bool isDrum)
 inline String shortName (const String& n)
 {
     auto s = n.toUpperCase().upToFirstOccurrenceOf (" (", false, false);
-    return s.length() > 16 ? s.substring (0, 15) : s;
+    return s.length() > 22 ? s.substring (0, 22) : s;   /* two lines of eleven */
 }
 
 /* the code on the tile, Arturia style: 2-3 characters that stay in the head */
@@ -96,7 +96,8 @@ inline void draw (Graphics& g, Rectangle<float> r, const String& name, bool isDr
     /* the code, as big as it fits */
     const auto c = code (name);
     auto top = r.reduced (8).withTrimmedBottom (r.getHeight() * 0.26f);
-    const float pitch = jmin (top.getHeight() / 8.0f, top.getWidth() / ((float) c.length() * 6.0f + 1.0f));
+    /* the same size on every tile: sized for three characters, whether the code has two or three */
+    const float pitch = jmin (top.getHeight() / 8.0f, top.getWidth() / ((float) jmax (3, c.length()) * 6.0f + 1.0f));
     dots::draw (g, c, top, pitch, acc, true, true);
 
     /* the sign, small top-left, in dots too */

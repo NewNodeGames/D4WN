@@ -427,6 +427,18 @@ private:
                 if (c != nullptr) for (int ch = 0; ch < c->getChannels().size(); ++ch) for (int st = 0; st < c->getPattern (0).getNumNotes(); ++st) if (c->getPattern (0).getNote (ch, st)) steps << ch << ":" << st << " ";
                 std::printf ("slice: %s, %d lanes, steps %s\n", ok ? "ok" : "FAILED", c != nullptr ? c->getChannels().size() : 0, steps.toRawUTF8());
             }
+            if (args.contains ("icons"))
+            {
+                /* the instrument tiles side by side: codes and names must all be the same size */
+                Image im (Image::RGB, 760, 200, true);
+                Graphics g (im);
+                g.fillAll (theme::BG);
+                const char* names[] = { "HERZRASEN", "F1VE", "4OSC", "OBERBUERGERMEISTER", "DROHNE", "MF FRANZBAER", "BA-55", "DAUERWELLE" };
+                for (int i = 0; i < 8; ++i) icons::draw (g, Rectangle<float> (10.0f + (float) (i % 4) * 95, 10.0f + (float) (i / 4) * 95, 88, 88), names[i], i == 0 || i == 7, false);
+                const File iOut = out.getSiblingFile (out.getFileNameWithoutExtension() + "-icons.png");
+                iOut.deleteFile();
+                if (auto os = iOut.createOutputStream()) PNGImageFormat().writeImageToStream (im, *os);
+            }
             if (args[5] == "beginner") { v.session.setMode (Session::Mode::beginner); v.applyMode(); }
             if (args[5] == "select" || args[6] == "select") v.session.selectClip (dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]));
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));
