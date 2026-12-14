@@ -28,6 +28,7 @@ public:
     te::MidiClip* selectedClip() const;
     void selectClip (te::MidiClip*);
     te::AudioTrack* addTrack (const PluginDescription* instrument);   /* null: the built-in 4OSC synth */
+    void setInstrument (te::AudioTrack&, const PluginDescription*);  /* swap the track's instrument (null: 4OSC) */
     te::AudioTrack* addAudioTrack();
     /* DAWless: a hardware instrument is a track whose notes go out to a MIDI port and whose sound comes back in
        through an interface input (one insert does both, latency compensated) */

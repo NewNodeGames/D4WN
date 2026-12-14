@@ -52,7 +52,7 @@ inline Look lookOf (const String& nameIn, bool isDrum)
 inline String shortName (const String& n)
 {
     auto s = n.toUpperCase().upToFirstOccurrenceOf (" (", false, false);
-    return s.length() > 11 ? s.substring (0, 10) : s;
+    return s.length() > 16 ? s.substring (0, 15) : s;
 }
 
 inline void draw (Graphics& g, Rectangle<float> r, const String& name, bool isDrum, bool hover)
@@ -167,7 +167,8 @@ inline void draw (Graphics& g, Rectangle<float> r, const String& name, bool isDr
 
     /* the name, big */
     auto label = r.withTop (r.getBottom() - r.getHeight() * 0.32f).reduced (8, 2);
-    theme::print (g, shortName (name), label.withTrimmedBottom (label.getHeight() * 0.35f), Justification::centred, 13.5f, Colours::white);
+    const auto sn = shortName (name);
+    theme::print (g, sn, label.withTrimmedBottom (label.getHeight() * 0.35f), Justification::centred, sn.length() > 11 ? 11.0f : 13.5f, Colours::white);
     g.setColour (acc);
     g.fillRoundedRectangle (label.getCentreX() - 12, label.getBottom() - label.getHeight() * 0.25f, 24, 2.5f, 1.2f);
 }

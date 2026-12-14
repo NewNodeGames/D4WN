@@ -54,7 +54,7 @@ private:
 };
 
 /* --------------------------------------------------------------------------- arrangement --- */
-class Arrange : public Component, public TooltipClient, private Timer, private ChangeListener
+class Arrange : public DragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
     String getTooltip() override { return "Double-click: new clip  |  drag: move (alt: copy, shift: fine)  |  ctrl+click / drag a frame: select more  |  right-click: edit menu  |  ctrl+C/V/D, Del"; }
@@ -68,7 +68,12 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     bool keyPressed (const KeyPress&) override;
+    bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.toString().startsWith ("inst:"); }
+    void itemDropped (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails& d) override { dropRow = rowAt (d.localPosition.y); repaint(); }
+    void itemDragExit (const SourceDetails&) override { dropRow = -2; repaint(); }
 private:
+    int dropRow = -2;
     Session& s;
     Host& host;
     float pxPerBeat = 22.0f, scrollBeats = 0;
@@ -98,6 +103,12 @@ private:
 public:
     void paintOverChildren (Graphics& g) override
     {
+        if (dropRow > -2)
+        {
+            auto rr = (dropRow >= 0 && dropRow < s.tracks().size() ? rowOf (dropRow) : addButton()).toFloat();
+            g.setColour (theme::GLOW.withAlpha (0.10f)); g.fillRect (rr);
+            g.setColour (theme::GLOW); g.drawRect (rr, 1.5f);
+        }
         if (! banding) return;
         auto r = Rectangle<int> (band.getStart(), band.getEnd()).toFloat();
         g.setColour (theme::GLOW.withAlpha (0.12f)); g.fillRect (r);
@@ -384,7 +395,38 @@ private:
 };
 
 /* the arrangement on top; the lower zone shows the key editor or a compact mixer (Cubase's lower zone) */
-class TrackView : public Component
+/* the right zone (Cubase 14+): every instrument as a big icon; click = new track, drag onto a track = swap */
+class InstrumentZone : public Component, private ChangeListener
+{
+public:
+    explicit InstrumentZone (Session&);
+    ~InstrumentZone() override;
+    void paint (Graphics&) override;
+    void resized() override;
+    void mouseMove (const MouseEvent&) override;
+    void mouseExit (const MouseEvent&) override { hover = -1; repaint(); }
+    void mouseDown (const MouseEvent&) override;
+    void mouseDrag (const MouseEvent&) override;
+    void mouseUp (const MouseEvent&) override;
+    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
+    static const PluginDescription* fromDragId (te::Engine&, const String& id, bool& builtin);
+private:
+    Session& s;
+    TextEditor search;
+    struct Item { String name, group, id; bool drum = false; std::optional<PluginDescription> desc; };
+    Array<Item> items;
+    struct Placed { int item; Rectangle<float> r; };
+    Array<Placed> placed;
+    Array<std::pair<String, float>> headers;
+    int hover = -1, scrollY = 0, contentH = 0;
+    bool dragging = false;
+    void rebuild();
+    void layoutTiles();
+    int tileAt (Point<float>) const;
+    void changeListenerCallback (ChangeBroadcaster*) override { rebuild(); }
+};
+
+class TrackView : public Component, public DragAndDropContainer
 {
 public:
     TrackView (Session&, Host&);
@@ -395,7 +437,9 @@ private:
     Arrange arrange;
     PianoRoll keys;
     MixView mixer;
-    CapButton editorTab { "EDITOR", 81 }, mixerTab { "MIXER", 82 };
+    CapButton editorTab { "EDITOR", 81 }, mixerTab { "MIXER", 82 }, zoneTab { "INSTRUMENTS", 84 };
+    InstrumentZone zone;
+    bool zoneOpen = true;
     int lower = 0;
     StretchableLayoutManager layout;
     StretchableLayoutResizerBar bar { &layout, 1, false };

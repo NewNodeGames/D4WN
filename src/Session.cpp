@@ -340,6 +340,18 @@ te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
     return t.get();
 }
 
+void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
+{
+    if (&t == beatTrack()) { setBeatInstrument (d); return; }
+    for (auto* p : t.pluginList.getPlugins())
+        if (p->isSynth() || dynamic_cast<te::FourOscPlugin*> (p) != nullptr) { p->deleteFromParent(); break; }
+    te::Plugin::Ptr p = d != nullptr ? edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d)
+                                     : edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
+    if (p != nullptr) t.pluginList.insertPlugin (p, 0, nullptr);
+    t.setName (d != nullptr ? d->name.toUpperCase() : String ("SYNTH"));
+    changed();
+}
+
 te::AudioTrack* Session::addAudioTrack()
 {
     auto ts = tracks();

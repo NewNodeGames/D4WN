@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Views.h"
+#include "InstrumentIcons.h"
 
 void openPluginWindow (te::Plugin& p) { p.showWindowExplicitly(); }
 
@@ -934,9 +935,15 @@ void PianoRoll::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 }
 
 /* ============================================================================ TrackView === */
-TrackView::TrackView (Session& s, Host& h) : arrange (s, h), keys (s), mixer (s, h, true)
+TrackView::TrackView (Session& s, Host& h) : arrange (s, h), keys (s), mixer (s, h, true), zone (s)
 {
     addAndMakeVisible (arrange);
+    addAndMakeVisible (zone);
+    addAndMakeVisible (zoneTab);
+    zoneTab.textHeight = 11.0f;
+    zoneTab.isOn = [this] { return zoneOpen; };
+    zoneTab.onClick = [this] { zoneOpen = ! zoneOpen; zone.setVisible (zoneOpen); resized(); repaint(); };
+    zoneTab.setTooltip ("The instruments on the right: click one for a new track, drag it onto a track to swap");
     addAndMakeVisible (keys);
     addChildComponent (mixer);
     addAndMakeVisible (bar);
@@ -975,8 +982,174 @@ void TrackView::resized()
     editorTab.setBounds (tabs.removeFromLeft (84));
     tabs.removeFromLeft (6);
     mixerTab.setBounds (tabs.removeFromLeft (84));
+    zoneTab.setBounds (tabs.removeFromRight (110));
+    if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     if (lower < 0) { arrange.setBounds (r); return; }
     Component* lowerComp = lower == 0 ? (Component*) &keys : (Component*) &mixer;
     Component* comps[] = { &arrange, &bar, lowerComp };
     layout.layOutComponents (comps, 3, r.getX(), r.getY(), r.getWidth(), r.getHeight(), true, true);
+}
+
+/* ======================================================================== InstrumentZone === */
+InstrumentZone::InstrumentZone (Session& se) : s (se)
+{
+    addAndMakeVisible (search);
+    search.setTextToShowWhenEmpty ("Search instruments", theme::DIM);
+    search.setFont (theme::font (13.0f));
+    search.setColour (TextEditor::backgroundColourId, Colour (0xff0b0c0f));
+    search.setColour (TextEditor::outlineColourId, Colour (0x22ffffff));
+    search.setColour (TextEditor::focusedOutlineColourId, theme::GLOW.withAlpha (0.6f));
+    search.onTextChange = [this] { scrollY = 0; layoutTiles(); repaint(); };
+    s.addChangeListener (this);
+    rebuild();
+}
+
+InstrumentZone::~InstrumentZone() { s.removeChangeListener (this); }
+
+void InstrumentZone::rebuild()
+{
+    Array<Item> now;
+    auto add = [&] (const PluginDescription& d, const String& group)
+    {
+        Item it;
+        it.name = d.name;
+        it.group = group;
+        it.id = "inst:" + d.createIdentifierString();
+        it.drum = d.category.containsIgnoreCase ("drum") || icons::lookOf (d.name, false).kind == icons::drums;
+        it.desc = d;
+        now.add (it);
+    };
+    auto swtd = s.swtdInstruments();
+    for (auto& d : swtd) if (! (d.category.containsIgnoreCase ("drum") || icons::lookOf (d.name, false).kind == icons::drums)) add (d, "SWTD SYNTHS");
+    for (auto& d : swtd) if (d.category.containsIgnoreCase ("drum") || icons::lookOf (d.name, false).kind == icons::drums) add (d, "SWTD DRUM MACHINES");
+    { Item it; it.name = "4OSC"; it.group = "BUILT IN"; it.id = "inst:builtin"; now.add (it); }
+    for (auto& d : s.otherInstruments()) add (d, "OTHER INSTRUMENTS");
+    bool same = now.size() == items.size();
+    for (int i = 0; same && i < now.size(); ++i) same = now[i].id == items[i].id;
+    if (same) return;
+    items = now;
+    layoutTiles();
+    repaint();
+}
+
+void InstrumentZone::resized()
+{
+    search.setBounds (getLocalBounds().reduced (10, 8).removeFromTop (30));
+    layoutTiles();
+}
+
+void InstrumentZone::layoutTiles()
+{
+    placed.clear();
+    headers.clear();
+    const String q = search.getText().trim();
+    auto area = getLocalBounds().reduced (10, 0).withTrimmedTop (48);
+    const int cols = area.getWidth() > 260 ? 2 : 2;
+    const float gap = 8.0f, tw = ((float) area.getWidth() - gap * (float) (cols - 1)) / (float) cols, th = tw * 0.82f;
+    float y = (float) area.getY() - (float) scrollY;
+    String group;
+    int col = 0;
+    for (int i = 0; i < items.size(); ++i)
+    {
+        auto& it = items.getReference (i);
+        if (q.isNotEmpty() && ! it.name.containsIgnoreCase (q) && ! it.group.containsIgnoreCase (q)) continue;
+        if (it.group != group)
+        {
+            if (col != 0) { y += th + gap; col = 0; }
+            group = it.group;
+            headers.add ({ group, y });
+            y += 24;
+        }
+        placed.add ({ i, { (float) area.getX() + (float) col * (tw + gap), y, tw, th } });
+        if (++col == cols) { col = 0; y += th + gap; }
+    }
+    if (col != 0) y += th + gap;
+    contentH = (int) (y + (float) scrollY) - area.getY();
+}
+
+void InstrumentZone::paint (Graphics& g)
+{
+    g.fillAll (Colour (0xff0c0d10));
+    g.setColour (Colour (0x14ffffff));
+    g.drawVerticalLine (0, 0, (float) getHeight());
+    Graphics::ScopedSaveState ss (g);
+    g.reduceClipRegion (getLocalBounds().withTrimmedTop (46));
+    for (auto& [name, y] : headers)
+        theme::print (g, name, Rectangle<float> (12, y + 2, (float) getWidth() - 24, 18), Justification::centredLeft, 10.5f, theme::DIM);
+    for (auto& p : placed)
+        icons::draw (g, p.r, items[p.item].name, items[p.item].drum, p.item == hover);
+    if (placed.isEmpty())
+        theme::print (g, "Nothing found", getLocalBounds().toFloat().withTrimmedTop (60).withHeight (30), Justification::centred, 12.0f, theme::DIM);
+}
+
+int InstrumentZone::tileAt (Point<float> p) const
+{
+    if (p.y < 46) return -1;
+    for (auto& t : placed) if (t.r.contains (p)) return t.item;
+    return -1;
+}
+
+void InstrumentZone::mouseMove (const MouseEvent& e)
+{
+    const int h = tileAt (e.position);
+    if (h != hover) { hover = h; repaint(); }
+    setMouseCursor (h >= 0 ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+}
+
+void InstrumentZone::mouseDown (const MouseEvent&) { dragging = false; }
+
+void InstrumentZone::mouseDrag (const MouseEvent& e)
+{
+    const int i = tileAt (e.mouseDownPosition);
+    if (i < 0 || dragging || e.getDistanceFromDragStart() < 6) return;
+    if (auto* c = DragAndDropContainer::findParentDragContainerFor (this))
+    {
+        dragging = true;
+        Image img (Image::ARGB, 120, 98, true);
+        { Graphics g (img); icons::draw (g, img.getBounds().toFloat(), items[i].name, items[i].drum, true); }
+        c->startDragging (items[i].id, this, ScaledImage (img));
+    }
+}
+
+void InstrumentZone::mouseUp (const MouseEvent& e)
+{
+    if (dragging || e.getDistanceFromDragStart() > 5) return;
+    const int i = tileAt (e.position);
+    if (i < 0) return;
+    auto& it = items.getReference (i);
+    s.addTrack (it.desc.has_value() ? &*it.desc : nullptr);
+    s.changed();
+}
+
+void InstrumentZone::mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w)
+{
+    scrollY = jlimit (0, jmax (0, contentH - (getHeight() - 60)), scrollY - (int) (w.deltaY * 240));
+    layoutTiles();
+    repaint();
+}
+
+const PluginDescription* InstrumentZone::fromDragId (te::Engine& e, const String& id, bool& builtin)
+{
+    builtin = id == "inst:builtin";
+    if (builtin) return nullptr;
+    static PluginDescription found;
+    if (auto d = e.getPluginManager().knownPluginList.getTypeForIdentifierString (id.fromFirstOccurrenceOf ("inst:", false, false)))
+    {
+        found = *d;
+        return &found;
+    }
+    return nullptr;
+}
+
+void Arrange::itemDropped (const SourceDetails& d)
+{
+    const int row = rowAt (d.localPosition.y);
+    dropRow = -2;
+    bool builtin = false;
+    auto* desc = InstrumentZone::fromDragId (s.engine, d.description.toString(), builtin);
+    if (desc == nullptr && ! builtin) return;
+    auto* t = s.tracks()[row];
+    if (t != nullptr && (s.isInstrumentTrack (*t) || t == s.beatTrack())) s.setInstrument (*t, desc);
+    else s.addTrack (desc);
+    repaint();
 }

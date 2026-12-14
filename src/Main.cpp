@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "ui/Views.h"
+#include "ui/InstrumentIcons.h"
 #include "ui/PluginWindow.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
@@ -30,6 +31,21 @@ public:
         engine->getPluginManager().createBuiltInType<MasterPlugin>();
         engine->getPluginManager().createBuiltInType<StripEqPlugin>();
         auto args = StringArray::fromTokens (cmd, true);
+        if (args[0] == "--icons")
+        {
+            StringArray names { "HERZRASEN", "DRUMFRUIT INSECT", "HEXENKESSEL", "T000R!", "MF FRANZBAER", "COLLAPSE", "PROBLEM 6", "PROBLEM 12", "F1VE", "TREEGONE",
+                                "SUPERLOVA", "PIPAPO", "HERRIN", "BA-55", "SUEDPOL 1A", "HOLZWEG", "U-BOOT", "SAUNA", "DROHNE", "4OSC" };
+            Image img (Image::RGB, 5 * 150 + 10, 4 * 128 + 10, true);
+            Graphics g (img);
+            g.fillAll (Colour (0xff0c0d10));
+            for (int i = 0; i < names.size(); ++i)
+                icons::draw (g, Rectangle<float> (10.0f + (float) (i % 5) * 150, 10.0f + (float) (i / 5) * 128, 140, 118), names[i], i < 6, i == 2);
+            File (args[1]).deleteFile();
+            File outFile (args[1]);
+            FileOutputStream out (outFile);
+            PNGImageFormat().writeImageToStream (img, out);
+            quit(); return;
+        }
         if (args[0] == "--shot") { shot (args); return; }
         if (args[0] == "--render") { render (args); return; }
         window = std::make_unique<Window> (*engine);

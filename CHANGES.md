@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Instruments on the right as big icons: click for a new track, drag onto a track to swap
 - The bug button sends reports straight into the Discord bug-reports forum
 - Channel EQ without crackle when you drag it
 - Arrangement and piano roll: select more (ctrl+drag frame, ctrl+A), edit menus and shortcuts like Cubase
