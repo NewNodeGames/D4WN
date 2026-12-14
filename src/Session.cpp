@@ -152,6 +152,10 @@ bool Session::load (const File& f)
     ensureMastering();
     connectLink (false);
     ensureKit();                                    /* songs from before D4WN KIT: their sampler becomes one */
+    for (auto* t : tracks())
+        for (auto* p : t->pluginList.getPlugins())
+            if (auto* k = dynamic_cast<KitPlugin*> (p); k != nullptr && k->missing > 0)
+                say (String (k->missing) + " sample(s) of " + t->getName() + " not found - load them again on their lanes");
     for (auto& v : vcas()) setVcaDb (v.id, v.db);   /* the VCA gains pick their level up again */
     enableInputs();
     edit->resetChangedStatus();
@@ -162,7 +166,29 @@ bool Session::load (const File& f)
 
 void Session::save()
 {
-    te::EditFileOperations (*edit).writeToFile (file, false);
+    /* never half a song: write a temp file, check it reads back, keep the old version as a backup, then swap */
+    const File tmp = file.getSiblingFile (file.getFileName() + ".saving");
+    tmp.deleteFile();
+    te::EditFileOperations (*edit).writeToFile (tmp, false);
+    std::unique_ptr<XmlElement> check;
+    if (tmp.getSize() > 0) check = XmlDocument::parse (tmp);
+    if (check == nullptr)
+    {
+        tmp.deleteFile();
+        say ("SAVE FAILED - the song was not written (disk full or no rights?). Try FILE > Save as somewhere else.");
+        return;
+    }
+    if (file.existsAsFile())
+    {
+        auto backups = songsFolder().getChildFile ("Backups");
+        backups.createDirectory();
+        file.copyFileTo (backups.getChildFile (file.getFileNameWithoutExtension() + " " + Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S") + ".d4wn"));
+        /* the last 10 versions of each song */
+        auto old = backups.findChildFiles (File::findFiles, false, file.getFileNameWithoutExtension() + " ????-??-?? ??-??-??.d4wn");
+        old.sort();
+        for (int i = 0; i < old.size() - 10; ++i) old.getReference (i).deleteFile();
+    }
+    if (! tmp.moveFileTo (file)) { tmp.copyFileTo (file); tmp.deleteFile(); }
     edit->resetChangedStatus();
     clearAutosave();
 }
@@ -2756,4 +2782,20 @@ void Session::forgetLearnedKnobs()
         for (int i = 0; i < 8; ++i) t->state.removeProperty ("d4wnKnob" + String (i), nullptr);
     focusSig = {};
     say ("The controller knobs pick the plugin's knobs by themselves again");
+}
+
+/* PANIC: a hanging note (a controller unplugged mid-note, a plugin that missed a note-off) - silence everywhere */
+void Session::panic()
+{
+    static const te::MPESourceID src = te::createUniqueMPESourceID();
+    for (auto* t : tracks())
+        for (int ch = 1; ch <= 16; ++ch)
+        {
+            t->injectLiveMidiMessage (MidiMessage::allNotesOff (ch), src);
+            t->injectLiveMidiMessage (MidiMessage::allSoundOff (ch), src);
+        }
+    for (auto* t : tracks())
+        for (auto* p : t->pluginList.getPlugins())
+            if (auto* k = dynamic_cast<KitPlugin*> (p)) k->reset();
+    say ("PANIC - every note off");
 }

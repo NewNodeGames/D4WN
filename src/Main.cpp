@@ -27,6 +27,10 @@ public:
         if (logFile().getSize() > 2000000) logFile().deleteFile();
         logger.reset (new FileLogger (logFile(), "D4WN " + String (DAW_VERSION) + " - " + SystemStats::getOperatingSystemName(), 0));
         Logger::setCurrentLogger (logger.get());
+        /* a crash leaves its trace in the log (the autosave brings the song back at the next start) */
+        SystemStats::setApplicationCrashHandler ([] (void*) {
+            if (auto* l = Logger::getCurrentLogger()) l->writeToLog ("CRASH\n" + SystemStats::getStackBacktrace());
+        });
         engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), nullptr);
 
         engine->getPluginManager().createBuiltInType<SafetyPlugin>();
@@ -427,6 +431,21 @@ private:
                 String steps;
                 if (c != nullptr) for (int ch = 0; ch < c->getChannels().size(); ++ch) for (int st = 0; st < c->getPattern (0).getNumNotes(); ++st) if (c->getPattern (0).getNote (ch, st)) steps << ch << ":" << st << " ";
                 std::printf ("slice: %s, %d lanes, steps %s\n", ok ? "ok" : "FAILED", c != nullptr ? c->getChannels().size() : 0, steps.toRawUTF8());
+                /* the round trip: save, open again - lanes, pads, regions and the collected sample must all be back */
+                if (auto* k = v.session.kit()) k->setKnob (37, kit::TUNE, 0.6f);
+                const File song = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-roundtrip.d4wn");
+                v.session.saveTo (song);
+                const bool saved = song.existsAsFile();
+                v.session.saveTo (song);   /* a second save: the first goes to Backups */
+                const bool loaded = v.session.load (song);
+                auto* k2 = v.session.kit();
+                auto* c2 = v.session.stepClip();
+                int pads = 0, sounding = 0;
+                if (k2 != nullptr) for (auto ch : k2->state) if (ch.hasType (KitPlugin::padType)) { ++pads; if (k2->sampleOf ((int) ch["note"]) != nullptr) ++sounding; }
+                const File inLib = KitPlugin::samplesFolder().getChildFile ("d4wn-slice-test.wav");
+                std::printf ("roundtrip: saved %d, loaded %d, lanes %d, pads %d, sounding %d, tune %.2f, sample in D4WN/Samples %d, backups %d\n",
+                             saved, loaded, c2 != nullptr ? c2->getChannels().size() : 0, pads, sounding, k2 != nullptr ? k2->knob (37, kit::TUNE) : -1.0f,
+                             inLib.existsAsFile(), Session::songsFolder().getChildFile ("Backups").findChildFiles (File::findFiles, false, "d4wn-roundtrip *.d4wn").size());
             }
             if (args.contains ("learn"))
             {

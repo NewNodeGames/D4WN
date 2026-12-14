@@ -56,3 +56,9 @@ cmake --build build -j
 - Frame (src/ui/Frame.h): Inspector (left 250 px, F7) and DeviceStrip (bottom 190 px, F8, hidden in MIX/RIG) in MainView; rack panel keeps STEP only (lane pages moved to the inspector, Session::beatLane). Design reference: Claude design canvas "D4WN – neuer Aufbau".
 - Next: inspector for notes selected in the key editor; NEXT STEP ideas after recording (comping) and after slicing.
 
+## 14.12. late night - safety pass
+- Done: atomic save + 10 backups per song (Session::save), samples collected to Documents/D4WN/Samples and relinked by name (KitPlugin::collect/refresh), missing samples reported on load, PANIC, audio-device watch with restart, crash trace in the log, LEARN (controller knob <-> any plugin param, track state d4wnKnob0..7), plugins docked in TRACK's lower zone (OWN WINDOW, SETUP switch), Windows Space hook (src/WinKeys.cpp), mastering layout, uniform tiles.
+- Self-tests: ctest (7), `--export out` (run from an empty folder!), `--shot x.png 0 1600 900 x slice` (slice + save/reopen round trip), `x learn`, `x icons`.
+- Not testable here (Windows/hardware): docked VST editors, Space hook, Launchkey LEARN with PROBLEM 6.
+- Next ideas: undo for kit knob edits, notes in the inspector, run the self-tests in CI, sample-accurate swing test.
+

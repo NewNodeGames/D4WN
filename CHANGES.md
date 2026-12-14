@@ -1,6 +1,12 @@
 # Changes
 
 ## Unreleased
+- Saving can no longer break a song: D4WN writes a copy first, checks it, then swaps it in; the last 10 versions of every song stay in Documents/D4WN/Backups
+- Samples you load or slice are kept in Documents/D4WN/Samples, so a loop moved or deleted from Downloads never leaves a song silent; songs from another computer find their samples there by name, and D4WN says when one is missing
+- PANIC (Shift+Esc, SETUP, Ctrl+K): every note off on every track
+- No audio interface (unplugged or taken by another app): D4WN says so and keeps trying to get it back
+- A crash writes its trace into the log (the autosave brings the song back at the next start)
+- DEVICES: the knobs move along with the controller and automation
 - LEARN (L, SETUP, or right-click a knob in DEVICES): move a knob in any plugin, turn a knob on the controller - they belong together from then on, saved with the track; works with every plugin, its own MIDI learn is not needed
 - Instrument tiles: the big codes are the same size on every tile (two letters no longer bigger than three), long names on two full lines
 - Windows: Space starts and stops the song even right after turning a knob on a plugin (text boxes in a plugin still get it)

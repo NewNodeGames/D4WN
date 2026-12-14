@@ -500,6 +500,7 @@ private:
         String now = t != nullptr ? t->itemID.toString() : String();
         if (t != nullptr) for (auto* p : t->pluginList.getPlugins()) if (shown (*p)) now << "|" << p->itemID.toString();
         if (now != sig) { sig = now; rebuild(); }
+        else if (isVisible()) for (auto* c : cards) c->repaint();   /* knobs follow the controller and automation */
     }
     void rebuild()
     {

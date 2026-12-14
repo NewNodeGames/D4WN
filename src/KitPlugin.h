@@ -46,8 +46,23 @@ public:
         if (! p.isValid()) { p = ValueTree (padType); p.setProperty ("note", note, nullptr); state.appendChild (p, nullptr); }
         return p;
     }
-    void setPadFile (int note, const File& f, const String& name = {})
+    /* every sample a kit uses is kept in Documents/D4WN/Samples: a loop from Downloads that is moved or deleted
+       later never leaves a song silent (FL Studio's "collect", done by itself) */
+    static File samplesFolder() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/Samples"); }
+    static File collect (const File& f)
     {
+        const auto home = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN");
+        if (! f.existsAsFile() || f.isAChildOf (home) || f.isAChildOf (File::getSpecialLocation (File::currentApplicationFile).getParentDirectory())) return f;
+        samplesFolder().createDirectory();
+        auto dst = samplesFolder().getChildFile (f.getFileName());
+        for (int i = 2; dst.existsAsFile() && dst.getSize() != f.getSize(); ++i)
+            dst = samplesFolder().getChildFile (f.getFileNameWithoutExtension() + " " + String (i) + f.getFileExtension());
+        if (! dst.existsAsFile() && ! f.copyFileTo (dst)) return f;
+        return dst;
+    }
+    void setPadFile (int note, const File& fIn, const String& name = {})
+    {
+        const File f = collect (fIn);
         auto p = ensurePad (note);
         p.setProperty ("file", f.getFullPathName(), nullptr);
         p.setProperty ("name", name.isNotEmpty() ? name : f.getFileNameWithoutExtension(), nullptr);
@@ -110,12 +125,20 @@ public:
     {
         std::array<kit::Pad, kit::Engine::maxPads> pads;
         int n = 0;
+        missing = 0;
         for (auto c : state)
         {
             if (! c.hasType (padType) || n >= kit::Engine::maxPads) continue;
             auto& p = pads[(size_t) n++];
             p.note = (int) c["note"];
-            const File f (c["file"].toString());
+            File f (c["file"].toString());
+            if (! f.existsAsFile() && c["file"].toString().isNotEmpty())
+            {
+                /* moved to another computer or the file is gone: look in the D4WN samples by name */
+                auto there = samplesFolder().getChildFile (f.getFileName());
+                if (there.existsAsFile()) { c.setProperty ("file", there.getFullPathName(), nullptr); f = there; }
+                else ++missing;
+            }
             if (f.existsAsFile()) p.smp = load (f);
             for (int k = 0; k < kit::NKNOB; ++k) p.k[k] = (float) c.getProperty (kit::knobId (k), kit::knobDefault (k));
             p.reverse = (bool) c.getProperty ("reverse", false);
@@ -192,6 +215,7 @@ public:
         }
     }
 
+    int missing = 0;          /* samples not found at the last refresh */
 private:
     CriticalSection lock;
     kit::Engine dsp;

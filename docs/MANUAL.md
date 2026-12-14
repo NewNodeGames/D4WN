@@ -28,6 +28,13 @@ knob on your controller. From then on that controller knob turns it - saved with
 owns the controller's knobs (they go to the selected track by themselves), so a plugin's own MIDI learn does not get
 them: LEARN is the way. SETUP: "Forget the learned knobs of this track".
 
+## SAFE BY ITSELF
+- Saving writes a copy first and swaps it in only when it reads back; the last 10 versions of each song are in
+  Documents/D4WN/Backups. After a crash the autosave is offered at the next start.
+- Every sample a kit uses is copied to Documents/D4WN/Samples: moving or deleting the original changes nothing.
+- **PANIC** (Shift+Esc): every note off, everywhere.
+- Audio interface gone: the help line says so, D4WN keeps trying to get it back.
+
 ## BEAT
 A step rack like FL Studio: narrow steps, lanes for STEPS, VELOCITY, CHANCE and LENGTH, a step panel on the right
 (click a step) with its knobs and **sound locks** (the instrument's knobs per step). KIT picks the sound: the

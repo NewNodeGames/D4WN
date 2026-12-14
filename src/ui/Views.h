@@ -718,6 +718,13 @@ private:
             {
                 const int now = (int) s.engine.getDeviceManager().getMidiInDevices().size();
                 if (now != devices) { devices = now; s.enableInputs(); s.refreshLiveInputs(); }
+                /* the audio interface gone (unplugged, taken by another app): say so, and try to get it back */
+                auto& dm = s.engine.getDeviceManager().deviceManager;
+                if (dm.getCurrentAudioDevice() == nullptr || ! dm.getCurrentAudioDevice()->isPlaying())
+                {
+                    s.say ("NO AUDIO - the audio interface is gone or busy. D4WN keeps trying; SETUP > Audio and MIDI to pick another");
+                    if (n % 300 == 0) dm.restartLastAudioDevice();
+                }
             }
             s.surfaceTick();
         }

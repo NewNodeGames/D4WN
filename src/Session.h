@@ -255,6 +255,7 @@ public:
     /* LEARN: a knob in a plugin + a knob on the controller = they belong together (saved with the track) */
     void startKnobLearn (te::Plugin* p = nullptr, te::AutomatableParameter* known = nullptr);
     void forgetLearnedKnobs();
+    void panic();                                                     /* every note off, everywhere, now */
     bool knobLearning() const { return knobLearn; }
 private:
     bool knobLearn = false;
