@@ -136,7 +136,8 @@ public:
     void setBeatInstrument (const PluginDescription*);                /* null: back to the built-in kit */
     /* D4WN KIT: the built-in drum sampler of the BEAT track (a pad per lane) */
     KitPlugin* kit() const;
-    int beatLane = 0;                                                 /* the rack lane the inspector shows */
+    int beatLane = 0;
+    std::vector<std::function<void()>> beforeSongChange;             /* let go of the old song's plugins (docked editors) */                                                 /* the rack lane the inspector shows */
     KitPlugin* ensureKit();                                           /* an old song's sampler becomes a kit */
     te::Plugin::Ptr newKit (bool withDrums);
     int freeLaneNote() const;

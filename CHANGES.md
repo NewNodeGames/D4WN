@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Plugins open inside D4WN: in TRACK's lower zone (their own tab with the plugin's name), the beat's machine in BEAT's plugin view; OWN WINDOW takes one out (e.g. for a second screen); SETUP switches back to windows
+- A plugin bigger than the lower zone is shown smaller instead of cut off
 - New frame around every view: the INSPECTOR on the left shows what was clicked last (a rack lane with SAMPLE, SHAPE, PLAY; a clip; a track with volume, pan and pump) and suggests the NEXT STEP as one button (quantize, humanize, add pump, make a fill, vary a sliced loop ...)
 - DEVICES along the bottom: the selected track's instrument and effects as cards with eight knobs each (pages for more), click the name to open, the dot to bypass, right-click to move or remove, + to add an effect
 - F7 / F8: inspector / devices on and off

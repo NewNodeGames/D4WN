@@ -668,6 +668,13 @@ void DockedPlugin::resized()
         if (h > area.getHeight()) { h = area.getHeight(); w = (int) (h * ratio); }
         editor->setSize (w, h);
     }
+    else
+    {
+        /* a fixed-size editor bigger than the zone: smaller (as on a laptop), never cut off */
+        editor->setScaleFactor (1.0f);
+        const float sc = jmin (1.0f, (float) area.getWidth() / (float) jmax (1, editor->getWidth()), (float) area.getHeight() / (float) jmax (1, editor->getHeight()));
+        if (sc < 0.999f) editor->setScaleFactor (jmax (0.4f, sc));
+    }
     editor->setCentrePosition (area.getCentre());
 }
 

@@ -125,6 +125,7 @@ Session::~Session()
 void Session::newSong()
 {
     if (edit != nullptr) edit->getTransport().stop (false, true);
+    for (auto& f : beforeSongChange) f();
     edit.reset();
     file = songsFolder().getChildFile ("Untitled.d4wn");
     edit = te::createEmptyEdit (engine, file);
@@ -142,6 +143,7 @@ bool Session::load (const File& f)
     auto loaded = te::loadEditFromFile (engine, f);
     if (loaded == nullptr) return false;
     if (edit != nullptr) edit->getTransport().stop (false, true);
+    for (auto& fn : beforeSongChange) fn();
     edit = std::move (loaded);
     file = f;
     selTrack = selClip = {};

@@ -80,6 +80,7 @@ TopBar::TopBar (Session& se) : s (se)
         const char* stopNames[3] = { "Back to the start (or the loop's start)", "Back to where PLAY began", "Stay where it stopped" };
         for (int k = 0; k < 3; ++k) os.addItem (stopNames[k], true, s.onStopMode() == k, [this, k] { s.setOnStopMode (k); });
         m.addSubMenu ("When you stop", os);
+        m.addItem ("Plugins open inside D4WN (not in their own window)", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
         m.addSeparator();
         PopupMenu ins;
         for (auto& d : s.engine.getDeviceManager().getMidiInDevices())

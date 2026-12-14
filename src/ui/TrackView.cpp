@@ -3,7 +3,12 @@
 #include "Views.h"
 #include "InstrumentIcons.h"
 
-void openPluginWindow (te::Plugin& p) { p.showWindowExplicitly(); }
+void openPluginWindow (te::Plugin& p)
+{
+    /* inside D4WN when the setting says so and someone docks it (the lower zone); else its own window */
+    if (pluginsDocked() && pluginDock() && pluginDock() (p)) return;
+    p.showWindowExplicitly();
+}
 
 te::Plugin* instrumentOf (te::AudioTrack& t)
 {
@@ -1773,6 +1778,20 @@ TrackView::TrackView (Session& s, Host& h) : arrange (s, h), keys (s), mixer (s,
     editorTab.onClick = [this] { setLower (lower == 0 ? -1 : 0); };
     mixerTab.onClick  = [this] { setLower (lower == 1 ? -1 : 1); };
     editorTab.setTooltip ("Key editor in the lower zone (click again: close)");
+    addChildComponent (docked);
+    docked.onGone = [this] { closePlugin(); };
+    for (auto* b : { &plugTab, &popOut }) { addChildComponent (b); b->textHeight = 11.0f; }
+    plugTab.isOn = [this] { return lower == 3; };
+    plugTab.onClick = [this] { setLower (lower == 3 ? -1 : 3); };
+    plugTab.setTooltip ("The plugin opened last, here in the lower zone (SETUP: plugins in their own window)");
+    popOut.setTooltip ("Take this plugin out into a window of its own (e.g. for a second screen)");
+    popOut.onClick = [this] {
+        te::Plugin::Ptr p = docked.shown();
+        docked.clear();
+        plugTab.setVisible (false);
+        setLower (0);
+        if (p != nullptr) p->showWindowExplicitly();
+    };
     mixerTab.setTooltip ("Mixer in the lower zone, while you keep the arrangement in view (click again: close)");
     layout.setItemLayout (0, 120, -1.0, -0.55);
     layout.setItemLayout (1, 6, 6, 6);
@@ -1785,8 +1804,11 @@ void TrackView::setLower (int which)
     keys.setVisible (which == 0);
     mixer.setVisible (which == 1);
     mods.setVisible (which == 2);
+    docked.setVisible (which == 3);
+    popOut.setVisible (which == 3 && docked.shown() != nullptr);
+    if (which != 3 && docked.shown() == nullptr) plugTab.setVisible (false);
     bar.setVisible (which >= 0);
-    editorTab.repaint(); mixerTab.repaint();
+    editorTab.repaint(); mixerTab.repaint(); plugTab.repaint();
     resized();
 }
 
@@ -1805,12 +1827,35 @@ void TrackView::resized()
     mixerTab.setBounds (tabs.removeFromLeft (84));
     tabs.removeFromLeft (6);
     modTab.setBounds (tabs.removeFromLeft (84));
+    tabs.removeFromLeft (6);
+    plugTab.setBounds (tabs.removeFromLeft (jmin (200, 30 + (int) plugTab.text.length() * 8)));
+    tabs.removeFromLeft (6);
+    popOut.setBounds (tabs.removeFromLeft (110));
     zoneTab.setBounds (tabs.removeFromRight (110));
     if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     if (lower < 0) { arrange.setBounds (r); return; }
-    Component* lowerComp = lower == 0 ? (Component*) &keys : lower == 1 ? (Component*) &mixer : (Component*) &mods;
+    Component* lowerComp = lower == 0 ? (Component*) &keys : lower == 1 ? (Component*) &mixer : lower == 3 ? (Component*) &docked : (Component*) &mods;
     Component* comps[] = { &arrange, &bar, lowerComp };
     layout.layOutComponents (comps, 3, r.getX(), r.getY(), r.getWidth(), r.getHeight(), true, true);
+}
+
+void TrackView::closePlugin()
+{
+    docked.clear();
+    plugTab.setVisible (false);
+    if (lower == 3) setLower (0);
+}
+
+bool TrackView::showPlugin (te::Plugin& p)
+{
+    auto* ext = dynamic_cast<te::ExternalPlugin*> (&p);
+    auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+    if (inst == nullptr || ! inst->hasEditor()) return false;   /* nothing to dock: its own window */
+    docked.show (&p);
+    plugTab.text = p.getName().toUpperCase();
+    plugTab.setVisible (true);
+    setLower (3);
+    return true;
 }
 
 /* ======================================================================== InstrumentZone === */

@@ -20,6 +20,8 @@ Two parts stay while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
   offers the obvious next move as a button.
 - **DEVICES** (bottom, F8): the selected track's instrument and effects as cards, eight knobs each (< > for more).
   Click a card's name: open it; its dot: bypass; right-click: move or remove; **+**: add an effect.
+- **Plugins open inside D4WN**: in TRACK's lower zone, in a tab with the plugin's name (the beat's machine in BEAT's
+  plugin view). **OWN WINDOW** takes it out, for a second screen. SETUP: "Plugins open inside D4WN" off = windows.
 
 ## BEAT
 A step rack like FL Studio: narrow steps, lanes for STEPS, VELOCITY, CHANCE and LENGTH, a step panel on the right

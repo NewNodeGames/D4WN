@@ -20,6 +20,11 @@ struct Host
 
 void openPluginWindow (te::Plugin&);
 te::Plugin* instrumentOf (te::AudioTrack&);
+/* plugins open inside D4WN (the lower zone) instead of a window of their own: the setting, and who docks them */
+inline File uiSettingsFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/ui.txt"); }
+inline bool& pluginsDocked() { static bool on = ! uiSettingsFile().loadFileAsString().contains ("docked=0"); return on; }
+inline void setPluginsDocked (bool on) { pluginsDocked() = on; uiSettingsFile().getParentDirectory().createDirectory(); uiSettingsFile().replaceWithText (on ? "docked=1\n" : "docked=0\n"); }
+inline std::function<bool (te::Plugin&)>& pluginDock() { static std::function<bool (te::Plugin&)> f; return f; }
 
 /* ------------------------------------------------------------------------------- top bar --- */
 class TopBar : public Component, private Timer
@@ -464,9 +469,12 @@ private:
 
 /* ------------------------------------------------------------------------ the workspaces --- */
 /* hosts a plugin's own editor inside a workspace instead of a floating window (our drum machines dock into BEAT) */
-class DockedPlugin : public Component
+class DockedPlugin : public Component, private Timer
 {
 public:
+    DockedPlugin() { startTimer (500); }
+    ~DockedPlugin() override { clear(); }
+    std::function<void()> onGone;        /* the plugin was taken off its track */
     void show (te::Plugin*);
     void clear();
     void resized() override;
@@ -475,6 +483,10 @@ public:
 private:
     te::Plugin::Ptr plugin;
     std::unique_ptr<AudioProcessorEditor> editor;
+    void timerCallback() override
+    {
+        if (plugin != nullptr && plugin->getOwnerTrack() == nullptr && plugin->getOwnerList() == nullptr) { clear(); repaint(); if (onGone) onGone(); }
+    }
 };
 
 class BeatView : public Component, private ChangeListener
@@ -568,9 +580,13 @@ public:
     TrackView (Session&, Host&);
     void paint (Graphics&) override;
     void resized() override;
-    void setLower (int which);           /* 0 editor, 1 mixer, -1 closed */
+    void setLower (int which);           /* 0 editor, 1 mixer, 2 mod, 3 plugin, -1 closed */
+    bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
+    void closePlugin();
 private:
     Arrange arrange;
+    DockedPlugin docked;
+    CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 };
     PianoRoll keys;
     MixView mixer;
     CapButton editorTab { "EDITOR", 81 }, mixerTab { "MIXER", 82 }, modTab { "MOD", 85 }, zoneTab { "INSTRUMENTS", 84 };
