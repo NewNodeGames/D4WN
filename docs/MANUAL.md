@@ -7,7 +7,11 @@ This page is the short tour; the help line at the bottom of the window always sa
 **WHAT DO YOU WANT TO MAKE?** Pick BEATS, SYNTHS, VOICE and/or GUITAR / BASS and BEGINNER or PRO. D4WN sets up
 the tracks and shows only what you need. Everything else can be added later.
 
-Keys: **Space** play/stop, **R** record, **F1-F5** workspaces, **F6** CHORD MODE, **Ctrl+S** save, **Ctrl+Z / Y** undo / redo.
+Keys: **Space** play/stop, **R** record, **C** metronome, **T** tap tempo, **F1-F5** workspaces, **F6** CHORD MODE, **Ctrl+K** find anything (**?** lists all keys), **Ctrl+S** save (**Ctrl+Shift+S** save as), **Ctrl+E** export, **Ctrl+Z / Y** undo / redo.
+
+Autosave: every two minutes a copy; after a crash D4WN offers the song back.
+
+**Controllers**: plug one in and play. The pads play the selected drum machine's voices, the 8 knobs follow the selected track's best knobs (with pick-up). A Launchkey MK4 is set up by itself; other controllers learn their knobs when you turn them once (SETUP > Teach the knobs again).
 
 ## BEAT
 A step rack like FL Studio: narrow steps, lanes for STEPS, VELOCITY, CHANCE and LENGTH, a step panel on the right
@@ -29,8 +33,9 @@ paste / duplicate / repeat / split / glue / mute / quantize / transpose / legato
 Ctrl+C, X, V, **D**, Del, Alt+X (split), Shift+M (mute), G (glue).
 
 Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,
-right-click for the menu), **MIXER**, **MOD**. Right: **INSTRUMENTS** as icons - click for a new track, drag onto a
-track to swap its instrument.
+right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **INSTRUMENTS** and **EFFECTS** as icons. Click: a new track / onto the selected track; drag onto a track. Right-click a plugin: favourite, add to your own folders (BASS, PADS ...), hide it. Every plugin menu shows your folders first.
+
+Key editor extras: the scale lights up, ghost notes of the other tracks, move into the scale, humanize. Track right-click: duplicate, bounce to audio.
 
 ## MOD
 Modulators per track, like Bitwig: **LFO**, **STEPS** (draw them), **RANDOM**, **FOLLOW** (the track's loudness),
@@ -54,13 +59,16 @@ played. Right-click a clip: **MUTATE** makes a variation.
 
 ## MIX
 Strips like Cubase's MixConsole: the EQ is grabbed on its curve, COMP with characters (GLUE, DRUMS, SYNTH, VOX/GTR),
-drag a track's name onto a COMP to duck under it, REVERB and DELAY sends, **GATE** on voice and guitar tracks.
+drag a track's name onto a COMP to duck under it, **PUMP** (the sidechain feel in one click, right-click for rate/shape or all synths at once), REVERB and DELAY sends, **GATE** on voice and guitar tracks.
 Right-click a track name: **VCA** faders. **OPEN MASTERING** on the master.
 
 ## MASTERING
 EQ, 3-band DYNAMICS, GLUE, EXCITER, WIDTH (bass stays mono), MAXIMIZER. **LISTEN AND MASTER** listens to your mix
 and sets everything; targets -14 / -10 / -8 LUFS. **REFERENCE**: load a song you like and switch A/B at the same
 loudness. **PHONE**: hear the mix on your phone (STR34M1X).
+
+## Export
+FILE > Export song: a mastered WAV. Export stems: one WAV per track (32-bit float, nothing clips).
 
 ## Ear protection
 Whatever happens, D4WN never plays louder than -3 dBFS, and broken numbers become silence. Exports go up to -1 dBFS.
