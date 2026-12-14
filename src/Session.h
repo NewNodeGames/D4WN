@@ -11,6 +11,7 @@
 #include "ChordModePlugin.h"
 #include "PerformPlugin.h"
 #include "Gate.h"
+#include "Reference.h"
 class MasterPlugin;
 
 class Session : public ChangeBroadcaster
@@ -153,7 +154,9 @@ public:
     void loopSection (te::Clip&);
 
     /* LIVE: performance effects on the mix, scene mixes and morphing, the flow from scene to scene */
-    PerformPlugin* perform();                                   /* on the master, made when first needed */
+    PerformPlugin* perform();
+    ReferencePlugin* reference();                               /* on the master, after mastering, before the ear protection */
+    te::Plugin* streamPlugin() const;                            /* STR34M1X on the master, if installed */                                   /* on the master, made when first needed */
     struct Mix { Array<float> db, pan; Array<float> sendA, sendB; };
     Mix currentMix() const;
     void applyMix (const Mix& a, const Mix& b, float t);         /* t 0..1 between two mixes */

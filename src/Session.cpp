@@ -582,7 +582,7 @@ void Session::ensureMastering()
     changed();
 }
 
-bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const GatePlugin*> (&p) != nullptr || dynamic_cast<const PerformPlugin*> (&p) != nullptr || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
+bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const ReferencePlugin*> (&p) != nullptr || dynamic_cast<const GatePlugin*> (&p) != nullptr || dynamic_cast<const PerformPlugin*> (&p) != nullptr || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
 
 /* ---------------------------------------------------------------------------- channel strip --- */
 static const Identifier stripID ("d4wnStrip"), compTypeID ("d4wnComp"), amountID ("d4wnAmount");
@@ -1926,5 +1926,25 @@ GatePlugin* Session::ensureGate (te::AudioTrack& t)
         t.pluginList.insertPlugin (p, 0, nullptr);
         return dynamic_cast<GatePlugin*> (p.get());
     }
+    return nullptr;
+}
+
+ReferencePlugin* Session::reference()
+{
+    auto& list = edit->getMasterPluginList();
+    for (auto* p : list.getPlugins()) if (auto* r = dynamic_cast<ReferencePlugin*> (p)) return r;
+    if (auto p = edit->getPluginCache().createNewPlugin (ReferencePlugin::xmlTypeName, {}))
+    {
+        int at = list.size();
+        for (int i = 0; i < list.size(); ++i) if (dynamic_cast<SafetyPlugin*> (list[i]) != nullptr) { at = i; break; }
+        list.insertPlugin (p, at, nullptr);
+        return dynamic_cast<ReferencePlugin*> (p.get());
+    }
+    return nullptr;
+}
+
+te::Plugin* Session::streamPlugin() const
+{
+    for (auto* p : edit->getMasterPluginList()) if (isStreamPlugin (*p)) return p;
     return nullptr;
 }

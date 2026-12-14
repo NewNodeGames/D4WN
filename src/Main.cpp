@@ -34,6 +34,7 @@ public:
         engine->getPluginManager().createBuiltInType<ChordModePlugin>();
         engine->getPluginManager().createBuiltInType<PerformPlugin>();
         engine->getPluginManager().createBuiltInType<GatePlugin>();
+        engine->getPluginManager().createBuiltInType<ReferencePlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--icons")
         {

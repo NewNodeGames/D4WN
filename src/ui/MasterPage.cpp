@@ -78,6 +78,29 @@ MasterPage::MasterPage (Session& se) : s (se)
     assistant.setTooltip ("D4WN listens to your mix for 15 seconds and sets every module for it, like a mastering engineer would start");
     addAndMakeVisible (back);
     back.onClick = [this] { if (onClose) onClose(); };
+    for (auto* b : { &refLoad, &refAB, &phone }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+    refLoad.onClick = [this] {
+        refChooser = std::make_unique<FileChooser> ("A reference song", File::getSpecialLocation (File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+        refChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc) {
+            if (fc.getResult() == File()) return;
+            if (auto* r = s.reference(); r != nullptr && r->load (fc.getResult())) { refLoad.text = "REF: " + r->name.toUpperCase().substring (0, 18); repaint(); }
+        });
+    };
+    refLoad.setTooltip ("Load a finished song you like: compare your master with it at the same loudness");
+    refAB.isOn = [this] { auto* r = s.reference(); return r != nullptr && r->listenRef.load(); };
+    refAB.onClick = [this] {
+        auto* r = s.reference();
+        if (r == nullptr || ! r->loaded()) { refLoad.onClick(); return; }
+        r->listenRef = ! r->listenRef.load();
+        refAB.text = r->listenRef.load() ? "B: REFERENCE" : "A: MIX";
+        repaint();
+    };
+    refAB.setTooltip ("A: your mix  |  B: the reference, matched to your loudness (never in an export)");
+    phone.onClick = [this] {
+        if (auto* p = s.streamPlugin()) openPluginWindow (*p);
+        else AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "PHONE", "Listen on your phone with STR34M1X: install it in P0RT4L, D4WN puts it on the master by itself. Then PHONE shows its QR code.");
+    };
+    phone.setTooltip ("Hear the mix on your phone (STR34M1X: scan the QR code)");
     for (int i = 0; i < 3; ++i)
     {
         auto* b = targets.add (new CapButton (i == 0 ? "-14 STREAMING" : i == 1 ? "-10 LOUD" : "-8 CLUB", (uint32) (1600 + i)));
@@ -146,6 +169,12 @@ void MasterPage::resized()
     autoBtn.setBounds (head.removeFromRight (150));
     auto arow = getLocalBounds().reduced (16).withTrimmedTop (54).removeFromTop (34);
     assistant.setBounds (arow.removeFromRight (230));
+    arow.removeFromRight (10);
+    phone.setBounds (arow.removeFromRight (80));
+    arow.removeFromRight (6);
+    refAB.setBounds (arow.removeFromRight (130));
+    arow.removeFromRight (6);
+    refLoad.setBounds (arow.removeFromRight (190));
     auto row = getLocalBounds().reduced (16).withTrimmedTop (54).removeFromTop (34);
     row.removeFromLeft (110);
     for (auto* b : presets) { b->setBounds (row.removeFromLeft (96)); row.removeFromLeft (6); }
