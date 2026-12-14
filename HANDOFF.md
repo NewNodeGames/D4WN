@@ -1,18 +1,21 @@
 # HANDOFF - D4WN
 
-## State (v0 skeleton)
-- Desktop app on Tracktion Engine 3.5 (GPL-3.0) + JUCE 8; builds on Linux locally (CI: Linux + Windows, Mac with label `mac`).
-- Views: BEAT (channel rack + playlist, split), TRACK (arrangement + key editor), MIX (strips + MASTER with MASTERING slot).
-- Default song: BEAT track (step clip, 8 drum sounds synthesised at first start into Documents/D4WN/Kit) + SYNTH track (4OSC, 4 bars of chords).
-- Plugins: PLUGINS button opens the scanner; SWTD plugins (manufacturer swtdr34mz) are listed first in every menu; STR34M1X goes on the master automatically when found.
-- BEGINNER / PRO card at every new song (stored in the song); PRO button switches.
-- Look: dark SWTD studio palette (HERZRASEN), Fira Sans, rubber caps with inner glow, knobs from the plugins' Art.cpp.
-- Screenshots without a window: `D4WN --shot out.png <0|1|2> [w h] [start|beginner|select]`.
+## State (14.12.2026, end of day 1)
+- Desktop app on Tracktion Engine 3.5 (GPL-3.0) + JUCE 8. CI green on Linux + Windows (Mac with label `mac`); CI runs the safety test, screenshots and an offline render test.
+- Start screen: WHAT DO YOU WANT TO MAKE (BEATS, SYNTHS, VOICE, GUITAR/BASS, HARDWARE) + BEGINNER/PRO -> Session::setupSong builds the tracks, top bar shows only those workspaces (Session::shows).
+- Workspaces: BEAT (channel rack with STEPS/VELOCITY/CHANCE/LENGTH lanes + playlist), TRACK (arrangement, lower zone EDITOR/MIXER), MIX (MixConsole-style strips: EQ to grab on the curve, COMP with GLUE/DRUMS/SYNTH/VOX-GTR, inserts, ~1/3-height fader, meter, readouts, track colour names; MASTER = MASTERING chain EQ, GLUE, STR34M1X), RIG (DAWless: W1R3D device library res/devices.json, hardware tracks via te::InsertPlugin, clock out per port, W1R3D setup import).
+- R3W1ND button: retrospective record (last 120 s of every input) -> clips.
+- Bug button: BugReport.h -> relay (tools/bug-relay/worker.js, Cloudflare) -> Discord forum thread "D4WN · title". Relay not deployed yet: needs a webhook in the bug-reports forum + Cloudflare account; build flag DAW_BUG_RELAY. Without it: copy + open Discord.
+- Ear protection: SafetyPlugin always last on the master (NaN/Inf, DC, brickwall -3 dBFS), tests/safety_test.cpp.
+- SWTD plugins: found automatically in <VST3>/SWTDR34MZ (P0RT4L's folder), listed first everywhere. Verified: a song with the real HERZRASEN VST3 renders with sound (`D4WN --render <plugin.vst3> out.wav`).
+- Look: near-black machined panels, chamfered corners, Chakra Petch, one glow colour, track colours, dawn line under the top bar, minimal logo (half disc on the horizon; docs/brand/*.svg). Help line at the bottom says what is under the mouse.
+- Pushing straight to main while there is no release (no automerge/auto-release yet).
 
 ## Open / next
-- docs/ROADMAP.md is the plan for the week (features from FL/Ableton/Bitwig/Cubase, complaints, 3 USPs, 5 wow features).
-- Not yet tested with real audio/MIDI hardware or real SWTD plugins (no display/audio here) - needs a Windows test build.
-- Next steps: master safety limiter, per-step lanes in the channel rack, clip launcher view, audio recording/waveforms, sends + VCA, save/load check, release workflows (automerge/auto-release copied from SCHALL-RAUM once the first release is near).
+- Tom tests the Windows build (Actions -> newest green run -> artifact D4WN-windows).
+- Bug relay: Tom creates the webhook; deploy worker; set repo variable BUG_RELAY and pass it in build.yml.
+- Week plan (docs/ROADMAP.md): clip launcher (Ableton), modulation on any parameter (Bitwig), chord/arranger track, sends + VCA + sidechain by drag, gate on VOICE input, STR34M1X phone link in MASTERING, H4ND, song time machine, plugin scanning out of process.
+- Before first release: automerge/auto-release workflows (from SCHALL-RAUM), first release with [major] only if wanted, Windows/Mac packaging (.pkg), homepage card, manual.
 
 ## Build
 ```
