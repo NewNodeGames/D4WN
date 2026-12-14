@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Controllers: the Launchkey Mini MK4 is recognised (it was taken for an unknown controller); network and software MIDI ports (MPC network MIDI, loopMIDI ...) are never taken for the controller
+- Launchkey MK4: its knobs work in DAW mode too
 - SETUP: teach the controller's PLAY, STOP, REC and LOOP buttons (press the button, done; kept per controller)
 - Launchkey MK4: also the SysEx "DAW connect" for its DAW mode
 - Controller transport: PLAY, STOP, REC and LOOP on the Launchkey work; MMC transport from other controllers too

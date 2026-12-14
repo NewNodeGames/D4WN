@@ -21,6 +21,7 @@ struct Profile
     const char* name;         /* shown to the user */
     int knobCh;               /* 0 = any channel */
     int knobCC[8];
+    int knobCC2[8];           /* a second set the same knobs may send (Launchkey: standalone 21-28, DAW mode 85-92), 0 = none */
     int padCh;                /* 0 = any channel */
     int padNotes[16];         /* -1 = none */
     int handshake;            /* 0 none, 1 = Launchkey MK4 DAW mode */
@@ -30,17 +31,37 @@ struct Profile
 inline const Profile* profiles (int& n)
 {
     static const Profile p[] = {
-        { "launchkey mk4", "Launchkey MK4", 0, { 21, 22, 23, 24, 25, 26, 27, 28 }, 10,
+        /* "launchkey*mk4": every Launchkey MK4, Mini included ("Launchkey Mini MK4 37 MIDI") */
+        { "launchkey*mk4", "Launchkey MK4", 0, { 21, 22, 23, 24, 25, 26, 27, 28 }, { 85, 86, 87, 88, 89, 90, 91, 92 }, 10,
           { 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51 }, 1 },
-        { "lkmk4",         "Launchkey MK4", 0, { 21, 22, 23, 24, 25, 26, 27, 28 }, 10,
+        { "lkmk4",         "Launchkey MK4", 0, { 21, 22, 23, 24, 25, 26, 27, 28 }, { 85, 86, 87, 88, 89, 90, 91, 92 }, 10,
           { 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51 }, 1 },
-        { "mpk mini",      "MPK mini",       0, { 70, 71, 72, 73, 74, 75, 76, 77 }, 10,
+        { "mpk mini",      "MPK mini",       0, { 70, 71, 72, 73, 74, 75, 76, 77 }, {}, 10,
           { 36, 37, 38, 39, 40, 41, 42, 43, -1, -1, -1, -1, -1, -1, -1, -1 }, 0 },
-        { "nanokontrol2",  "nanoKONTROL2",   0, { 16, 17, 18, 19, 20, 21, 22, 23 }, 0,
+        { "nanokontrol2",  "nanoKONTROL2",   0, { 16, 17, 18, 19, 20, 21, 22, 23 }, {}, 0,
           { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, 0 },
     };
     n = (int) (sizeof (p) / sizeof (p[0]));
     return p;
+}
+
+/* "a*b": a, then later b, in a lower-case name */
+inline bool nameMatches (const char* lowerName, const char* pattern)
+{
+    const char* star = std::strchr (pattern, '*');
+    if (star == nullptr) return std::strstr (lowerName, pattern) != nullptr;
+    char first[64] = {};
+    std::strncpy (first, pattern, (size_t) std::min<long> (63, (long) (star - pattern)));
+    const char* at = std::strstr (lowerName, first);
+    return at != nullptr && std::strstr (at + std::strlen (first), star + 1) != nullptr;
+}
+
+/* network and software ports are never a controller in your hands */
+inline bool isVirtualPort (const char* lowerName)
+{
+    static const char* words[] = { "network", "loopmidi", "rtpmidi", "virtual", "iac", "microsoft gs", "all midi", "through", "thru" };
+    for (auto* w : words) if (std::strstr (lowerName, w) != nullptr) return true;
+    return false;
 }
 
 /* names that are controllers (not a keyboard to leave alone) - unknown ones of these learn by themselves */
@@ -89,6 +110,7 @@ struct Shared
     bool from (uint32_t s) const { return s != 0 && (s == source[0].load() || s == source[1].load()); }
     std::atomic<int> knobCh { 0 }, padCh { 10 };
     std::array<std::atomic<int>, 8> knobCC {};          /* -1 = not learned yet */
+    std::array<std::atomic<int>, 8> knobCC2 {};         /* the same knobs' other CCs, -1 = none */
     std::array<std::atomic<int>, 16> padNote {};        /* what the pad sends (-1: any note on padCh, index = note - 36) */
     std::array<std::atomic<int>, 16> padTarget {};      /* what it plays now (set from the selection) */
     std::array<std::atomic<int>, 8> knobValue {};       /* 0..127, -1 = nothing new */
@@ -98,6 +120,7 @@ struct Shared
     Shared()
     {
         for (auto& k : knobCC) k = -1;
+        for (auto& k : knobCC2) k = -1;
         for (auto& p : padNote) p = -1;
         for (int i = 0; i < 16; ++i) padTarget[(size_t) i] = 36 + i;
         for (auto& v : knobValue) v = -1;
@@ -120,7 +143,7 @@ struct Shared
         const int kc = knobCh.load();
         if (kc != 0 && ch != kc) return false;
         for (size_t i = 0; i < knobCC.size(); ++i)
-            if (knobCC[i].load() == cc) { knobValue[i] = value; return true; }
+            if (knobCC[i].load() == cc || knobCC2[i].load() == cc) { knobValue[i] = value; return true; }
         if (learning.load() && knobCandidate (cc) && (ch == 1 || ch == 16)) { learnCC = cc; knobValue[7] = -1; return true; }
         return false;
     }

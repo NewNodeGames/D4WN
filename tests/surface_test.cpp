@@ -42,6 +42,10 @@ int main()
     s.padTarget[2] = 50;
     CHECK (s.pad (5, 10, 38) == 50, "unknown pads: channel 10 from C1");
     CHECK (surface::looksLikeController ("launchkey mk4 61 midi") && ! surface::looksLikeController ("osmose"), "names");
+    CHECK (surface::nameMatches ("launchkey mini mk4 37 midi", "launchkey*mk4"), "Launchkey Mini MK4 is a Launchkey MK4");
+    CHECK (surface::nameMatches ("midiin2 (launchkey mini mk4 37", "launchkey*mk4"), "its DAW port too");
+    CHECK (! surface::nameMatches ("launchkey mk3 49", "launchkey*mk4"), "not an MK3");
+    CHECK (surface::isVirtualPort ("akai network - midi"), "a network port is no controller");
     if (fails == 0) std::printf ("surface: all good\n");
     return fails;
 }

@@ -1851,13 +1851,16 @@ void Session::surfaceScan()
         if (d == nullptr) continue;
         const auto lower = d->getName().toLowerCase();
         const bool isDaw = lower.contains ("daw") || lower.contains ("midiin2");
+        if (surface::isVirtualPort (lower.toRawUTF8())) continue;
+        bool known = false;
         for (int i = 0; i < np; ++i)
-            if (lower.contains (table[i].match))
+            if (surface::nameMatches (lower.toRawUTF8(), table[i].match))
             {
-                prof = &table[i];
+                known = true;
+                if (prof == nullptr) { prof = &table[i]; main = nullptr; daw = nullptr; }   /* a known controller wins over a guessed one */
                 if (isDaw) daw = d.get(); else if (main == nullptr) main = d.get();
             }
-        if (prof == nullptr && main == nullptr && surface::looksLikeController (lower.toRawUTF8()) && ! isDaw && ! lower.contains ("osmose"))
+        if (! known && prof == nullptr && main == nullptr && surface::looksLikeController (lower.toRawUTF8()) && ! isDaw && ! lower.contains ("osmose"))
             main = d.get();
     }
     if (main == nullptr && daw == nullptr) { if (sf.active.load()) { sf.active = false; surfaceName = {}; placeChordMode(); changed(); } return; }
@@ -1870,7 +1873,7 @@ void Session::surfaceScan()
     {
         sf.knobCh = prof->knobCh;
         sf.padCh = prof->padCh;
-        for (int i = 0; i < 8; ++i) sf.knobCC[(size_t) i] = prof->knobCC[i];
+        for (int i = 0; i < 8; ++i) { sf.knobCC[(size_t) i] = prof->knobCC[i]; sf.knobCC2[(size_t) i] = prof->knobCC2[i] > 0 ? prof->knobCC2[i] : -1; }
         for (int i = 0; i < 16; ++i) sf.padNote[(size_t) i] = prof->padNotes[i];
         sf.learning = false;
         sf.transportCCs = prof->handshake == 1;
@@ -1889,6 +1892,7 @@ void Session::surfaceScan()
         sf.knobCh = 0;
         sf.padCh = 10;
         for (auto& p : sf.padNote) p = -1;
+        for (auto& k : sf.knobCC2) k = -1;
         const auto saved = StringArray::fromTokens (surfaceSettings().getValue ("knobs:" + devName), ",", {});
         int learned = 0;
         for (int i = 0; i < 8; ++i) { sf.knobCC[(size_t) i] = i < saved.size() ? saved[i].getIntValue() : -1; if (i < saved.size()) ++learned; }
@@ -1928,7 +1932,7 @@ void Session::launchkeyHandshake()
         if (! o->isEnabled()) o->setEnabled (true);
         o->fireMessage (MidiMessage (0x9f, 0x0c, 0x7f));
         /* the way Bitwig connects to the MK4: SysEx "DAW connect" off then on, for each MK4 model id */
-        for (uint8 model : { (uint8) 0x13, (uint8) 0x14, (uint8) 0x15 })
+        for (uint8 model : { (uint8) 0x12, (uint8) 0x13, (uint8) 0x14, (uint8) 0x15, (uint8) 0x16 })
         {
             const uint8 off[] = { 0x00, 0x20, 0x29, 0x02, model, 0x02, 0x00 }, on[] = { 0x00, 0x20, 0x29, 0x02, model, 0x02, 0x7f };
             o->fireMessage (MidiMessage::createSysExMessage (off, (int) sizeof (off)));
