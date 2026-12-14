@@ -384,7 +384,7 @@ private:
     Arrange playlist;
     DockedPlugin docked;
     bool showPlaylist = true, pluginMode = false;
-    CapButton rackTab { "D4WN RACK", 91 }, pluginTab { "PLUGIN", 92 };
+    CapButton rackTab { "D4WN RACK", 91 }, pluginTab { "PLUGIN", 92 }, playsBtn { "PLAYS", 93 };
     bool hasDockable() const;
 public:
     void setPluginMode (bool);

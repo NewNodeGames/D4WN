@@ -118,6 +118,8 @@ public:
     bool linked() const { return ! link.empty(); }
     bool connectLink (bool importPattern);                            /* false: the instrument has no SWTD Link */
     void importLinkPattern();
+    bool rackPlays() const;                                           /* false: the machine's own sequencer plays (default) */
+    void setRackPlays (bool);
     struct Lock { int ch, st; String param; float value; };          /* value 0..1 of the parameter's range */
     Array<Lock> locks() const;
     std::optional<float> lockAt (int ch, int st, const String& param) const;

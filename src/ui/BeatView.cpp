@@ -594,6 +594,16 @@ BeatView::BeatView (Session& se, Host& h) : s (se), rack (se), playlist (se, h)
     pluginTab.isOn = [this] { return pluginMode; };
     rackTab.onClick = [this] { setPluginMode (false); };
     pluginTab.onClick = [this] { setPluginMode (true); };
+    addChildComponent (playsBtn);
+    playsBtn.textHeight = 11.0f;
+    playsBtn.isOn = [this] { return s.rackPlays(); };
+    playsBtn.onClick = [this] {
+        const bool rack = ! s.rackPlays();
+        s.setRackPlays (rack);
+        docked.clear();                 /* the machine's panel opens again, now in the right view */
+        setPluginMode (! rack);
+    };
+    playsBtn.setTooltip ("Who plays the beat: the drum machine's own sequencer (its SEQ view) or D4WN's step rack");
     rackTab.setTooltip ("D4WN's step sequencer");
     pluginTab.setTooltip ("The drum machine's own panel, right here instead of a floating window");
     layout.setItemLayout (0, 160, -1.0, -0.6);
@@ -626,11 +636,14 @@ void BeatView::changeListenerCallback (ChangeBroadcaster*)
     {
         auto* inst = s.beatInstrument();
         pluginTab.text = inst->getName().toUpperCase();
+        playsBtn.setVisible (s.linked());
+        playsBtn.text = s.rackPlays() ? String ("PLAYS: D4WN RACK") : "PLAYS: " + inst->getName().toUpperCase();
         /* our own drum machines open in their own panel by default: the workflow the user already knows */
         if (! wasVisible && Session::isSwtdPlugin (*inst)) setPluginMode (true);
         else if (pluginMode && docked.shown() != inst) setPluginMode (true);
     }
     else if (pluginMode) setPluginMode (false);
+    if (! dockable) playsBtn.setVisible (false);
     resized();
 }
 
@@ -645,6 +658,7 @@ void BeatView::resized()
         rackTab.setBounds (tabs.removeFromLeft (110));
         tabs.removeFromLeft (2);
         pluginTab.setBounds (tabs.removeFromLeft (150));
+        playsBtn.setBounds (tabs.removeFromRight (230));
     }
     Component* top = pluginMode ? (Component*) &docked : (Component*) &rack;
     if (! showPlaylist) { top->setBounds (r); return; }

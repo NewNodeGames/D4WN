@@ -803,6 +803,7 @@ void Session::setBeatInstrument (const PluginDescription* d)
     te::Plugin::Ptr p;
     if (d != nullptr) p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d);
     link.clear();
+    if (auto* c = stepClip()) c->setMuted (false);
     if (p != nullptr) { t->pluginList.insertPlugin (p, 0, nullptr); connectLink (true); }
     else
     {
@@ -1156,20 +1157,66 @@ bool Session::connectLink (bool importPattern)
     link = swtd::link::read (state);
     if (link.empty()) return false;
 
-    /* the plugin's own sequencer goes quiet: the rack plays it from now on */
-    if (auto key = swtd::link::dawProperty (state); key.isNotEmpty() && state[Identifier (key)].toString() != swtd::link::dawValue (state))
+    /* who plays the pattern: the machine's own sequencer (its SEQ view, the default) or D4WN's rack (the machine
+       goes to DAW mode). The machine's own setting before D4WN changed it is kept, to give it back. */
+    auto* bt = beatTrack();
+    const bool rack = rackPlays();
+    bool dirty = false;
+    if (auto key = swtd::link::dawProperty (state); key.isNotEmpty())
     {
-        state.setProperty (Identifier (key), swtd::link::dawValue (state), nullptr);
-        if (auto out = state.createXml()) setPluginXml (*inst, *out, outer.get());
+        const Identifier k (key);
+        const String want = rack ? swtd::link::dawValue (state)
+                                 : bt->state.getProperty ("d4wnLinkDawOrig", state[k].toString() == swtd::link::dawValue (state) ? String ("0") : state[k].toString()).toString();
+        if (rack && ! bt->state.hasProperty ("d4wnLinkDawOrig")) bt->state.setProperty ("d4wnLinkDawOrig", state[k].toString(), nullptr);
+        if (state[k].toString() != want)
+        {
+            /* "0" stands for "not DAW" where the machine keeps a word (DAWLESS) */
+            String off = want;
+            if (! rack && want == "0" && swtd::link::dawValue (state) == "DAW") off = "DAWLESS";
+            state.setProperty (k, off, nullptr);
+            dirty = true;
+        }
     }
+    if (! rack)
+        if (auto lt = state.getChildWithName (swtd::link::tag); lt.hasProperty ("seqView"))
+        {
+            const Identifier k (lt["seqView"].toString());
+            if (state[k].toString() != lt["seqViewValue"].toString()) { state.setProperty (k, lt["seqViewValue"].toString(), nullptr); dirty = true; }
+        }
+    if (dirty)
+        if (auto out = state.createXml()) setPluginXml (*inst, *out, outer.get());
     /* or through a knob */
     if (auto lt = state.getChildWithName (swtd::link::tag); lt.hasProperty ("dawParam"))
         for (auto* ap : beatInstrument()->getAutomatableParameters())
-            if (ap->getParameterName() == lt["dawParam"].toString()) { ap->setParameter ((float) lt["dawParamValue"], sendNotification); break; }
+            if (ap->getParameterName() == lt["dawParam"].toString())
+            {
+                if (rack) { if (! bt->state.hasProperty ("d4wnLinkParamOrig")) bt->state.setProperty ("d4wnLinkParamOrig", ap->getCurrentValue(), nullptr);
+                            ap->setParameter ((float) lt["dawParamValue"], sendNotification); }
+                else if (bt->state.hasProperty ("d4wnLinkParamOrig")) ap->setParameter ((float) bt->state["d4wnLinkParamOrig"], sendNotification);
+                break;
+            }
+    /* the rack's own pattern stays quiet while the machine plays its own: nothing twice */
+    if (auto* c = stepClip()) c->setMuted (! rack);
+    if (! rack) importPattern = false;
     if (importPattern) importLinkPattern();
     Logger::writeToLog ("SWTD Link: " + String ((int) link.size()) + " voices");
     changed();
     return true;
+}
+
+bool Session::rackPlays() const
+{
+    auto* bt = beatTrack();
+    return bt != nullptr && (bool) bt->state.getProperty ("d4wnRackPlays", false);
+}
+
+void Session::setRackPlays (bool rack)
+{
+    if (auto* bt = beatTrack()) bt->state.setProperty ("d4wnRackPlays", rack, nullptr);
+    if (beatInstrument() == nullptr || dynamic_cast<te::ExternalPlugin*> (beatInstrument()) == nullptr)
+        if (auto* c = stepClip()) c->setMuted (false);
+    connectLink (rack);
+    changed();
 }
 
 /* the rack becomes the machine: one lane per voice, its name and note, its pattern (if it has one) */
