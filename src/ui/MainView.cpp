@@ -3,7 +3,7 @@
 #include "Views.h"
 #include "BugReport.h"
 
-MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this), rig (session)
+MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this), rig (session), live (session)
 {
     addAndMakeVisible (top);
     addAndMakeVisible (help);
@@ -11,6 +11,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     addChildComponent (track);
     addChildComponent (mix);
     addChildComponent (rig);
+    addChildComponent (live);
     top.onView = [this] (int v) { setView (v); };
     top.onPlugins = [this] { scanPlugins(); };
     top.onSettings = [this] { audioSettings(); };
@@ -238,7 +239,7 @@ void MainView::askMode()
 void MainView::applyMode()
 {
     top.applyMode();
-    if ((top.view == 0 && ! session.shows (Session::beats)) || (top.view == 3 && ! session.shows (Session::hardware))) setView (1);
+    if ((top.view == 0 && ! session.shows (Session::beats)) || (top.view == 3 && ! session.shows (Session::hardware)) || (top.view == 4 && ! session.pro())) setView (1);
     beat.repaint(); track.repaint(); mix.repaint();
     session.changed();
 }
@@ -255,6 +256,7 @@ void MainView::setView (int v)
     track.setVisible (v == 1);
     mix.setVisible (v == 2);
     rig.setVisible (v == 3);
+    live.setVisible (v == 4);
     top.repaint();
 }
 
@@ -265,7 +267,7 @@ void MainView::resized()
     auto r = getLocalBounds();
     top.setBounds (r.removeFromTop (66));
     help.setBounds (r.removeFromBottom (22));
-    for (Component* c : { (Component*) &beat, (Component*) &track, (Component*) &mix, (Component*) &rig })
+    for (Component* c : { (Component*) &beat, (Component*) &track, (Component*) &mix, (Component*) &rig, (Component*) &live })
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
     if (bugCard) bugCard->setBounds (getLocalBounds());
@@ -278,6 +280,7 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress::F2Key) { setView (1); return true; }
     if (k == KeyPress::F3Key) { setView (2); return true; }
     if (k == KeyPress::F4Key) { setView (3); return true; }
+    if (k == KeyPress::F5Key) { setView (4); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k == KeyPress ('s', ModifierKeys::commandModifier, 0)) { session.save(); return true; }
     if (k == KeyPress ('z', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().undo(); return true; }

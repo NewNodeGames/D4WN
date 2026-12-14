@@ -86,6 +86,14 @@ private:
             if (args[5] == "start") v.askMode();
             if (args[5] == "voice") { v.session.setupSong (Session::voice | Session::synths, Session::Mode::beginner); v.applyMode(); v.setView (args[2].getIntValue()); }
             if (args[5] == "bug") v.reportBug();
+            if (args.contains ("live"))
+                for (auto* t : v.session.tracks())
+                {
+                    t->getClipSlotList().ensureNumberOfSlots (8);
+                    for (int sc : { 0, 1, 3 })
+                        te::insertNewClip (*t->getClipSlotList().getClipSlots()[sc], t == v.session.beatTrack() ? te::TrackItem::Type::step : te::TrackItem::Type::midi,
+                                           "Idea " + String (sc + 1), te::EditTimeRange (te::BeatPosition(), te::BeatDuration::fromBeats (16)));
+                }
             if (args.contains ("rig"))
             {
                 auto lib = JSON::parse (String::createStringFromData (BinaryData::devices_json, BinaryData::devices_jsonSize));

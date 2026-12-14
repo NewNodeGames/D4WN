@@ -4,7 +4,7 @@
 
 TopBar::TopBar (Session& se) : s (se)
 {
-    for (auto* b : { &play, &stop, &rec, &loop, &rewind, &beat, &track, &mix, &rig, &bug, &mode, &fileMenu, &setupMenu })
+    for (auto* b : { &play, &stop, &rec, &loop, &rewind, &beat, &live, &track, &mix, &rig, &bug, &mode, &fileMenu, &setupMenu })
         addAndMakeVisible (b);
 
     play.icon = CapButton::play; play.text = {};
@@ -27,6 +27,8 @@ TopBar::TopBar (Session& se) : s (se)
     beat.isOn  = [this] { return view == 0; };  beat.onClick  = [this] { if (onView) onView (0); };
     track.isOn = [this] { return view == 1; };  track.onClick = [this] { if (onView) onView (1); };
     mix.isOn   = [this] { return view == 2; };  mix.onClick   = [this] { if (onView) onView (2); };
+    live.isOn  = [this] { return view == 4; };  live.onClick  = [this] { if (onView) onView (4); };
+    live.setTooltip ("LIVE: launch clips and scenes, Ableton style (F5)");
     rig.isOn   = [this] { return view == 3; };  rig.onClick   = [this] { if (onView) onView (3); };
     rig.setTooltip ("RIG: your hardware synths and drum machines, DAWless (F4)");
     bug.icon = CapButton::bug;
@@ -90,7 +92,7 @@ void TopBar::resized()
     r.removeFromRight (8);
 
     Array<CapButton*> tabs;
-    for (auto* b : { &beat, &track, &mix, &rig }) if (b->isVisible()) tabs.add (b);
+    for (auto* b : { &beat, &live, &track, &mix, &rig }) if (b->isVisible()) tabs.add (b);
     const int vw = jmin (82, (r.getWidth() - (tabs.size() - 1) * 2) / jmax (1, tabs.size()));
     auto group = r.withSizeKeepingCentre (tabs.size() * vw + (tabs.size() - 1) * 2, r.getHeight());
     for (auto* b : tabs) { b->setBounds (group.removeFromLeft (vw)); group.removeFromLeft (2); }
@@ -164,6 +166,7 @@ void TopBar::applyMode()
     for (auto* b : { &loop, &setupMenu }) b->setVisible (pro);
     beat.setVisible (s.shows (Session::beats));
     rig.setVisible (s.shows (Session::hardware));
+    live.setVisible (pro);
     resized();
     repaint();
 }

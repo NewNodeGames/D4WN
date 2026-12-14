@@ -39,7 +39,7 @@ private:
     String toast;
     uint32 toastUntil = 0;
     bool compactLogo = false;
-    CapButton beat { "BEAT", 21 }, track { "TRACK", 22 }, mix { "MIX", 23 }, rig { "RIG", 24 };
+    CapButton beat { "BEAT", 21 }, track { "TRACK", 22 }, mix { "MIX", 23 }, rig { "RIG", 24 }, live { "LIVE", 25 };
     CapButton bug { "", 37 }, mode { "PRO", 36 }, fileMenu { "FILE", 32 }, setupMenu { "SETUP", 35 };
     Rectangle<float> display, bpmArea, posArea;
     double dragBpm = 0;
@@ -224,6 +224,33 @@ private:
     void changeListenerCallback (ChangeBroadcaster*) override { repaint(); }
 };
 
+/* ------------------------------------------------------------------------------- LIVE --- */
+class LiveView : public Component, public TooltipClient, private Timer, private ChangeListener
+{
+public:
+    explicit LiveView (Session&);
+    ~LiveView() override;
+    void paint (Graphics&) override;
+    void resized() override;
+    void mouseDown (const MouseEvent&) override;
+    void mouseDoubleClick (const MouseEvent&) override;
+    String getTooltip() override { return "Click a clip: launch on the next bar  |  double-click an empty slot: new clip  |  square: stop the track  |  right-click: delete"; }
+private:
+    Session& s;
+    PianoRoll editor { s };    /* the selected clip, below the grid (Ableton's detail view) */
+    CapButton stopAll { "STOP ALL", 73 }, backToArr { "BACK TO ARRANGEMENT", 74 };
+    static constexpr int numScenes = 8, colW = 136, rowH = 44, headH = 30;
+    Rectangle<float> cell (int track, int scene) const;
+    Rectangle<float> stopCell (int track) const;
+    Rectangle<float> sceneBtn (int scene) const;
+    te::ClipSlot* slot (te::AudioTrack&, int scene) const;
+    std::optional<te::MonotonicBeat> nextBar();
+    void launch (te::AudioTrack&, int scene);
+    void stopTrack (te::AudioTrack&);
+    void timerCallback() override;
+    void changeListenerCallback (ChangeBroadcaster*) override { repaint(); }
+};
+
 /* ------------------------------------------------------------------------ the workspaces --- */
 class BeatView : public Component
 {
@@ -283,6 +310,7 @@ private:
     TrackView track;
     MixView mix;
     RigView rig;
+    LiveView live;
     /* the help line at the bottom: says what is under the mouse, always (no pop-ups in the way) */
     struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; };
     HelpLine help;

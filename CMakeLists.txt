@@ -60,7 +60,8 @@ target_sources(SwtdDaw PRIVATE
     src/ui/TrackView.cpp
     src/ui/MixView.cpp
     src/ui/MainView.cpp
-    src/ui/RigView.cpp)
+    src/ui/RigView.cpp
+    src/ui/LiveView.cpp)
 
 target_compile_definitions(SwtdDaw PRIVATE
     DAW_APP_NAME="${DAW_APP_NAME}"
