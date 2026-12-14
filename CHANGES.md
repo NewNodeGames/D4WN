@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Ruler like Cubase: drag down / up zooms, left / right moves the song; the wheel over the ruler scrolls; Ctrl+drag draws a loop; Home goes back to bar 1
+- The names on the instrument tiles all have the same size (long ones on two lines)
 - Fixed: after changing the kit or switching PLAYS, the controller (pads, transport) and the MIDI monitor stopped working
 - Space, R and C also work while a plugin window is in front
 - PLAYS: D4WN RACK says so when a machine does not share its pattern yet

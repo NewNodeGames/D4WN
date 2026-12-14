@@ -110,12 +110,26 @@ inline void draw (Graphics& g, Rectangle<float> r, const String& name, bool isDr
         else                       { const int pts[][2] = { {2,0},{3,0},{1,1},{4,1},{1,2},{4,2},{2,3},{3,3},{2,1},{2,2} }; for (auto& q : pts) dot (q[0], q[1]); }
     }
 
-    /* the name: small dots, shortened to what fits */
-    String n = shortName (name).toUpperCase();
+    /* the name: small dots, the same size on every tile (eleven letters fit a line); a longer name goes on two */
+    const String n = shortName (name).toUpperCase();
     auto bottom = r.withTop (r.getBottom() - r.getHeight() * 0.24f).reduced (6, 2);
-    float np = jmin (1.9f, bottom.getHeight() / 9.0f);
-    if (dots::width (n, np) > bottom.getWidth()) np = jmax (1.3f, bottom.getWidth() / dots::width (n, 1.0f));   /* smaller dots before cutting */
-    while (n.length() > 3 && dots::width (n, np) > bottom.getWidth()) n = n.dropLastCharacters (1);
-    dots::draw (g, n, bottom, np, hover ? theme::TEXT : theme::TEXT.withAlpha (0.62f), false);
+    const float np = jmin (1.9f, bottom.getHeight() / 9.0f, bottom.getWidth() / dots::width ("WWWWWWWWWWW", 1.0f));
+    auto fits = [&] (const String& t) { return dots::width (t, np) <= bottom.getWidth(); };
+    auto cut = [&] (String t) { while (t.length() > 1 && ! fits (t)) t = t.dropLastCharacters (1); return t; };
+    StringArray lines;
+    if (fits (n)) lines.add (n);
+    else
+    {
+        int sp = -1;   /* the space nearest the middle whose first part fits */
+        for (int i = 0; i < n.length(); ++i)
+            if (n[i] == ' ' && fits (n.substring (0, i)) && (sp < 0 || std::abs (i - n.length() / 2) < std::abs (sp - n.length() / 2))) sp = i;
+        String a = sp > 0 ? n.substring (0, sp) : cut (n);
+        lines.add (a);
+        lines.add (cut (n.substring (a.length()).trim()));
+    }
+    const float lh = np * 9.0f;
+    auto area = r.withTop (r.getBottom() - 4.0f - lh * (float) lines.size()).withHeight (lh * (float) lines.size()).reduced (6, 0);
+    for (int i = 0; i < lines.size(); ++i)
+        dots::draw (g, lines[i], area.withTop (area.getY() + lh * (float) i).withHeight (lh), np, hover ? theme::TEXT : theme::TEXT.withAlpha (0.62f), false);
 }
 }

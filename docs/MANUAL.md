@@ -40,7 +40,7 @@ Key editor extras: the scale lights up, ghost notes of the other tracks, move in
 ## Automation
 **A** on a track header opens its automation lane. Click the name to pick a knob (volume, pan, any plugin knob). Click: a point, drag: move it, right-click: delete it. Shift: without the grid.
 
-Ruler: drag for the loop range, right-click to insert or delete bars. **G / H / Z**: zoom out, in, fit.
+Ruler (like Cubase): click puts the playhead there; drag down to zoom in, up to zoom out, left / right to move the song (the bar you grabbed stays under the mouse); the mouse wheel over the ruler moves left / right; **Ctrl+drag** draws a new loop range; right-click inserts or deletes bars. **Home**: back to bar 1. **G / H / Z**: zoom out, in, fit.
 
 ## MOD
 Modulators per track, like Bitwig: **LFO**, **STEPS** (draw them), **RANDOM**, **FOLLOW** (the track's loudness),

@@ -523,9 +523,11 @@ void Arrange::mouseDown (const MouseEvent& e)
             rulerDown = xToBeat ((float) e.x);
             return;
         }
-        /* click: the playhead goes there; drag: a loop range (Cubase's cycle, Ableton's loop brace) */
-        draggingRuler = true;
+        /* click: the playhead goes there. Drag like Cubase: down zooms in, up zooms out, left/right pulls the song along
+           (the bar you grabbed stays under the mouse). Ctrl+drag (or Alt): a new loop range */
         rulerDown = xToBeat ((float) e.x);
+        if (e.mods.isCommandDown() || e.mods.isCtrlDown() || e.mods.isAltDown()) draggingRuler = true;
+        else { rulerZoom = true; zoomAnchor = rulerDown; zoomPx = pxPerBeat; }
         s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, rulerDown))));
         return;
     }
@@ -684,6 +686,14 @@ void Arrange::mouseDrag (const MouseEvent& e)
         repaint();
         return;
     }
+    if (rulerZoom)
+    {
+        if (e.getDistanceFromDragStart() < 3) return;
+        pxPerBeat = jlimit (2.0f, 200.0f, zoomPx * std::exp ((float) e.getDistanceFromDragStartY() * 0.012f));
+        scrollBeats = (float) jmax (0.0, zoomAnchor - (e.position.x - (float) headerW) / pxPerBeat);
+        repaint();
+        return;
+    }
     if (draggingRuler)
     {
         if (e.getDistanceFromDragStart() > 4)
@@ -832,7 +842,7 @@ void Arrange::mouseUp (const MouseEvent& e)
     }
     headerDrag = headerDropAt = -1;
     autoRow = autoPoint = -1;
-    dragClip = nullptr; draggingRuler = false; banding = false; dragStarts.clear();
+    dragClip = nullptr; draggingRuler = false; rulerZoom = false; banding = false; dragStarts.clear();
     grab = Grab::none; grabClips.clear(); grabSec = nullptr; grabChord = -1;
     repaint();
 }
@@ -893,9 +903,9 @@ void Arrange::mouseMove (const MouseEvent& e)
         auto lb = loopBar();
         const bool onBar = lb.expanded (0, 2).contains (e.position) && lb.getWidth() > 2;
         const bool edgeL = onBar && e.position.x < lb.getX() + 7, edgeR = onBar && e.position.x > lb.getRight() - 7;
-        setMouseCursor (edgeL || edgeR ? MouseCursor::LeftRightResizeCursor : onBar ? MouseCursor::DraggingHandCursor : MouseCursor::NormalCursor);
+        setMouseCursor (edgeL || edgeR ? MouseCursor::LeftRightResizeCursor : onBar ? MouseCursor::DraggingHandCursor : MouseCursor::UpDownLeftRightResizeCursor);
         tip = onBar ? "LOOP: click: on / off  |  drag the middle: move it  |  drag an edge: shorter or longer"
-                    : "Ruler: click: playhead here  |  drag: a new loop range  |  right-click: insert / delete bars";
+                    : "Ruler: click: playhead  |  drag down / up: zoom  |  drag left / right: move  |  ctrl+drag: loop  |  Home: bar 1";
         return;
     }
     const auto g = grabAt (e.position);
@@ -1013,7 +1023,7 @@ void Arrange::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
         pxPerBeat = jlimit (3.0f, 160.0f, pxPerBeat * (w.deltaY > 0 ? 1.15f : 1 / 1.15f));
         scrollBeats = (float) jmax (0.0, at - (e.x - headerW) / pxPerBeat);
     }
-    else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
+    else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY) || e.y < rulerH)   /* over the ruler: left / right */
         scrollBeats = jmax (0.0f, scrollBeats - (w.deltaX != 0 ? w.deltaX : w.deltaY) * 200 / pxPerBeat);
     else
         scrollY = jlimit (0, jmax (0, rowTop (s.tracks().size()) + scrollY - rulerH + rowH() - (getHeight() - rulerH) + 40), scrollY - (int) (w.deltaY * 200));
@@ -1030,6 +1040,14 @@ bool Arrange::keyPressed (const KeyPress& k)
         const double at = xToBeat (centre);
         pxPerBeat = jlimit (2.0f, 200.0f, pxPerBeat * (k.getKeyCode() == 'H' || k.getTextCharacter() == 'h' ? 1.25f : 0.8f));
         scrollBeats = (float) jmax (0.0, at - (centre - (float) headerW) / pxPerBeat);
+        repaint();
+        return true;
+    }
+    /* Home: back to bar 1, the view too */
+    if (k == KeyPress::homeKey)
+    {
+        scrollBeats = 0;
+        s.edit->getTransport().setPosition (te::TimePosition());
         repaint();
         return true;
     }

@@ -169,6 +169,9 @@ public:
     }
 private:
     bool draggingRuler = false;
+    bool rulerZoom = false;            /* Cubase: drag in the ruler, up/down zooms, left/right moves the song */
+    double zoomAnchor = 0;
+    float zoomPx = 8;
 
     void paintClip (Graphics&, te::Clip&, Rectangle<float>, bool selected);
     double shownBeat = -1;
