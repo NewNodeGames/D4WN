@@ -8,6 +8,7 @@
 #include "SwtdLink.h"
 #include "StripEq.h"
 #include "Vca.h"
+#include "ChordModePlugin.h"
 class MasterPlugin;
 
 class Session : public ChangeBroadcaster
@@ -146,6 +147,13 @@ public:
     void deleteSection (te::Clip&);
     void moveSection (te::Clip&, bool later);        /* swaps it with its neighbour */
     void loopSection (te::Clip&);
+
+    /* CHORD MODE: the selected track plays chords and a melody that follows them (ChordMode.h) */
+    void setChordMode (bool on);
+    bool chordModeOn() const { return chordmode::Shared::get().on.load(); }
+    void placeChordMode();                                     /* the plugin sits on the selected instrument track only */
+    void recordChordPress (int slot);                          /* while recording: into the chord track */
+    void chordModeTakes (const Array<te::EditItemID>& clipsBefore, int startSlot);   /* after recording */
 
     /* VCA FADERS: one fader moves several tracks together (their own faders stay) */
     struct Vca { int id = 0; String name; float db = 0; };

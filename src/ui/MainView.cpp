@@ -7,6 +7,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
 {
     addAndMakeVisible (top);
     addAndMakeVisible (help);
+    addChildComponent (chordBar);
     addChildComponent (beat);
     addChildComponent (track);
     addChildComponent (mix);
@@ -16,6 +17,8 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.onPlugins = [this] { scanPlugins(); };
     top.onSettings = [this] { audioSettings(); };
     top.onBug = [this] { reportBug(); };
+    top.onChords = [this] { chordBarShown = ! chordBarShown; resized(); };
+    top.chordsShown = [this] { return chordBarShown; };
     top.onSave = [this] { session.save(); };
     top.onOpen = [this] {
         chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn");
@@ -268,6 +271,8 @@ void MainView::resized()
     auto r = getLocalBounds();
     top.setBounds (r.removeFromTop (66));
     help.setBounds (r.removeFromBottom (22));
+    chordBar.setVisible (chordBarShown);
+    if (chordBarShown) chordBar.setBounds (r.removeFromBottom (112));
     for (Component* c : { (Component*) &beat, (Component*) &track, (Component*) &mix, (Component*) &rig, (Component*) &live })
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
@@ -281,6 +286,7 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress::F2Key) { setView (1); return true; }
     if (k == KeyPress::F3Key) { setView (2); return true; }
     if (k == KeyPress::F5Key) { setView (4); return true; }
+    if (k == KeyPress::F6Key) { chordBarShown = ! chordBarShown; resized(); top.repaint(); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k == KeyPress ('s', ModifierKeys::commandModifier, 0)) { session.save(); return true; }
     if (k == KeyPress ('z', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().undo(); return true; }

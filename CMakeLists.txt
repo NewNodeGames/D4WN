@@ -62,7 +62,8 @@ target_sources(SwtdDaw PRIVATE
     src/ui/MainView.cpp
     src/ui/RigView.cpp
     src/ui/LiveView.cpp
-    src/ui/MasterPage.cpp)
+    src/ui/MasterPage.cpp
+    src/ui/ChordBar.cpp)
 
 target_compile_definitions(SwtdDaw PRIVATE
     DAW_APP_NAME="${DAW_APP_NAME}"
@@ -107,3 +108,6 @@ add_test(NAME safety COMMAND SafetyTest)
 add_executable(MasterTest tests/master_test.cpp)
 target_compile_features(MasterTest PRIVATE cxx_std_20)
 add_test(NAME master COMMAND MasterTest)
+add_executable(ChordTest tests/chord_test.cpp)
+target_compile_features(ChordTest PRIVATE cxx_std_20)
+add_test(NAME chordmode COMMAND ChordTest)

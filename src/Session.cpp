@@ -311,6 +311,7 @@ void Session::selectTrack (te::AudioTrack* t)
     for (auto* in : edit->getAllInputDevices())
         if (in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice)
             [[maybe_unused]] auto r = in->setTarget (t->itemID, true, nullptr, 0);
+    if (chordModeOn()) placeChordMode();
     changed();
 }
 
@@ -581,7 +582,7 @@ void Session::ensureMastering()
     changed();
 }
 
-bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr; }
+bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
 
 /* ---------------------------------------------------------------------------- channel strip --- */
 static const Identifier stripID ("d4wnStrip"), compTypeID ("d4wnComp"), amountID ("d4wnAmount");
@@ -1618,5 +1619,77 @@ void Session::assignVca (te::AudioTrack& t, int id)
             g = dynamic_cast<VcaGainPlugin*> (p.get());
         }
     if (g != nullptr) g->db = (float) vcaTree (*edit, id)["db"];
+    changed();
+}
+
+/* ------------------------------------------------------------------------------------- chord mode --- */
+void Session::setChordMode (bool on)
+{
+    auto& sh = chordmode::Shared::get();
+    size_t k = 0;
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+        if (d != nullptr && k < sh.liveIds.size()) sh.liveIds[k++] = d->getMPESourceID();
+    while (k < sh.liveIds.size()) sh.liveIds[k++] = 0;
+    sh.on = on;
+    placeChordMode();
+    changed();
+}
+
+void Session::placeChordMode()
+{
+    const bool on = chordModeOn();
+    auto* sel = selectedTrack();
+    for (auto* t : tracks())
+    {
+        ChordModePlugin* cm = nullptr;
+        for (auto* p : t->pluginList.getPlugins()) if (auto* c = dynamic_cast<ChordModePlugin*> (p)) cm = c;
+        const bool want = on && t == sel && isInstrumentTrack (*t) && t != beatTrack();
+        if (want && cm == nullptr)
+        {
+            if (auto p = edit->getPluginCache().createNewPlugin (ChordModePlugin::xmlTypeName, {}))
+                t->pluginList.insertPlugin (p, 0, nullptr);
+        }
+        else if (! want && cm != nullptr) cm->deleteFromParent();
+    }
+}
+
+/* a chord pressed while recording: it starts on the beat it was pressed on, the one before ends there */
+void Session::recordChordPress (int slot)
+{
+    auto& tr = edit->getTransport();
+    if (! tr.isRecording()) return;
+    const auto& set = chordmode::Shared::get().set();
+    const double b = std::round (beatsNow());
+    auto cs = chords();
+    for (int i = cs.size(); --i >= 0;)
+        if (cs[i].start >= b - 1.0e-6) cs.remove (i);                  /* recorded over */
+        else if (cs[i].start + cs[i].len > b) cs.getReference (i).len = b - cs[i].start;
+    cs.add ({ b, 4.0, set.chords[(size_t) slot].root, set.chords[(size_t) slot].quality });
+    setChords (cs);
+}
+
+/* after recording in CHORD MODE: new MIDI clips become what was heard (see chordmode::renderTake) */
+void Session::chordModeTakes (const Array<te::EditItemID>& before, int startSlot)
+{
+    auto& sh = chordmode::Shared::get();
+    auto* um = &edit->getUndoManager();
+    for (auto* t : tracks())
+    {
+        bool hasCm = false;
+        for (auto* p : t->pluginList.getPlugins()) hasCm = hasCm || dynamic_cast<ChordModePlugin*> (p) != nullptr;
+        if (! hasCm) continue;
+        for (auto* c : t->getClips())
+            if (auto* m = dynamic_cast<te::MidiClip*> (c); m != nullptr && ! before.contains (c->itemID))
+            {
+                std::vector<chordmode::Note> in;
+                for (auto* n : m->getSequence().getNotes())
+                    in.push_back ({ n->getStartBeat().inBeats(), n->getLengthBeats().inBeats(), n->getNoteNumber(), n->getVelocity() });
+                auto out = chordmode::renderTake (in, sh.set(), sh.split.load(), sh.followMode.load(), sh.centre.load(), sh.wide.load(), sh.bass.load(), startSlot);
+                m->getSequence().clear (um);
+                for (auto& n : out)
+                    m->getSequence().addNote (n.note, te::BeatPosition::fromBeats (n.start), te::BeatDuration::fromBeats (n.len), n.vel, 0, um);
+                m->setName ("Chords");
+            }
+    }
     changed();
 }

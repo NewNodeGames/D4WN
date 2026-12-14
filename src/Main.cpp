@@ -31,6 +31,7 @@ public:
         engine->getPluginManager().createBuiltInType<MasterPlugin>();
         engine->getPluginManager().createBuiltInType<StripEqPlugin>();
         engine->getPluginManager().createBuiltInType<VcaGainPlugin>();
+        engine->getPluginManager().createBuiltInType<ChordModePlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--icons")
         {
@@ -142,6 +143,7 @@ private:
                     std::printf ("clipops: dup %d, paste %d, split %d, glue %d\n", afterDup, afterPaste, afterSplit, count());
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("chordbar")) { v.session.setChordMode (true); chordmode::Shared::get().current = 2; v.showChords(); }
             if (args.contains ("vca"))
             {
                 const int id = v.session.addVca();
@@ -278,6 +280,9 @@ private:
                 std::printf ("tracks: %d (FX returns added), synth ducks under %s\n", s.tracks().size(),
                              s.sidechainOf (*synth) != nullptr ? s.sidechainOf (*synth)->getName().toRawUTF8() : "nothing");
             }
+            /* CHORD MODE on the synth must leave its clip as written */
+            if (SystemStats::getEnvironmentVariable ("D4WN_CHORDS", {}).isNotEmpty())
+                if (auto* synth = s.tracks()[1]) { s.selectTrack (synth); s.setChordMode (true); std::printf ("chord mode on the synth\n"); }
             const File out (File::getCurrentWorkingDirectory().getChildFile (args[2]));
             out.deleteFile();
             const bool ok = te::Renderer::renderToFile (*s.edit, out, false);

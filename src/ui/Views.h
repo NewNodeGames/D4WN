@@ -25,7 +25,8 @@ class TopBar : public Component, private Timer
 public:
     TopBar (Session&);
     std::function<void (int)> onView;
-    std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode, onBug;
+    std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode, onBug, onChords;
+    std::function<bool()> chordsShown;
     void applyMode();
     int view = 0;
     void paint (Graphics&) override;
@@ -40,7 +41,7 @@ private:
     uint32 toastUntil = 0;
     bool compactLogo = false;
     CapButton beat { "BEAT", 21 }, track { "TRACK", 22 }, mix { "MIX", 23 }, rig { "RIG", 24 }, live { "LIVE", 25 };
-    CapButton bug { "", 37 }, mode { "PRO", 36 }, fileMenu { "FILE", 32 }, setupMenu { "SETUP", 35 };
+    CapButton bug { "", 37 }, chordsBtn { "CHORDS", 38 }, mode { "PRO", 36 }, fileMenu { "FILE", 32 }, setupMenu { "SETUP", 35 };
     Rectangle<float> display, bpmArea, posArea;
     double dragBpm = 0;
     double shownBeat = -1, shownBpm = -1;
@@ -450,6 +451,42 @@ private:
     StretchableLayoutResizerBar bar { &layout, 1, false };
 };
 
+/* ------------------------------------------------------------------------- CHORD MODE bar --- */
+class ChordBar : public Component, private Timer
+{
+public:
+    explicit ChordBar (Session&);
+    void paint (Graphics&) override;
+    void resized() override;
+    void refresh();
+private:
+    Session& s;
+    CapButton onBtn { "ON", 120 }, setBtn { "SET", 121 }, followBtn { "FOLLOW", 122 }, splitBtn { "SPLIT", 123 },
+              voiceBtn { "CLOSE", 124 }, bassBtn { "BASS", 125 }, setsMenu { "SETS / CODE", 126 };
+    struct Pad : Component
+    {
+        Pad (ChordBar& b, int i) : bar (b), slot (i) {}
+        ChordBar& bar;
+        int slot;
+        Session& s() { return bar.s; }
+        void paint (Graphics&) override;
+        void mouseDown (const MouseEvent&) override;
+        void mouseUp (const MouseEvent&) override;
+    };
+    OwnedArray<Pad> pads;
+    int shownCurrent = -1;
+    uint32 seenPresses = 0;
+    bool wasRecording = false;
+    Array<te::EditItemID> clipsBefore;
+    int takeStartSlot = 0;
+    StringArray unlocked;
+    String toast;
+    uint32 toastUntil = 0;
+    void timerCallback() override;
+    void setMenu();
+    void fileMenu();
+};
+
 /* the window's content: top bar + the three views */
 class StartCard;
 class MainView : public Component, public Host, public ApplicationCommandTarget
@@ -471,6 +508,7 @@ public:
 
     Session session;
     void showRack() { beat.setPluginMode (false); }
+    void showChords() { chordBarShown = true; resized(); }
 private:
     te::Engine& engine;
     TopBar top;
@@ -482,6 +520,8 @@ private:
     /* the help line at the bottom: says what is under the mouse, always (no pop-ups in the way) */
     struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; };
     HelpLine help;
+    ChordBar chordBar { session };
+    bool chordBarShown = false;
     friend class StartCard;
     std::unique_ptr<FileChooser> chooser;
     std::unique_ptr<Component> startCard, bugCard;

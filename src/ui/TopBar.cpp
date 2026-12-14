@@ -4,7 +4,7 @@
 
 TopBar::TopBar (Session& se) : s (se)
 {
-    for (auto* b : { &play, &stop, &rec, &loop, &rewind, &beat, &live, &track, &mix, &rig, &bug, &mode, &fileMenu, &setupMenu })
+    for (auto* b : { &play, &stop, &rec, &loop, &rewind, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
         addAndMakeVisible (b);
 
     play.icon = CapButton::play; play.text = {};
@@ -31,6 +31,9 @@ TopBar::TopBar (Session& se) : s (se)
     live.setTooltip ("LIVE: launch clips and scenes, Ableton style (F5)");
     rig.isOn   = [this] { return view == 3; };  rig.onClick   = [this] { if (onView) onView (3); };
     rig.setTooltip ("RIG: your hardware synths and drum machines, DAWless (F4)");
+    chordsBtn.isOn = [this] { return chordsShown && chordsShown(); };
+    chordsBtn.onClick = [this] { if (onChords) onChords(); repaint(); };
+    chordsBtn.setTooltip ("CHORD MODE: one finger plays a chord, the melody always fits (F6)");
     bug.icon = CapButton::bug;
     bug.light = theme::REC;
     bug.onClick = [this] { if (onBug) onBug(); };
@@ -83,10 +86,10 @@ void TopBar::resized()
     bpmArea = display.withTrimmedLeft (display.getWidth() * 0.6f);
     r.removeFromLeft (12);
 
-    for (auto* b : { &setupMenu, &fileMenu, &mode, &bug })
+    for (auto* b : { &setupMenu, &fileMenu, &mode, &chordsBtn, &bug })
     {
         if (! b->isVisible()) continue;
-        b->setBounds (r.removeFromRight (b == &bug ? 44 : 66));
+        b->setBounds (r.removeFromRight (b == &bug ? 44 : (b == &chordsBtn ? 84 : 66)));
         r.removeFromRight (b == &mode ? 14 : 4);
     }
     r.removeFromRight (8);
