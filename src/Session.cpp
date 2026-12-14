@@ -1895,6 +1895,10 @@ void Session::surfaceScan()
         sf.learning = learned < 8;
         surfaceName = devName;
     }
+    {
+        const auto tm = StringArray::fromTokens (surfaceSettings().getValue ("transport:" + surfaceName), ",", {});
+        for (int i = 0; i < 4; ++i) sf.transportMap[(size_t) i] = i < tm.size() ? tm[i].getIntValue() : -1;
+    }
     sf.active = true;
     focusSig = {};
     placeChordMode();
@@ -1923,12 +1927,26 @@ void Session::launchkeyHandshake()
     {
         if (! o->isEnabled()) o->setEnabled (true);
         o->fireMessage (MidiMessage (0x9f, 0x0c, 0x7f));
+        /* the way Bitwig connects to the MK4: SysEx "DAW connect" off then on, for each MK4 model id */
+        for (uint8 model : { (uint8) 0x13, (uint8) 0x14, (uint8) 0x15 })
+        {
+            const uint8 off[] = { 0x00, 0x20, 0x29, 0x02, model, 0x02, 0x00 }, on[] = { 0x00, 0x20, 0x29, 0x02, model, 0x02, 0x7f };
+            o->fireMessage (MidiMessage::createSysExMessage (off, (int) sizeof (off)));
+            o->fireMessage (MidiMessage::createSysExMessage (on, (int) sizeof (on)));
+        }
         o->fireMessage (MidiMessage (0xb6, 0x1e, 0x02));
         o->fireMessage (MidiMessage (0xb6, 0x54, 0x01));
         names.add (o->getName());
     }
     say (names.isEmpty() ? String ("Launchkey: no MIDI output found to switch on its DAW mode")
                          : "Launchkey: DAW mode sent to " + names.joinIntoString (", "));
+}
+
+void Session::teachTransport (int which)
+{
+    surface::Shared::get().learnTransport = which;
+    static const char* n[] = { "", "PLAY", "STOP", "REC", "LOOP" };
+    say (String ("Press the button on your controller that should be ") + n[jlimit (0, 4, which)]);
 }
 
 void Session::surfaceRelearn()
@@ -1979,6 +1997,15 @@ String Session::midiDeviceName (uint32 source) const
 
 void Session::surfaceTick()
 {
+    if (const int lt = surface::Shared::get().learnedTransport.exchange (0); lt > 0)
+    {
+        auto& sf1 = surface::Shared::get();
+        StringArray v;
+        for (auto& m : sf1.transportMap) v.add (String (m.load()));
+        surfaceSettings().setValue ("transport:" + surfaceName, v.joinIntoString (","));
+        static const char* n[] = { "", "PLAY", "STOP", "REC", "LOOP" };
+        say (String (n[lt]) + " learned" + (lt < 4 ? String (" - next: teach ") + n[lt + 1] + " in SETUP, or done" : String()));
+    }
     if (const int tcmd = surface::Shared::get().transport.exchange (0); tcmd != 0)
     {
         auto& tr = edit->getTransport();

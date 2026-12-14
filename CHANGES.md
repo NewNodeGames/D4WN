@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- SETUP: teach the controller's PLAY, STOP, REC and LOOP buttons (press the button, done; kept per controller)
+- Launchkey MK4: also the SysEx "DAW connect" for its DAW mode
 - Controller transport: PLAY, STOP, REC and LOOP on the Launchkey work; MMC transport from other controllers too
 - Launchkey MK4: its DAW mode is switched on more reliably (every Launchkey port, said again after a moment); its knobs also work outside DAW mode
 - SETUP: the MIDI outputs D4WN sees, and "switch on the Launchkey's DAW mode again"

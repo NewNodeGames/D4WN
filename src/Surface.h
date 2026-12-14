@@ -72,6 +72,9 @@ struct Shared
     /* transport from the controller: 1 play, 2 stop, 3 record, 4 loop (the UI does it) */
     std::atomic<int> transport { 0 };
     std::atomic<bool> transportCCs { false };   /* Launchkey: CC 115-118 are PLAY, STOP, REC, LOOP */
+    /* taught transport buttons (any controller): (channel << 8 | cc), -1 = none; learnTransport 1-4 = waiting for that button */
+    std::array<std::atomic<int>, 4> transportMap { -1, -1, -1, -1 };
+    std::atomic<int> learnTransport { 0 }, learnedTransport { 0 };
     bool mmc (uint32_t src, const uint8_t* d, int n)   /* MIDI Machine Control: F0 7F id 06 cmd F7 */
     {
         if (! active.load() || ! from (src) || n < 6 || d[0] != 0xf0 || d[1] != 0x7f || d[3] != 0x06) return false;
@@ -104,6 +107,15 @@ struct Shared
     bool knob (uint32_t src, int ch, int cc, int value)
     {
         if (! active.load() || ! from (src)) return false;
+        if (const int lt = learnTransport.load(); lt > 0 && value > 0)
+        {
+            transportMap[(size_t) (lt - 1)] = (ch << 8) | cc;
+            learnTransport = 0;
+            learnedTransport = lt;
+            return true;
+        }
+        for (size_t i = 0; i < transportMap.size(); ++i)
+            if (transportMap[i].load() == ((ch << 8) | cc)) { if (value > 0) transport = (int) i + 1; return true; }
         if (transportCCs.load() && cc >= 115 && cc <= 118) { if (value > 0) transport = cc - 114; return true; }
         const int kc = knobCh.load();
         if (kc != 0 && ch != kc) return false;

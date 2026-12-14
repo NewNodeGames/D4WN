@@ -31,6 +31,9 @@ int main()
     const uint8_t stop[] = { 0xf0, 0x7f, 0x7f, 0x06, 0x01, 0xf7 };
     CHECK (s.mmc (5, stop, 6) && s.transport.exchange (0) == 2, "MMC stop");
     s.transportCCs = false;
+    s.learnTransport = 1;
+    CHECK (s.knob (5, 1, 20, 127) && s.learnedTransport.exchange (0) == 1, "PLAY taught");
+    CHECK (s.knob (5, 1, 20, 127) && s.transport.exchange (0) == 1, "the taught button plays");
     /* an unknown controller learns */
     s.knobCh = 0; s.padCh = 10; for (auto& k : s.knobCC) k = -1; for (auto& q : s.padNote) q = -1; s.learning = true;
     CHECK (s.knob (5, 1, 74, 10) && s.learnCC.load() == 74, "an unknown knob is offered to learn");

@@ -214,6 +214,7 @@ public:
     void surfaceTick();
     void surfaceRelearn();
     void launchkeyHandshake();
+    void teachTransport (int which);   /* 1 play, 2 stop, 3 rec, 4 loop: the next button pressed */
     void surfaceOff();
     String surfaceName;                       /* empty: none */
     bool midiMonitor = false;                 /* shows every incoming MIDI message in the help line */
