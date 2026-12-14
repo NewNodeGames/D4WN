@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* Icons for the instruments (right zone): not a shrunk screenshot, but a clear little picture of what it is -
- * a keyboard synth, a desktop box, a drum machine with pads, a patch synth with cables - in the instrument's own
- * colour with its name big on it, so it sticks (the way Arturia shows its instruments). */
+/* Tiles for the instruments (right zone), the way Arturia shows its instruments: each one its own colour and a
+ * 2-3 character code (F1, DRO, HZR ...), a small sign for what it is, the name under it. */
 #pragma once
 #include "Theme.h"
 
@@ -55,121 +54,86 @@ inline String shortName (const String& n)
     return s.length() > 16 ? s.substring (0, 15) : s;
 }
 
+/* the code on the tile, Arturia style: 2-3 characters that stay in the head */
+inline String code (const String& nameIn)
+{
+    const String n = nameIn.toUpperCase();
+    static const std::pair<const char*, const char*> table[] = {
+        { "FR4NKY", "FR4" }, { "F1VE", "F1" }, { "DROHNE", "DRO" }, { "DOPPELKOPF", "DPK" }, { "BA-55", "55" },
+        { "HERZRASEN", "HZR" }, { "DRUMFRUIT", "DF" }, { "HEXENKESSEL", "HXK" }, { "T000R", "T0" }, { "FRANZ", "FB" },
+        { "COLLAPSE", "CLP" }, { "PROBLEM 12", "P12" }, { "PROBLEM 6", "P6" }, { "TREEGONE", "TG" }, { "SUPERLOVA", "SL" },
+        { "PIPAPO", "PIP" }, { "HERRIN", "HRN" }, { "SÜDPOL", "1A" }, { "SUEDPOL", "1A" }, { "HOLZWEG", "HW" },
+        { "U-BOOT", "UB" }, { "SAUNA", "SAU" }, { "4OSC", "4O" }, { "JEIN", "JN" }, { "DR34MLESS", "DR3" },
+        { "SCHULTZ", "SZ" }, { "KIRRE", "KIR" }, { "MATRATZE", "MAT" }, { "SUPER GEMEIN", "SG" }, { "YR-1998", "YR" },
+        { "UNFASSBAR", "UM" }, { "OASE", "OA" }, { "OBERB", "OB" }, { "KONSEQUENT", "K73" }, { "DURST", "DU" },
+        { "SCH1T", "SH1" }, { "HARTERMIST", "HMT" }, { "CRUISE", "CRU" }, { "HOLYMOLY", "HMY" }, { "DAMPF", "DMP" },
+        { "PILSNER", "P23" }, { "HD-0815", "HD" }, { "SOLARIUM", "SOL" }, { "DAUERWELLE", "DW" }, { "REEVES", "RV" },
+        { "FIKH", "FIK" }, { "SAMPLER", "SMP" }, { "TIMEZONE", "TZ" }, { "SCHALL", "S&R" }, { "STR34M1X", "STR" },
+    };
+    for (auto& [k, c] : table) if (n.contains (k)) return c;
+    /* anything else: the first letters of the first two words, or the first two letters */
+    auto words = StringArray::fromTokens (n.upToFirstOccurrenceOf (" (", false, false), " -_", {});
+    words.removeEmptyStrings();
+    if (words.size() >= 2) return words[0].substring (0, 1) + words[1].substring (0, 1);
+    return n.removeCharacters (" -_").substring (0, 2);
+}
+
+/* a tile: the instrument's colour, its code big, a small sign for what it is (keys, box, drums, cables) */
 inline void draw (Graphics& g, Rectangle<float> r, const String& name, bool isDrum, bool hover)
 {
     const auto lk = lookOf (name, isDrum);
-    const Colour body (lk.body), acc (lk.accent);
-    /* the tile */
+    Colour acc (lk.accent);
+    /* white-ish or black accents (BA-55, SUPERLOVA): the body colour carries the tile */
+    if ((acc.getPerceivedBrightness() > 0.85f || acc.getPerceivedBrightness() < 0.2f) && Colour (lk.body).getPerceivedBrightness() > 0.3f) acc = Colour (lk.body);
     g.setColour (Colour (hover ? 0xff1c1f24 : 0xff121418));
     g.fillRoundedRectangle (r, 10.0f);
-    g.setColour (hover ? acc.withAlpha (0.8f) : Colour (0x18ffffff));
+    g.setColour (hover ? acc.withAlpha (0.9f) : Colour (0x18ffffff));
     g.drawRoundedRectangle (r.reduced (0.5f), 10.0f, hover ? 1.5f : 1.0f);
 
-    /* the picture: the top part of the tile */
-    auto pic = r.reduced (12, 10).withTrimmedBottom (r.getHeight() * 0.32f);
-    const float w = pic.getWidth(), h = pic.getHeight();
-    auto dev = pic.withSizeKeepingCentre (w, h * 0.78f);
-    const bool lightBody = body.getPerceivedBrightness() > 0.55f;
-    const Colour mark = lightBody ? Colour (0xff1a1a1a) : Colours::white.withAlpha (0.85f);
+    auto sq = r.reduced (10).withTrimmedBottom (r.getHeight() * 0.24f);
+    sq = sq.withSizeKeepingCentre (jmin (sq.getWidth(), sq.getHeight() * 1.25f), sq.getHeight());
+    g.setGradientFill (ColourGradient (acc.brighter (0.15f), sq.getX(), sq.getY(), acc.darker (0.55f), sq.getRight(), sq.getBottom(), false));
+    g.fillRoundedRectangle (sq, 8.0f);
+    g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.16f), sq.getX(), sq.getY(), Colours::white.withAlpha (0.0f), sq.getX(), sq.getY() + sq.getHeight() * 0.55f, false));
+    g.fillRoundedRectangle (sq, 8.0f);
+    const bool light = acc.getPerceivedBrightness() > 0.62f;
+    const Colour ink = light ? Colour (0xff101114) : Colours::white;
 
-    auto knobRow = [&] (Rectangle<float> row, int n)
-    {
-        const float d = jmin (row.getHeight(), row.getWidth() / (float) n * 0.7f);
-        for (int i = 0; i < n; ++i)
-        {
-            const float cx = row.getX() + row.getWidth() * ((float) i + 0.5f) / (float) n;
-            g.setColour (Colour (0xff0b0c0e)); g.fillEllipse (cx - d / 2, row.getCentreY() - d / 2, d, d);
-            g.setColour (i == 1 ? acc : mark.withAlpha (0.6f));
-            g.drawLine (cx, row.getCentreY(), cx + d * 0.32f, row.getCentreY() - d * 0.32f, 1.4f);
-        }
-    };
+    /* the code */
+    const auto c = code (name);
+    theme::print (g, c, sq.reduced (6, 0).withTrimmedBottom (sq.getHeight() * 0.08f), Justification::centred,
+                  jmin (sq.getHeight() * 0.46f, sq.getWidth() * (c.length() > 2 ? 0.30f : 0.40f)), ink);
 
-    g.setColour (Colour (0x55000000));
+    /* the sign, small in the corner */
+    auto sign = sq.reduced (7).removeFromBottom (sq.getHeight() * 0.2f).removeFromRight (sq.getHeight() * 0.32f);
+    g.setColour (ink.withAlpha (0.75f));
     switch (lk.kind)
     {
         case keys:
-        {
-            auto box = dev.withTrimmedTop (h * 0.05f);
-            g.fillRoundedRectangle (box.translated (0, 3), 5.0f);
-            g.setColour (body); g.fillRoundedRectangle (box, 5.0f);
-            auto top = box.reduced (6, 5).removeFromTop (box.getHeight() * 0.42f);
-            knobRow (top.withTrimmedLeft (top.getWidth() * 0.12f), 6);
-            g.setColour (acc); g.fillRoundedRectangle (top.withWidth (top.getWidth() * 0.09f).reduced (0, 3), 1.5f);   /* a lit display */
-            auto kb = box.reduced (5, 4).removeFromBottom (box.getHeight() * 0.42f);
-            g.setColour (Colour (0xfff2f0ea)); g.fillRect (kb);
-            const int nk = 14;
-            g.setColour (Colour (0xff555555));
-            for (int i = 1; i < nk; ++i) g.drawVerticalLine ((int) (kb.getX() + kb.getWidth() * (float) i / nk), kb.getY(), kb.getBottom());
-            g.setColour (Colour (0xff141414));
-            for (int i = 0; i < nk - 1; ++i)
-                if (i % 7 != 2 && i % 7 != 6)
-                    g.fillRect (kb.getX() + kb.getWidth() * ((float) i + 0.68f) / nk, kb.getY(), kb.getWidth() / nk * 0.64f, kb.getHeight() * 0.6f);
+            for (int i = 0; i < 4; ++i) g.fillRect (sign.getX() + sign.getWidth() * i / 4.0f + 0.5f, sign.getY(), sign.getWidth() / 4.0f - 1.0f, sign.getHeight());
+            g.setColour (acc.darker (0.5f));
+            for (int i = 1; i < 4; ++i) if (i != 2) g.fillRect (sign.getX() + sign.getWidth() * i / 4.0f - sign.getWidth() / 14.0f, sign.getY(), sign.getWidth() / 7.0f, sign.getHeight() * 0.6f);
             break;
-        }
-        case desk:
-        {
-            auto box = dev.reduced (w * 0.08f, 0);
-            g.fillRoundedRectangle (box.translated (0, 3), 6.0f);
-            g.setColour (body); g.fillRoundedRectangle (box, 6.0f);
-            g.setColour (body.brighter (0.25f)); g.drawRoundedRectangle (box.reduced (0.5f), 6.0f, 1.0f);
-            auto in = box.reduced (8, 7);
-            knobRow (in.removeFromTop (in.getHeight() / 3), 5);
-            knobRow (in.removeFromTop (in.getHeight() / 2), 5);
-            g.setColour (acc);
-            for (int i = 0; i < 5; ++i) g.fillEllipse (in.getX() + in.getWidth() * ((float) i + 0.5f) / 5 - 2, in.getCentreY() - 2, 4, 4);
-            break;
-        }
         case drums:
+            for (int i = 0; i < 4; ++i)
+                g.fillRoundedRectangle (sign.getX() + (i % 2) * sign.getWidth() / 2.0f + 0.5f, sign.getY() + (i / 2) * sign.getHeight() / 2.0f + 0.5f, sign.getWidth() / 2.0f - 1.5f, sign.getHeight() / 2.0f - 1.5f, 1.5f);
+            break;
+        case patch:
         {
-            auto box = dev.reduced (w * 0.05f, 0);
-            g.fillRoundedRectangle (box.translated (0, 3), 6.0f);
-            g.setColour (body); g.fillRoundedRectangle (box, 6.0f);
-            auto in = box.reduced (7, 6);
-            knobRow (in.removeFromTop (in.getHeight() * 0.3f), 6);
-            in.removeFromTop (3);
-            /* 2 x 8 pads, some lit */
-            const int cols = 8, rows = 2;
-            const float pw = in.getWidth() / cols, ph = in.getHeight() / rows;
-            for (int y = 0; y < rows; ++y)
-                for (int x = 0; x < cols; ++x)
-                {
-                    const bool lit = (x + y * 3) % 4 == 0;
-                    g.setColour (lit ? acc : Colour (0xff3a3d42));
-                    g.fillRoundedRectangle (in.getX() + (float) x * pw + 1.5f, in.getY() + (float) y * ph + 1.5f, pw - 3, ph - 3, 2.0f);
-                }
+            Path p; p.startNewSubPath (sign.getX(), sign.getY() + 2); p.cubicTo (sign.getX(), sign.getBottom() + 3, sign.getRight(), sign.getBottom() + 3, sign.getRight(), sign.getY() + 2);
+            g.strokePath (p, PathStrokeType (2.0f, PathStrokeType::curved, PathStrokeType::rounded));
             break;
         }
-        case patch:
-        case other:
+        default:
         {
-            auto box = dev.reduced (w * 0.1f, 0);
-            g.fillRoundedRectangle (box.translated (0, 3), 5.0f);
-            g.setColour (body); g.fillRoundedRectangle (box, 5.0f);
-            auto in = box.reduced (7, 6);
-            auto jacks = in.removeFromRight (in.getWidth() * 0.32f);
-            knobRow (in.removeFromTop (in.getHeight() / 2), 3);
-            knobRow (in, 3);
-            Array<Point<float>> js;
-            for (int y = 0; y < 3; ++y) for (int x = 0; x < 2; ++x)
-                js.add ({ jacks.getX() + jacks.getWidth() * (0.25f + 0.5f * (float) x), jacks.getY() + jacks.getHeight() * (0.18f + 0.32f * (float) y) });
-            for (auto p : js) { g.setColour (Colour (0xff0a0a0a)); g.fillEllipse (p.x - 3.5f, p.y - 3.5f, 7, 7); }
-            /* two cables */
-            for (int c = 0; c < 2; ++c)
-            {
-                auto a = js[c * 2], b = js[5 - c * 3];
-                Path p; p.startNewSubPath (a); p.cubicTo (a.translated (-14, 18), b.translated (-18, 14), b);
-                g.setColour (c == 0 ? acc : acc.withRotatedHue (0.45f));
-                g.strokePath (p, PathStrokeType (2.2f, PathStrokeType::curved, PathStrokeType::rounded));
-            }
-            break;
+            const float d = jmin (sign.getWidth(), sign.getHeight());
+            g.drawEllipse (sign.withSizeKeepingCentre (d, d).reduced (1), 1.6f);
+            g.drawLine (sign.getCentreX(), sign.getCentreY(), sign.getCentreX(), sign.getCentreY() - d * 0.45f, 1.6f);
         }
     }
 
-    /* the name, big */
-    auto label = r.withTop (r.getBottom() - r.getHeight() * 0.32f).reduced (8, 2);
-    const auto sn = shortName (name);
-    theme::print (g, sn, label.withTrimmedBottom (label.getHeight() * 0.35f), Justification::centred, sn.length() > 11 ? 11.0f : 13.5f, Colours::white);
-    g.setColour (acc);
-    g.fillRoundedRectangle (label.getCentreX() - 12, label.getBottom() - label.getHeight() * 0.25f, 24, 2.5f, 1.2f);
+    /* the name under it */
+    theme::print (g, shortName (name), r.withTop (sq.getBottom() + 2).reduced (6, 0).withTrimmedBottom (4), Justification::centred,
+                  jmin (12.0f, r.getHeight() * 0.11f), hover ? theme::TEXT : theme::TEXT.withAlpha (0.8f));
 }
 }

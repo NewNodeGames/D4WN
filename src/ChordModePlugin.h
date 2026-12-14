@@ -50,6 +50,8 @@ public:
             if (! sh.isLive (m.mpeSourceID)) { midi.add (m); continue; }   /* a clip's notes: as written */
             /* the plugged-in controller (Surface.h): knobs go to the selected track's knobs, pads to its drums */
             auto& surf = surface::Shared::get();
+            if (m.getRawDataSize() >= 1 && m.getRawDataSize() <= 3)
+                surf.monitor (m.mpeSourceID, m.getRawData()[0], m.getRawDataSize() > 1 ? m.getRawData()[1] : 0, m.getRawDataSize() > 2 ? m.getRawData()[2] : 0);
             if (m.isController() && surf.knob (m.mpeSourceID, m.getChannel(), m.getControllerNumber(), m.getControllerValue())) continue;
             if (m.isNoteOn() || m.isNoteOff())
                 if (const int to = surf.pad (m.mpeSourceID, m.getChannel(), m.getNoteNumber()); to >= 0 && to < 128)

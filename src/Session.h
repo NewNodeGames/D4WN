@@ -203,11 +203,20 @@ public:
     void cancelExport();
     bool revealExports = true;
     te::Renderer::Parameters renderParamsFor (const File& f, bool master, te::AudioTrack* only) { auto p = renderParams (f, master); if (only != nullptr) p.tracksToDo = te::toBitSet ({ only }); return p; }
+    /* SNAP and GRID for the arrangement and the key editor (kept in the song) */
+    bool snapOn() const { return edit != nullptr && (bool) edit->state.getProperty ("d4wnSnap", true); }
+    double gridBeats() const { return edit != nullptr ? (double) edit->state.getProperty ("d4wnGrid", 1.0) : 1.0; }
+    void setSnap (bool on) { edit->state.setProperty ("d4wnSnap", on, nullptr); changed(); }
+    void setGrid (double g) { edit->state.setProperty ("d4wnGrid", g, nullptr); edit->state.setProperty ("d4wnSnap", true, nullptr); changed(); }
+    double snapBeat (double b) const { if (! snapOn()) return b; const double g = gridBeats(); return std::round (b / g) * g; }
     void surfaceScan();
     void surfaceTick();
     void surfaceRelearn();
     void surfaceOff();
     String surfaceName;                       /* empty: none */
+    bool midiMonitor = false;                 /* shows every incoming MIDI message in the help line */
+    int monShown = 0;
+    String midiDeviceName (uint32 source) const;
     String status;                            /* a short message for the help line ("KNOB 1: CUTOFF 64 %") */
     uint32 statusTime = 0;
     struct RenderJob { te::Renderer::Parameters p; std::function<void (const File&)> done; String label; te::EditItemID solo; };

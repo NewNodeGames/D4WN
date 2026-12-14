@@ -66,8 +66,9 @@ private:
 class Arrange : public DragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
-    String getTooltip() override { return "Double-click: new clip  |  drag: move (alt: copy, shift: fine)  |  ctrl+click / drag a frame: select more  |  right-click: edit menu  |  ctrl+C/V/D, Del"; }
+    String getTooltip() override { return tip; }
     Arrange (Session&, Host&);
+    void mouseMove (const MouseEvent&) override;
     ~Arrange() override;
     bool compact = false;               /* in BEAT: smaller rows, no record buttons */
     void paint (Graphics&) override;
@@ -111,6 +112,19 @@ private:
     std::vector<std::pair<te::Clip::Ptr, double>> dragStarts;   /* every selected clip and where it began */
     bool dragCopied = false, banding = false;
     Line<int> band;
+    /* what a drag does: move clips, a clip's left / right edge, a section or a chord (body or edges) */
+    enum class Grab { none, clips, clipL, clipR, sec, secL, secR, chord, chordL, chordR };
+    Grab grab = Grab::none;
+    std::vector<std::tuple<te::Clip::Ptr, double, double>> grabClips;   /* clip, start, end (beats) */
+    te::Clip::Ptr grabSec;
+    int grabChord = -1;
+    double grabStart = 0, grabEnd = 0, grabOffset = 0;
+    String tip;
+    Grab grabAt (Point<float>, te::Clip** clip = nullptr, te::Clip** sec = nullptr, int* chord = nullptr) const;
+    Rectangle<float> snapChip() const { return { 10, 4, 58, 19 }; }
+    Rectangle<float> gridChip() const { return { 72, 4, 64, 19 }; }
+    double snapX (float x, bool fine) const { const double b = xToBeat (x); return fine ? b : s.snapBeat (b); }
+    void gridMenu();
     void clipMenu();
 public:
     void paintOverChildren (Graphics& g) override
@@ -156,7 +170,8 @@ private:
     static constexpr int keyW = 64, headH = 28;
     float noteH = 13.0f, pxPerBeat = 64.0f, scrollBeats = 0;
     float topNote = 84.0f;               /* the pitch at the top edge */
-    double grid = 0.25;                  /* in beats: 1/16 */
+    double grid = 0.25;                  /* in beats: follows the song's SNAP / GRID (free: 1/64) */
+    void followGrid() { grid = s.snapOn() ? jmin (1.0, s.gridBeats()) : 0.0625; }
     Rectangle<int> area() const { return getLocalBounds().withTrimmedLeft (keyW).withTrimmedTop (headH); }
     float beatToX (double b) const { return (float) keyW + (float) (b - scrollBeats) * pxPerBeat; }
     double xToBeat (float x) const { return scrollBeats + (x - (float) keyW) / pxPerBeat; }

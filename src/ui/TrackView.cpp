@@ -133,10 +133,12 @@ void Arrange::paint (Graphics& g)
             auto r = sectionRect (*sec).reduced (1, 2);
             g.setColour (sec->getColour().withAlpha (0.85f));
             g.fillRoundedRectangle (r, 3);
+            g.setColour (Colour (0x55000000));   /* grips: the edges can be dragged */
+            g.fillRect (r.withWidth (3.0f).reduced (0, 4)); g.fillRect (r.withLeft (r.getRight() - 3.0f).reduced (0, 4));
             print (g, sec->getName(), r.reduced (6, 0), Justification::centredLeft, 10.5f, Colour (0xff050607));
         }
         if (s.sections().isEmpty())
-            print (g, "double-click: add a section (INTRO, VERSE, DROP ...)", lane.toFloat().reduced (8, 0), Justification::centredLeft, 10.5f, DIM);
+            print (g, "double-click: add a section (INTRO, VERSE, DROP ...)  |  drag it: move, its edges: length", lane.toFloat().reduced (8, 0), Justification::centredLeft, 10.5f, DIM);
     }
 
     /* the chord lane */
@@ -156,12 +158,28 @@ void Arrange::paint (Graphics& g)
             print (g, Session::chordName (c), r.reduced (7, 0), Justification::centredLeft, 11.0f, TEXT);
         }
         if (s.chords().isEmpty())
-            print (g, "double-click: add a chord  |  right-click: chord tools", lane.toFloat().reduced (8, 0), Justification::centredLeft, 10.5f, DIM);
+            print (g, "double-click: add a chord  |  drag it: move, its edges: length  |  right-click: chord tools", lane.toFloat().reduced (8, 0), Justification::centredLeft, 10.5f, DIM);
     }
 
     /* the headers */
     auto head = getLocalBounds().withWidth (headerW);
     coat (g, head, window, 18);
+    /* SNAP on/off and the grid, top left (Cubase's snap and quantize fields) */
+    {
+        const bool on = s.snapOn();
+        auto chip = [&] (Rectangle<float> r, const String& t, bool lit)
+        {
+            g.setColour (lit ? GLOW.withAlpha (0.22f) : Colour (0x12ffffff));
+            g.fillRoundedRectangle (r, 4.0f);
+            g.setColour (lit ? GLOW.withAlpha (0.8f) : Colour (0x30ffffff));
+            g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+            print (g, t, r, Justification::centred, 10.5f, lit ? TEXT : DIM);
+        };
+        chip (snapChip(), "SNAP", on);
+        const double gb = s.gridBeats();
+        const String gn = gb >= 4 ? "BAR" : gb >= 1 ? "1/4" : gb >= 0.5 ? "1/8" : gb >= 0.25 ? "1/16" : gb >= 0.125 ? "1/32" : "1/64";
+        chip (gridChip(), on ? gn : String ("FREE"), on);
+    }
     print (g, "ARRANGER", Rectangle<float> (12, (float) timeH, (float) headerW - 24, (float) arrH), Justification::centredLeft, 10.5f, DIM);
     print (g, "CHORDS", Rectangle<float> (12, (float) chordY, (float) headerW - 24, (float) (rulerH - chordY)), Justification::centredLeft, 10.5f, DIM);
     {
@@ -276,11 +294,22 @@ void Arrange::mouseDown (const MouseEvent& e)
     auto ts = s.tracks();
     const int row = rowAt (e.y);
 
+    grab = Grab::none;
+    grabClips.clear();
+    if (snapChip().contains (e.position)) { s.setSnap (! s.snapOn()); repaint(); return; }
+    if (gridChip().contains (e.position)) { gridMenu(); return; }
     if (e.y >= chordY && e.y < rulerH && e.x >= headerW)
     {
-        const int ci = chordAt (e.position);
-        if (ci >= 0) chordMenu (ci);
-        else if (e.mods.isPopupMenu()) chordMenu (-1);
+        int ci = -1;
+        const auto gr = grabAt (e.position, nullptr, nullptr, &ci);
+        if (e.mods.isPopupMenu()) { chordMenu (ci); return; }
+        if (ci >= 0)
+        {
+            auto cs = s.chords();
+            grab = gr; grabChord = ci;
+            grabStart = cs[ci].start; grabEnd = cs[ci].start + cs[ci].len;
+            grabOffset = xToBeat (e.position.x) - grabStart;
+        }
         return;
     }
     if (e.y >= timeH && e.y < chordY && e.x >= headerW)
@@ -289,11 +318,16 @@ void Arrange::mouseDown (const MouseEvent& e)
         {
             if (e.mods.isPopupMenu())
             {
+                /* swapping works with a section right next to it: both trade places with all their music */
+                auto all = s.sections();
+                const int i = all.indexOf (sec);
+                auto touches = [&] (int a, int b) { return isPositiveAndBelow (a, all.size()) && isPositiveAndBelow (b, all.size())
+                                                        && std::abs ((all[a]->getEditTimeRange().getEnd() - all[b]->getEditTimeRange().getStart()).inSeconds()) < 1.0e-3; };
                 PopupMenu m;
                 m.addItem ("Loop this section", [this, sec] { s.loopSection (*sec); });
-                m.addItem ("Duplicate", [this, sec] { s.duplicateSection (*sec); });
-                m.addItem ("Move earlier", [this, sec] { s.moveSection (*sec, false); });
-                m.addItem ("Move later", [this, sec] { s.moveSection (*sec, true); });
+                m.addItem ("Duplicate (with its music)", [this, sec] { s.duplicateSection (*sec); });
+                m.addItem ("Swap with the one before (with the music)", touches (i - 1, i), false, [this, sec] { s.moveSection (*sec, false); });
+                m.addItem ("Swap with the one after (with the music)", touches (i, i + 1), false, [this, sec] { s.moveSection (*sec, true); });
                 m.addItem ("Rename ...", [this, sec] {
                     auto* w = new AlertWindow ("Rename section", {}, MessageBoxIconType::NoIcon);
                     w->addTextEditor ("n", sec->getName());
@@ -305,7 +339,15 @@ void Arrange::mouseDown (const MouseEvent& e)
                 m.addItem ("Delete with everything in it", [this, sec] { s.deleteSection (*sec); });
                 m.showMenuAsync ({});
             }
-            else s.loopSection (*sec);
+            else
+            {
+                /* drag: the section moves (only the marker), its edges change its length; a click loops it */
+                grab = grabAt (e.position);
+                grabSec = sec;
+                grabStart = beatOf (*s.edit, sec->getEditTimeRange().getStart());
+                grabEnd = beatOf (*s.edit, sec->getEditTimeRange().getEnd());
+                grabOffset = xToBeat (e.position.x) - grabStart;
+            }
         }
         return;
     }
@@ -374,6 +416,17 @@ void Arrange::mouseDown (const MouseEvent& e)
         if (auto* mc = dynamic_cast<te::MidiClip*> (c)) s.selectClip (mc);
         else s.selectTrack (t);
         if (e.mods.isPopupMenu()) { clipMenu(); return; }
+        grab = grabAt (e.position);
+        if (grab == Grab::clipL || grab == Grab::clipR)
+        {
+            /* an edge: every selected clip gets longer or shorter by the same amount (Cubase) */
+            for (auto* x : s.selectedClips())
+                grabClips.push_back ({ x, beatOf (*s.edit, x->getEditTimeRange().getStart()), beatOf (*s.edit, x->getEditTimeRange().getEnd()) });
+            grabStart = beatOf (*s.edit, c->getEditTimeRange().getStart());
+            grabEnd = beatOf (*s.edit, c->getEditTimeRange().getEnd());
+            return;
+        }
+        grab = Grab::clips;
         dragClip = c;
         dragOffset = xToBeat ((float) e.x) - beatOf (*s.edit, c->getEditTimeRange().getStart());
         dragStarts.clear();
@@ -460,6 +513,53 @@ void Arrange::mouseDrag (const MouseEvent& e)
         repaint();
         return;
     }
+    const bool fine = e.mods.isShiftDown();
+    const double minLen = s.snapOn() && ! fine ? s.gridBeats() : 0.0625;
+    auto toTime = [this] (double b) { return s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, b))); };
+    if (e.getDistanceFromDragStart() >= 2 && ! e.mods.isPopupMenu())
+    {
+        if (grab == Grab::clipR || grab == Grab::clipL)
+        {
+            const double b = snapX ((float) e.x, fine);
+            const double d = grab == Grab::clipR ? jmax (b, grabStart + minLen) - grabEnd : jmin (b, grabEnd - minLen) - grabStart;
+            for (auto& [c, st, en] : grabClips)
+            {
+                if (grab == Grab::clipR) c->setEnd (toTime (jmax (st + 0.0625, en + d)), true);
+                else c->setStart (toTime (jmin (en - 0.0625, jmax (0.0, st + d))), true, false);
+            }
+            repaint();
+            return;
+        }
+        if ((grab == Grab::sec || grab == Grab::secL || grab == Grab::secR) && grabSec != nullptr)
+        {
+            if (grab == Grab::sec)
+            {
+                const double ns = jmax (0.0, snapX ((float) e.x - (float) (grabOffset * pxPerBeat), fine));
+                grabSec->setStart (toTime (ns), false, true);
+            }
+            else if (grab == Grab::secR) grabSec->setEnd (toTime (jmax (grabStart + minLen, snapX ((float) e.x, fine))), true);
+            else grabSec->setStart (toTime (jmin (grabEnd - minLen, snapX ((float) e.x, fine))), false, false);
+            s.changed();
+            repaint();
+            return;
+        }
+        if ((grab == Grab::chord || grab == Grab::chordL || grab == Grab::chordR) && grabChord >= 0)
+        {
+            auto cs = s.chords();
+            if (! isPositiveAndBelow (grabChord, cs.size())) return;
+            auto& c = cs.getReference (grabChord);
+            if (grab == Grab::chord) c.start = jmax (0.0, snapX ((float) e.x - (float) (grabOffset * pxPerBeat), fine));
+            else if (grab == Grab::chordR) c.len = jmax (minLen, snapX ((float) e.x, fine) - grabStart);
+            else { const double ns = jmin (grabEnd - minLen, jmax (0.0, snapX ((float) e.x, fine))); c.start = ns; c.len = grabEnd - ns; }
+            const double keepStart = c.start;
+            s.setChords (cs);
+            /* setChords sorts: find the dragged chord again */
+            auto now = s.chords();
+            for (int i = 0; i < now.size(); ++i) if (std::abs (now[i].start - keepStart) < 1.0e-9) grabChord = i;
+            repaint();
+            return;
+        }
+    }
     if (dragClip == nullptr || e.mods.isPopupMenu() || e.getDistanceFromDragStart() < 3) return;
     /* alt+drag: a copy goes where you drop, the original stays (Cubase) */
     if (e.mods.isAltDown() && ! dragCopied)
@@ -467,8 +567,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
         for (auto& [c, b] : dragStarts) if (auto copy = te::duplicateClip (*c)) ignoreUnused (copy);
         dragCopied = true;
     }
-    const double snapTo = e.mods.isShiftDown() ? 0.25 : 1.0;
-    const double start = jmax (0.0, std::round ((xToBeat ((float) e.x) - dragOffset) / snapTo) * snapTo);
+    const double start = jmax (0.0, s.snapOn() && ! fine ? s.snapBeat (xToBeat ((float) e.x) - dragOffset) : xToBeat ((float) e.x) - dragOffset);
     const double delta = start - beatOf (*s.edit, s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (0))) - [this] {
         for (auto& [c, b] : dragStarts) if (c == dragClip.get()) return b;
         return 0.0; }();
@@ -479,7 +578,81 @@ void Arrange::mouseDrag (const MouseEvent& e)
         c->setStart (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b + d)), false, true);
 }
 
-void Arrange::mouseUp (const MouseEvent&) { dragClip = nullptr; draggingRuler = false; banding = false; dragStarts.clear(); repaint(); }
+void Arrange::mouseUp (const MouseEvent& e)
+{
+    /* a click on a chord without moving it: its menu; on a section: loop it */
+    if (e.getDistanceFromDragStart() < 2 && ! e.mods.isPopupMenu())
+    {
+        if (grab == Grab::chord && grabChord >= 0) chordMenu (grabChord);
+        else if (grab == Grab::sec && grabSec != nullptr) s.loopSection (*grabSec);
+    }
+    dragClip = nullptr; draggingRuler = false; banding = false; dragStarts.clear();
+    grab = Grab::none; grabClips.clear(); grabSec = nullptr; grabChord = -1;
+    repaint();
+}
+
+/* what is under the mouse, and which part of it: the edges are 7 px wide (less on small things) */
+Arrange::Grab Arrange::grabAt (Point<float> p, te::Clip** clipOut, te::Clip** secOut, int* chordOut) const
+{
+    auto edgeOf = [] (Rectangle<float> r, float x, Grab body, Grab l, Grab rr)
+    {
+        const float e = jmin (7.0f, r.getWidth() / 4.0f);
+        return x < r.getX() + e ? l : x > r.getRight() - e ? rr : body;
+    };
+    if (p.x < headerW) return Grab::none;
+    if (p.y >= chordY && p.y < rulerH)
+    {
+        const int ci = chordAt (p);
+        if (chordOut != nullptr) *chordOut = ci;
+        if (ci < 0) return Grab::none;
+        return edgeOf (chordRect (s.chords()[ci]), p.x, Grab::chord, Grab::chordL, Grab::chordR);
+    }
+    if (p.y >= timeH && p.y < chordY)
+    {
+        auto* sec = sectionAt (p);
+        if (secOut != nullptr) *secOut = sec;
+        return sec != nullptr ? edgeOf (sectionRect (*sec), p.x, Grab::sec, Grab::secL, Grab::secR) : Grab::none;
+    }
+    if (p.y < rulerH) return Grab::none;
+    const int row = rowAt ((int) p.y);
+    auto* t = s.tracks()[row];
+    if (t == nullptr) return Grab::none;
+    if (auto* c = clipAt (p.toInt(), t))
+    {
+        if (clipOut != nullptr) *clipOut = c;
+        return edgeOf (clipRect (*c, row), p.x, Grab::clips, Grab::clipL, Grab::clipR);
+    }
+    return Grab::none;
+}
+
+void Arrange::mouseMove (const MouseEvent& e)
+{
+    const auto g = grabAt (e.position);
+    const bool edge = g == Grab::clipL || g == Grab::clipR || g == Grab::secL || g == Grab::secR || g == Grab::chordL || g == Grab::chordR;
+    setMouseCursor (edge ? MouseCursor::LeftRightResizeCursor
+                    : (g == Grab::sec || g == Grab::chord) ? MouseCursor::DraggingHandCursor
+                    : (snapChip().contains (e.position) || gridChip().contains (e.position)) ? MouseCursor::PointingHandCursor
+                    : MouseCursor::NormalCursor);
+    const String t = edge ? "Drag the edge: shorter or longer  (shift: without the grid)"
+                   : g == Grab::sec ? "Section: drag to move it  |  click: loop it  |  edges: length  |  right-click: duplicate, swap, rename"
+                   : g == Grab::chord ? "Chord: drag to move it  |  click: change it  |  edges: length  |  right-click: chord tools"
+                   : g == Grab::clips ? "Drag: move (alt: copy, shift: without the grid)  |  edges: length  |  right-click: edit menu  |  ctrl+C/V/D, Del"
+                   : snapChip().contains (e.position) ? "SNAP: clips, notes, sections and chords land on the grid (off: anywhere)"
+                   : gridChip().contains (e.position) ? "The grid: bar, 1/4, 1/8, 1/16, 1/32, 1/64"
+                   : "Double-click: new clip  |  drag on empty space: select a frame  |  right-click: edit menu";
+    if (t != tip) tip = t;
+}
+
+void Arrange::gridMenu()
+{
+    PopupMenu m;
+    m.addItem ("SNAP on", true, s.snapOn(), [this] { s.setSnap (! s.snapOn()); repaint(); });
+    m.addSeparator();
+    for (auto [name, gb] : { std::pair<const char*, double> { "1 bar", 4.0 }, { "1/4", 1.0 }, { "1/8", 0.5 }, { "1/16", 0.25 }, { "1/32", 0.125 }, { "1/64", 0.0625 } })
+        m.addItem (name, true, s.snapOn() && std::abs (s.gridBeats() - gb) < 1.0e-9, [this, gb = gb] { s.setGrid (gb); repaint(); });
+    m.addItem ("Free (no grid)", true, ! s.snapOn(), [this] { s.setSnap (false); repaint(); });
+    m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (gridChip().toNearestInt())));
+}
 
 Rectangle<float> Arrange::sectionRect (te::Clip& c) const
 {
@@ -629,6 +802,7 @@ static bool inScale (Session& s, int note, bool& isRoot)
 
 void PianoRoll::paint (Graphics& g)
 {
+    followGrid();
     prune();
     using namespace theme;
     auto window = getTopLevelComponent()->getLocalBounds();
@@ -764,6 +938,7 @@ void PianoRoll::paint (Graphics& g)
 
 void PianoRoll::mouseDown (const MouseEvent& e)
 {
+    followGrid();
     auto* c = s.selectedClip();
     if (c == nullptr || ! area().contains (e.getPosition())) return;
     grabKeyboardFocus();
@@ -971,7 +1146,8 @@ void PianoRoll::noteMenu()
     m.addSubMenu ("Velocity", vel, any);
     PopupMenu gr;
     for (auto [name, g] : { std::pair<const char*, double> { "1/4", 1.0 }, { "1/8", 0.5 }, { "1/16", 0.25 }, { "1/32", 0.125 } })
-        gr.addItem (name, true, grid == g, [this, g] { grid = g; repaint(); });
+        gr.addItem (name, true, s.snapOn() && grid == g, [this, g] { s.setGrid (g); repaint(); });
+    gr.addItem ("Free (no grid)", true, ! s.snapOn(), [this] { s.setSnap (false); repaint(); });
     m.addSeparator();
     m.addSubMenu ("Grid", gr);
     PopupMenu sc;

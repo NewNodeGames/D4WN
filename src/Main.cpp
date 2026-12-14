@@ -37,6 +37,26 @@ public:
         engine->getPluginManager().createBuiltInType<PumpPlugin>();
         engine->getPluginManager().createBuiltInType<ReferencePlugin>();
         auto args = StringArray::fromTokens (cmd, true);
+        if (args[0] == "--appicon")   /* the program icon (resources/d4wn-icon.png): the sun of the logo on a dark tile */
+        {
+            const int n = 1024;
+            Image img (Image::ARGB, n, n, true);
+            {
+                Graphics g (img);
+                auto r = Rectangle<float> (0, 0, (float) n, (float) n).reduced (n * 0.06f);
+                g.setGradientFill (ColourGradient (Colour (0xff1c2026), r.getX(), r.getY(), Colour (0xff07080a), r.getX(), r.getBottom(), false));
+                g.fillRoundedRectangle (r, n * 0.2f);
+                g.setColour (Colour (0x22ffffff));
+                g.drawRoundedRectangle (r.reduced (2), n * 0.2f, 4.0f);
+                theme::sun (g, r.reduced (n * 0.17f).translated (0, -n * 0.03f));
+                theme::dawnLine (g, Rectangle<float> (r.getX() + n * 0.2f, r.getBottom() - n * 0.2f, r.getWidth() - n * 0.4f, n * 0.022f));
+            }
+            File (args[1]).deleteFile();
+            File outFile (args[1]);
+            FileOutputStream out (outFile);
+            PNGImageFormat().writeImageToStream (img, out);
+            quit(); return;
+        }
         if (args[0] == "--icons")
         {
             StringArray names { "HERZRASEN", "DRUMFRUIT INSECT", "HEXENKESSEL", "T000R!", "MF FRANZBAER", "COLLAPSE", "PROBLEM 6", "PROBLEM 12", "F1VE", "TREEGONE",

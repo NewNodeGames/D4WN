@@ -1,6 +1,14 @@
 # Changes
 
 ## Unreleased
+- SNAP on/off and the grid (bar, 1/4 ... 1/64, free) top left in the arrangement; the key editor follows it
+- Clips: drag their edges to make them shorter or longer (all selected clips together), shift: without the grid
+- Arranger sections and chords: drag to move them, drag their edges for their length; a click on a chord changes it
+- Section menu: "swap with the one before / after" only when there is one right next to it (it did nothing before)
+- Instrument shelf: Arturia-style tiles - each instrument its own colour and a short code (F1, DRO, HZR ...)
+- The program has the D4WN icon (Windows .exe, Mac app)
+- ASIO on Windows: small buffer sizes with any audio interface (SETUP > Audio and MIDI > ASIO)
+- SETUP: the MIDI inputs D4WN sees, a MIDI monitor in the help line, look for controllers again
 - Ctrl+K: find anything - every command, instrument, effect and chord set by typing, Enter does it; "?" lists all keys
 - CPU meter in the display
 - EXPORT in the FILE menu: the song as WAV with the mastering (Ctrl+E), or stems, one WAV per track; progress in the help line

@@ -76,12 +76,16 @@ TopBar::TopBar (Session& se) : s (se)
         PopupMenu m;
         m.addItem ("Audio and MIDI ...", [this] { if (onSettings) onSettings(); });
         m.addItem ("Find plugins ...", [this] { if (onPlugins) onPlugins(); });
-        if (s.surfaceName.isNotEmpty())
-        {
-            m.addSeparator();
-            m.addItem ("Controller: " + s.surfaceName, false, false, nullptr);
-            m.addItem ("Teach the knobs again", [this] { s.surfaceRelearn(); });
-        }
+        m.addSeparator();
+        PopupMenu ins;
+        for (auto& d : s.engine.getDeviceManager().getMidiInDevices())
+            if (d != nullptr) ins.addItem (d->getName(), false, d->isEnabled(), nullptr);
+        if (ins.getNumItems() == 0) ins.addItem ("No MIDI input found", false, false, nullptr);
+        m.addSubMenu ("MIDI inputs D4WN sees", ins);
+        m.addItem ("MIDI monitor (in the help line)", true, s.midiMonitor, [this] { s.midiMonitor = ! s.midiMonitor; s.say (s.midiMonitor ? "MIDI monitor on: play something" : "MIDI monitor off"); });
+        m.addItem ("Look for controllers again", [this] { s.engine.getDeviceManager().rescanMidiDeviceList(); Timer::callAfterDelay (800, [this] { s.enableInputs(); s.refreshLiveInputs(); }); });
+        m.addItem (s.surfaceName.isNotEmpty() ? "Controller: " + s.surfaceName : String ("Controller: none found"), false, false, nullptr);
+        if (s.surfaceName.isNotEmpty()) m.addItem ("Teach the knobs again", [this] { s.surfaceRelearn(); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (setupMenu));
     };
 

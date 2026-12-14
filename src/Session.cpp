@@ -1933,8 +1933,32 @@ static Array<te::AutomatableParameter*> bestKnobs (te::Plugin* p, const StringAr
     return out;
 }
 
+String Session::midiDeviceName (uint32 source) const
+{
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+        if (d != nullptr && (uint32) d->getMPESourceID() == source) return d->getName();
+    return "?";
+}
+
 void Session::surfaceTick()
 {
+    if (midiMonitor)
+    {
+        auto& sf0 = surface::Shared::get();
+        if (const int n = sf0.monCount.load(); n != monShown)
+        {
+            monShown = n;
+            const int m = sf0.monMsg.load(), st = (m >> 16) & 0xff, d1 = (m >> 8) & 0xff, d2 = m & 0xff;
+            const int type = st & 0xf0, ch = (st & 0x0f) + 1;
+            String what = type == 0x90 ? (d2 > 0 ? "NOTE ON " : "NOTE OFF ") + String (d1) + "  vel " + String (d2)
+                        : type == 0x80 ? "NOTE OFF " + String (d1)
+                        : type == 0xb0 ? "CC " + String (d1) + " = " + String (d2)
+                        : type == 0xe0 ? "PITCH " + String ((d2 << 7) | d1)
+                        : type == 0xd0 ? "PRESSURE " + String (d1)
+                        : String::toHexString (st);
+            say ("MIDI IN  " + midiDeviceName (sf0.monSrc.load()) + "   ch " + String (ch) + "   " + what);
+        }
+    }
     if (renderHandle != nullptr)
         say (renderLabel + "  " + String (roundToInt (renderHandle->getProgress() * 100)) + " %" + (renderQueue.empty() ? String() : "  (" + String ((int) renderQueue.size()) + " more)"));
     auto& sf = surface::Shared::get();
@@ -2031,8 +2055,9 @@ void Session::placeChordMode()
     {
         ChordModePlugin* cm = nullptr;
         for (auto* p : t->pluginList.getPlugins()) if (auto* c = dynamic_cast<ChordModePlugin*> (p)) cm = c;
-        const bool surf = surface::Shared::get().active.load();
-        const bool want = t == sel && ((on && isInstrumentTrack (*t) && t != beatTrack()) || (surf && (isInstrumentTrack (*t) || t == beatTrack())));
+        /* always on the selected playable track: the controller, the MIDI monitor and CHORD MODE all live in it */
+        ignoreUnused (on);
+        const bool want = t == sel && (isInstrumentTrack (*t) || t == beatTrack());
         if (want && cm == nullptr)
         {
             if (auto p = edit->getPluginCache().createNewPlugin (ChordModePlugin::xmlTypeName, {}))

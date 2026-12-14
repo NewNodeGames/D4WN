@@ -42,7 +42,9 @@ juce_add_gui_app(SwtdDaw
     MICROPHONE_PERMISSION_TEXT "Recording audio"
     NEEDS_CURL FALSE
     NEEDS_WEB_BROWSER FALSE
-    PLUGINHOST_AU TRUE)
+    PLUGINHOST_AU TRUE
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/d4wn-icon.png"
+    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/resources/d4wn-icon.png")
 
 juce_add_binary_data(D4wnData SOURCES
     fonts/ChakraPetch-SemiBold.ttf
@@ -78,7 +80,12 @@ target_compile_definitions(SwtdDaw PRIVATE
     JUCE_USE_CURL=0
     JUCE_WEB_BROWSER=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
-    TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1)
+    TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1
+    $<$<PLATFORM_ID:Windows>:JUCE_ASIO=1>)
+# ASIO on Windows: small buffers with any audio interface (Steinberg ASIO SDK headers, GPLv3 option)
+if(WIN32)
+    target_include_directories(SwtdDaw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/asiosdk)
+endif()
 
 target_link_libraries(SwtdDaw PRIVATE
     tracktion::tracktion_core

@@ -69,6 +69,10 @@ struct Shared
     std::atomic<bool> active { false };
     std::array<std::atomic<uint32_t>, 2> source {};     /* only this device (and its DAW port): an MPE keyboard next to it stays untouched */
     std::atomic<int> lastPad { -1 };
+    /* the MIDI monitor: the last message from any live device */
+    std::atomic<uint32_t> monSrc { 0 };
+    std::atomic<int> monMsg { 0 }, monCount { 0 };
+    void monitor (uint32_t src, int status, int d1, int d2) { monSrc = src; monMsg = (status << 16) | (d1 << 8) | d2; monCount.fetch_add (1); }
     bool from (uint32_t s) const { return s != 0 && (s == source[0].load() || s == source[1].load()); }
     std::atomic<int> knobCh { 0 }, padCh { 10 };
     std::array<std::atomic<int>, 8> knobCC {};          /* -1 = not learned yet */
