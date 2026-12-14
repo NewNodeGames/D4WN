@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Fixed: after changing the kit or switching PLAYS, the controller (pads, transport) and the MIDI monitor stopped working
+- Space, R and C also work while a plugin window is in front
+- PLAYS: D4WN RACK says so when a machine does not share its pattern yet
 - Plugins found twice are listed once (and the double entries from the last test build are cleaned up)
 - SWTD plugins are found by themselves anywhere in the VST3 folder (not only in VST3/SWTDR34MZ); other plugins still with FIND PLUGINS
 - Plugin windows never open bigger than the screen: on a laptop (or after a big size saved in another DAW) they open at most 85 % of it, same shape

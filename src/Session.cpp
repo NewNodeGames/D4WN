@@ -401,7 +401,7 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
         if (p->isSynth() || dynamic_cast<te::FourOscPlugin*> (p) != nullptr) { p->deleteFromParent(); break; }
     te::Plugin::Ptr p = d != nullptr ? edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d)
                                      : edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
-    if (p != nullptr) t.pluginList.insertPlugin (p, 0, nullptr);
+    if (p != nullptr) { t.pluginList.insertPlugin (p, 0, nullptr); placeChordMode(); }   /* the input helper back in front */
     t.setName (d != nullptr ? d->name.toUpperCase() : String ("SYNTH"));
     changed();
 }
@@ -899,7 +899,7 @@ void Session::setBeatInstrument (const PluginDescription* d)
     if (d != nullptr) p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d);
     link.clear();
     if (auto* c = stepClip()) c->setMuted (false);
-    if (p != nullptr) { t->pluginList.insertPlugin (p, 0, nullptr); connectLink (true); }
+    if (p != nullptr) { t->pluginList.insertPlugin (p, 0, nullptr); connectLink (true); placeChordMode(); }
     else
     {
         /* the built-in kit again */
@@ -1311,6 +1311,10 @@ void Session::setRackPlays (bool rack)
     if (beatInstrument() == nullptr || dynamic_cast<te::ExternalPlugin*> (beatInstrument()) == nullptr)
         if (auto* c = stepClip()) c->setMuted (false);
     connectLink (rack);
+    placeChordMode();
+    if (link.empty() && rack)
+        say ((beatInstrument() != nullptr ? beatInstrument()->getName() : String ("This machine"))
+             + " does not share its pattern with D4WN yet - the rack plays its own steps");
     changed();
 }
 
@@ -2185,6 +2189,13 @@ void Session::placeChordMode()
             }
         }
         else if (! want && cm != nullptr) { cm->deleteFromParent(); cm = nullptr; }
+        /* it must stay first: behind an instrument it would never see the keys, pads and transport */
+        if (cm != nullptr && t->pluginList.indexOf (cm) > 0)
+        {
+            te::Plugin::Ptr keep (cm);
+            cm->removeFromParent();
+            t->pluginList.insertPlugin (keep, 0, nullptr);
+        }
         if (cm != nullptr) cm->chordsHere = t != beatTrack();
     }
 }

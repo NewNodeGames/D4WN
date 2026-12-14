@@ -32,6 +32,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.onMode = [this] { session.setMode (session.pro() ? Session::Mode::beginner : Session::Mode::pro); applyMode(); };
     top.onNew = [this] { whenSaved ([this] { session.newSong(); askMode(); }); };
     autosaver = std::make_unique<Autosave> (session);
+    hostKeys() = [this] (const KeyPress& k) { return keyPressed (k); };
     surfaceTimer = std::make_unique<SurfaceTimer> (session);
     setWantsKeyboardFocus (true);
     setView (0);

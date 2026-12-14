@@ -7,3 +7,6 @@
 using namespace juce;
 using namespace std::literals;
 namespace te = tracktion;
+
+/* the transport keys reach D4WN even while a plugin window is in front (set by MainView) */
+inline std::function<bool (const juce::KeyPress&)>& hostKeys() { static std::function<bool (const juce::KeyPress&)> f; return f; }

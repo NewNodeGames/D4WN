@@ -97,6 +97,13 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
 class PluginWindow : public juce::DocumentWindow
 {
 public:
+    bool keyPressed (const KeyPress& k) override
+    {
+        if (k == KeyPress::spaceKey || k.getTextCharacter() == 'r' || k.getTextCharacter() == 'c')
+            if (auto& f = hostKeys(); f && f (k)) return true;
+        return DocumentWindow::keyPressed (k);
+    }
+
     PluginWindow (te::Plugin&);
     ~PluginWindow() override;
 
