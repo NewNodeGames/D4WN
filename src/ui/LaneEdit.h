@@ -48,7 +48,7 @@ public:
             {
                 g.setColour (TEXT);
                 g.drawVerticalLine ((int) x, r.getY(), r.getBottom());
-                auto hr = Rectangle<float> (x - 7, r.getY() + 2, 14, 14);
+                auto hr = Rectangle<float> (jlimit (r.getX(), r.getRight() - 14.0f, x - 7), r.getY() + 2, 14, 14);
                 g.fillRoundedRectangle (hr, 3);
                 print (g, label, hr, Justification::centred, 9.0f, Colour (0xff050607));
             }
@@ -280,7 +280,7 @@ public:
         {
             r.removeFromTop (4);
             knobRow ({ kit::ATTACK, kit::DECAY, kit::RELEASE });
-            r.removeFromTop (10);
+            r.removeFromTop (26);
             split (row (28).withTrimmedLeft (0), { &filterBtn[0], &filterBtn[1], &filterBtn[2], &filterBtn[3] });
             knobRow ({ kit::CUTOFF, kit::RESO, kit::DRIVE });
         }

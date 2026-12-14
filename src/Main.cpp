@@ -398,6 +398,35 @@ private:
                 n.clear(); for (auto* t : v.session.tracks()) n.add (t->getName());
                 std::printf ("and the first behind the last: %s\n", n.joinIntoString (", ").toRawUTF8());
             }
+            if (args.contains ("slice"))
+            {
+                /* a made-up loop (8 hits in 2 s), the slicer window as a picture, then sliced into the rack */
+                const File wav = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-slice-test.wav");
+                {
+                    AudioBuffer<float> b (1, 96000);
+                    b.clear();
+                    for (int hIt = 0; hIt < 8; ++hIt)
+                        for (int i = 0; i < 3800; ++i)
+                            b.setSample (0, hIt * 12000 + i, 0.8f * std::exp (-i / 700.0f) * std::sin (i * (hIt % 2 ? 0.9f : 0.12f)));
+                    wav.deleteFile();
+                    WavAudioFormat fmt;
+                    std::unique_ptr<AudioFormatWriter> w (fmt.createWriterFor (wav.createOutputStream().release(), 48000, 1, 24, {}, 0));
+                    if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                }
+                SliceDialog d (v.session, wav);
+                auto img = d.createComponentSnapshot (d.getLocalBounds(), true, 1.0f);
+                const File dOut = out.getSiblingFile (out.getFileNameWithoutExtension() + "-slicer.png");
+                dOut.deleteFile();
+                if (auto os = dOut.createOutputStream()) PNGImageFormat().writeImageToStream (img, *os);
+                auto smp = KitPlugin::load (wav);
+                std::vector<double> starts;
+                for (int at : kit::onsets (smp->buf.getReadPointer (0), smp->buf.getNumSamples(), smp->rate, 0.5f)) starts.push_back (at / smp->rate);
+                const bool ok = v.session.sliceLoop (wav, starts, 2.0, 120.0, true);
+                auto* c = v.session.stepClip();
+                String steps;
+                if (c != nullptr) for (int ch = 0; ch < c->getChannels().size(); ++ch) for (int st = 0; st < c->getPattern (0).getNumNotes(); ++st) if (c->getPattern (0).getNote (ch, st)) steps << ch << ":" << st << " ";
+                std::printf ("slice: %s, %d lanes, steps %s\n", ok ? "ok" : "FAILED", c != nullptr ? c->getChannels().size() : 0, steps.toRawUTF8());
+            }
             if (args[5] == "beginner") { v.session.setMode (Session::Mode::beginner); v.applyMode(); }
             if (args[5] == "select" || args[6] == "select") v.session.selectClip (dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]));
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));

@@ -131,6 +131,8 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     lanePanel->onLoad = [this] { chooseSample (selCh); };
     lanePanel->onSlice = [this] (const File& f) { SliceDialog::open (s, f); };
     addChildComponent (*lanePanel);
+    if (const int t = SystemStats::getEnvironmentVariable ("D4WN_TAB", "0").getIntValue(); t > 0 && t < 4)   /* for screenshots */
+        MessageManager::callAsync ([this, t] { tabBtn[t].onClick(); });
     s.addChangeListener (this);
     rebuild();
     startTimerHz (30);

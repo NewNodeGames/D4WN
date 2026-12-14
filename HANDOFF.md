@@ -48,3 +48,9 @@ cmake --build build -j
 - Vendor folder: P0RT4L already installs into VST3/SWTDR34MZ, all checked plugins report manufacturer "swtdr34mz" - nothing to do.
 - Next: test the rack with DAUERWELLE once its release is out; Wochenplan 16.12 Drum Racks.
 
+## 14.12. night
+- D4WN KIT (src/KitDsp.h, src/KitPlugin.h): own drum sampler replaces te::SamplerPlugin on the BEAT track; old songs convert on load (Session::ensureKit).
+- Rack panel pages STEP/SAMPLE/SHAPE/PLAY (src/ui/LaneEdit.h), slicer window, drop files on the rack, lane menu (fill, rename, duplicate, own track).
+- Checks: KitTest (ctest), `--shot x.png 0 1600 900 x slice` (slicer picture + 8 lanes on steps 0..14), `--export out` (now only cleans its own folder).
+- Not yet: sound locks for D4WN KIT pads; lane colours; piano roll from a lane.
+
