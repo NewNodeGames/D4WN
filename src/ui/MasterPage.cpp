@@ -107,7 +107,7 @@ MasterPage::MasterPage (Session& se) : s (se)
         addAndMakeVisible (b);
         b->textHeight = 11.0f;
         b->isOn = [this, i] { return target == (i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f); };
-        b->onClick = [this, i] { target = i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f; };
+        b->onClick = [this, i] { target = i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f; for (auto* t : targets) t->repaint(); };
     }
     startTimerHz (15);
 }
@@ -148,7 +148,7 @@ void MasterPage::timerCallback()
 
 Rectangle<int> MasterPage::moduleArea (int m) const
 {
-    auto r = getLocalBounds().reduced (16).withTrimmedTop (130);
+    auto r = getLocalBounds().reduced (16).withTrimmedTop (150);
     const int w = (r.getWidth() - 5 * 10) / 6;
     return { r.getX() + m * (w + 10), r.getY(), w, jmin (300, r.getHeight()) };
 }
@@ -162,12 +162,19 @@ Rectangle<int> MasterPage::meterArea() const
 void MasterPage::resized()
 {
     auto head = getLocalBounds().reduced (16).removeFromTop (40);
-    back.setBounds (head.removeFromRight (90));
-    head.removeFromRight (16);
-    for (int i = 2; i >= 0; --i) { targets[i]->setBounds (head.removeFromRight (118)); head.removeFromRight (4); }
-    head.removeFromRight (8);
-    autoBtn.setBounds (head.removeFromRight (150));
-    auto arow = getLocalBounds().reduced (16).withTrimmedTop (54).removeFromTop (34);
+    /* the title keeps its room; the buttons get narrower on a small screen */
+    const float k = jlimit (0.55f, 1.0f, (float) (head.getWidth() - 200) / 640.0f);
+    auto wd = [k] (int w) { return roundToInt ((float) w * k); };
+    back.setBounds (head.removeFromRight (wd (90)));
+    head.removeFromRight (wd (16));
+    for (int i = 2; i >= 0; --i) { targets[i]->setBounds (head.removeFromRight (wd (118))); head.removeFromRight (4); }
+    head.removeFromRight (wd (8));
+    autoBtn.setBounds (head.removeFromRight (wd (150)));
+    for (auto* b : { (CapButton*) &autoBtn, (CapButton*) &back }) b->textHeight = k < 0.85f ? 10.0f : 12.0f;
+    for (auto* b : targets) b->textHeight = k < 0.85f ? 9.5f : 11.0f;
+    showSubTitle = head.getWidth() > 340;
+    /* three rows, so nothing runs under anything on a narrow screen: targets / CHARACTER / reference and listening */
+    auto arow = getLocalBounds().reduced (16).withTrimmedTop (96).removeFromTop (34);
     assistant.setBounds (arow.removeFromRight (230));
     arow.removeFromRight (10);
     phone.setBounds (arow.removeFromRight (80));
@@ -177,7 +184,8 @@ void MasterPage::resized()
     refLoad.setBounds (arow.removeFromRight (190));
     auto row = getLocalBounds().reduced (16).withTrimmedTop (54).removeFromTop (34);
     row.removeFromLeft (110);
-    for (auto* b : presets) { b->setBounds (row.removeFromLeft (96)); row.removeFromLeft (6); }
+    const int pw = jmin (96, (row.getWidth() - 6 * jmax (0, presets.size() - 1)) / jmax (1, presets.size()));
+    for (auto* b : presets) { b->setBounds (row.removeFromLeft (pw)); row.removeFromLeft (6); }
 
     for (int m = 0; m < 6; ++m)
     {
@@ -200,10 +208,10 @@ void MasterPage::paint (Graphics& g)
     auto f = mono (24.0f); f.setExtraKerningFactor (0.08f);
     g.setFont (f);
     g.drawText ("MASTERING", head.removeFromLeft (190), Justification::centredLeft);
-    print (g, "D4WN MASTER", head.withWidth (140), Justification::centredLeft, 12.0f, DIM);
+    if (showSubTitle) print (g, "D4WN MASTER", head.withWidth (140), Justification::centredLeft, 12.0f, DIM);
     print (g, "CHARACTER", Rectangle<float> (16, 54 + 16, 100, 34), Justification::centredLeft, 11.0f, DIM);
     if (assistantText.isNotEmpty())
-        print (g, assistantText, Rectangle<float> (16, 96, (float) getWidth() - 32, 22), Justification::centredLeft, 12.0f, GLOW.withAlpha (0.9f));
+        print (g, assistantText, Rectangle<float> (16, 112, (float) refLoad.getX() - 28, 34), Justification::centredLeft, 11.0f, GLOW.withAlpha (0.9f), 2);
 
     auto* mp = s.masterPlugin();
     for (int m = 0; m < 6; ++m)
