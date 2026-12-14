@@ -64,6 +64,18 @@ MasterPage::MasterPage (Session& se) : s (se)
     autoBtn.isOn = [this] { return autoLoud; };
     autoBtn.onClick = [this] { autoLoud = ! autoLoud; };
     autoBtn.setTooltip ("Play the loudest part of the song: D4WN turns DRIVE until the target loudness is reached");
+    addAndMakeVisible (assistant);
+    assistant.textHeight = 14.0f;
+    assistant.isOn = [this] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isListening(); };
+    assistant.onClick = [this] {
+        auto* mp = s.masterPlugin();
+        if (mp == nullptr) return;
+        if (mp->isListening()) { mp->listen.active = false; assistantText = "Stopped."; return; }
+        mp->startListening();
+        if (! s.edit->getTransport().isPlaying()) s.edit->getTransport().play (false);
+        assistantText = "Listening ... play the loudest, fullest part of your song.";
+    };
+    assistant.setTooltip ("D4WN listens to your mix for 15 seconds and sets every module for it, like a mastering engineer would start");
     addAndMakeVisible (back);
     back.onClick = [this] { if (onClose) onClose(); };
     for (int i = 0; i < 3; ++i)
@@ -81,7 +93,23 @@ void MasterPage::timerCallback()
 {
     if (! isShowing()) return;
     auto* mp = s.masterPlugin();
-    if (mp != nullptr && autoLoud && s.edit->getTransport().isPlaying())
+    if (mp != nullptr && mp->isListening())
+    {
+        const double secs = mp->listen.seconds.load();
+        if (secs >= listenSeconds)
+        {
+            auto sug = mp->finishListening (lastPreset, target);
+            autoLoud = true;    /* fine-tune the loudness from here while the song plays */
+            auto db = [] (float v) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; };
+            assistantText = "Done. Your mix: " + String (sug.measuredLoud, 1) + " LUFS, dynamics " + String (sug.crestDb, 1) + " dB."
+                          + "  Set: low end " + db (sug.lowEnd) + ", air " + db (sug.air) + ", dynamics " + String ((int) (sug.dynamics * 100)) + " %, glue "
+                          + String ((int) (sug.glue * 100)) + " %, exciter " + String ((int) (sug.exciter * 100)) + " %, width " + String ((int) (sug.width * 100))
+                          + " %, drive " + db (sug.drive) + (sug.bassSideRatio > 0.2f ? ".  Note: your bass is wide, WIDTH keeps it mono now." : ".");
+        }
+        else assistantText = "Listening ... " + String ((int) secs) + " / " + String ((int) listenSeconds) + " s  -  play the loudest, fullest part of your song.";
+        repaint (getLocalBounds().withTrimmedTop (90).withHeight (40));
+    }
+    if (mp != nullptr && autoLoud && ! mp->isListening() && s.edit->getTransport().isPlaying())
     {
         /* creep DRIVE towards the target loudness, a little at a time */
         const float loud = mp->meters.loudness.load();
@@ -97,7 +125,7 @@ void MasterPage::timerCallback()
 
 Rectangle<int> MasterPage::moduleArea (int m) const
 {
-    auto r = getLocalBounds().reduced (16).withTrimmedTop (120);
+    auto r = getLocalBounds().reduced (16).withTrimmedTop (130);
     const int w = (r.getWidth() - 5 * 10) / 6;
     return { r.getX() + m * (w + 10), r.getY(), w, jmin (300, r.getHeight()) };
 }
@@ -116,6 +144,8 @@ void MasterPage::resized()
     for (int i = 2; i >= 0; --i) { targets[i]->setBounds (head.removeFromRight (118)); head.removeFromRight (4); }
     head.removeFromRight (8);
     autoBtn.setBounds (head.removeFromRight (150));
+    auto arow = getLocalBounds().reduced (16).withTrimmedTop (54).removeFromTop (34);
+    assistant.setBounds (arow.removeFromRight (230));
     auto row = getLocalBounds().reduced (16).withTrimmedTop (54).removeFromTop (34);
     row.removeFromLeft (110);
     for (auto* b : presets) { b->setBounds (row.removeFromLeft (96)); row.removeFromLeft (6); }
@@ -143,6 +173,8 @@ void MasterPage::paint (Graphics& g)
     g.drawText ("MASTERING", head.removeFromLeft (190), Justification::centredLeft);
     print (g, "D4WN MASTER", head.withWidth (140), Justification::centredLeft, 12.0f, DIM);
     print (g, "CHARACTER", Rectangle<float> (16, 54 + 16, 100, 34), Justification::centredLeft, 11.0f, DIM);
+    if (assistantText.isNotEmpty())
+        print (g, assistantText, Rectangle<float> (16, 96, (float) getWidth() - 32, 22), Justification::centredLeft, 12.0f, GLOW.withAlpha (0.9f));
 
     auto* mp = s.masterPlugin();
     for (int m = 0; m < 6; ++m)

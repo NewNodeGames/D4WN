@@ -34,6 +34,7 @@ public:
         float* ch[2] = { nullptr, nullptr };
         const int nCh = jmin (2, b.getNumChannels());
         for (int c = 0; c < nCh; ++c) ch[c] = b.getWritePointer (c, fc.bufferStartSample);
+        dsp.ceiling = fc.isRendering ? 0.97f : 0.70794578f;   /* export: only against overs and broken numbers */
         dsp.process (ch, nCh, fc.bufferNumSamples);
     }
 

@@ -28,6 +28,20 @@ struct MasterParams
     std::atomic<bool> on[6] { true, true, true, true, true, true };
 };
 
+/* the assistant's ears: while it listens, the raw mix (before the chain) is measured in nine bands, plus loudness,
+   peaks, and how much of the bass and the top is in the sides */
+struct MasterListen
+{
+    static constexpr int numBands = 9;
+    static constexpr float freqs[numBands] = { 60, 120, 250, 500, 1000, 2000, 4000, 8000, 12000 };
+    std::atomic<bool> active { false };
+    std::atomic<double> seconds { 0 };
+    double bandMs[numBands] {};
+    double ms = 0, kMs = 0, peak = 0, midLowMs = 0, sideLowMs = 0, midHighMs = 0, sideHighMs = 0;
+    long count = 0;
+    void clear() { for (auto& b : bandMs) b = 0; ms = kMs = peak = midLowMs = sideLowMs = midHighMs = sideHighMs = 0; count = 0; seconds = 0; }
+};
+
 struct MasterMeters
 {
     std::atomic<float> loudness { -70.0f };  /* short-term, roughly LUFS (K-weighted, 3 s) */
@@ -58,10 +72,11 @@ public:
         for (auto& s : glueHp) s = {};
     }
 
-    void process (float** ch, int nCh, int n, const MasterParams& p, MasterMeters& m)
+    void process (float** ch, int nCh, int n, const MasterParams& p, MasterMeters& m, MasterListen* listen = nullptr)
     {
         if (nCh < 2) return;
         updateFilters (p);
+        if (listen != nullptr && listen->active) analyse (ch[0], ch[1], n, *listen);
         float* L = ch[0]; float* R = ch[1];
         float peak = 0, grMax = 0;
         const float dyn = p.dynamics.load(), glue = p.glue.load(), exc = p.exciter.load(), width = p.width.load();
@@ -170,6 +185,31 @@ public:
         m.gainReductionDb = grMax;
     }
 
+    /* measure the raw mix (runs on the audio thread only while the assistant listens) */
+    void analyse (const float* L, const float* R, int n, MasterListen& a)
+    {
+        if (! anaReady)
+        {
+            for (int b = 0; b < MasterListen::numBands; ++b) cBand[b] = bandpass (MasterListen::freqs[b], 1.4);
+            cSplitLo = pass (true, 150); cSplitHi = pass (false, 4000);
+            anaReady = true;
+        }
+        for (int i = 0; i < n; ++i)
+        {
+            const float mid = 0.5f * (L[i] + R[i]), side = 0.5f * (L[i] - R[i]);
+            for (int b = 0; b < MasterListen::numBands; ++b) { const float y = anaBand[b].run (mid, cBand[b]); a.bandMs[b] += (double) y * y; }
+            const float ml = anaLoM.run (mid, cSplitLo), sl = anaLoS.run (side, cSplitLo);
+            const float mh = anaHiM.run (mid, cSplitHi), sh = anaHiS.run (side, cSplitHi);
+            a.midLowMs += (double) ml * ml; a.sideLowMs += (double) sl * sl; a.midHighMs += (double) mh * mh; a.sideHighMs += (double) sh * sh;
+            a.ms += 0.5 * ((double) L[i] * L[i] + (double) R[i] * R[i]);
+            const float k = anaK2.run (anaK1.run (mid, cKShelf), cKHp);
+            a.kMs += (double) k * k;
+            a.peak = std::max (a.peak, (double) std::max (std::abs (L[i]), std::abs (R[i])));
+        }
+        a.count += n;
+        a.seconds = a.count / fs;
+    }
+
 private:
     struct Coefs { float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0; };
     struct Biquad
@@ -186,6 +226,9 @@ private:
     int lookahead = 96, delayPos = 0, loudN = 0;
     double loudAcc = 0, loudMs = 0;
     float lastLow = 99, lastHigh = 99;
+    bool anaReady = false;
+    Coefs cBand[MasterListen::numBands], cSplitLo, cSplitHi;
+    Biquad anaBand[MasterListen::numBands], anaLoM, anaLoS, anaHiM, anaHiS, anaK1, anaK2;
 
     static float tc (double sr, double ms) { return (float) std::exp (-1.0 / (0.001 * ms * sr)); }
 
@@ -200,6 +243,11 @@ private:
         else     { b0 = A * ((A + 1) + (A - 1) * cs + sq); b1 = -2 * A * ((A - 1) + (A + 1) * cs); b2 = A * ((A + 1) + (A - 1) * cs - sq);
                    a0 = (A + 1) - (A - 1) * cs + sq; a1 = 2 * ((A - 1) - (A + 1) * cs); a2 = (A + 1) - (A - 1) * cs - sq; }
         return { (float) (b0 / a0), (float) (b1 / a0), (float) (b2 / a0), (float) (a1 / a0), (float) (a2 / a0) };
+    }
+    Coefs bandpass (double f, double q) const
+    {
+        const double w = 2 * M_PI * f / fs, cs = std::cos (w), al = std::sin (w) / (2 * q), a0 = 1 + al;
+        return { (float) (al / a0), 0.0f, (float) (-al / a0), (float) (-2 * cs / a0), (float) ((1 - al) / a0) };
     }
     Coefs pass (bool lowpass, double f, double q = 0.70710678) const
     {
@@ -222,3 +270,47 @@ private:
         if (p.air != lastHigh) { lastHigh = p.air; cHigh = shelf (false, 10000, lastHigh); }
     }
 };
+
+/* what the assistant decides after listening: the settings a mastering engineer would start from for this mix */
+struct MasterSuggestion { float lowEnd, air, dynamics, glue, exciter, width, drive; float measuredLoud, crestDb, bassSideRatio; };
+
+/* genre: 0 club, 1 hip hop, 2 pop, 3 warm, 4 open (balanced); targetLufs: where the loudness should end up */
+inline MasterSuggestion suggestMaster (const MasterListen& a, int genre, float targetLufs)
+{
+    MasterSuggestion s {};
+    if (a.count < 1000) return s;
+    double band[MasterListen::numBands];
+    for (int b = 0; b < MasterListen::numBands; ++b) band[b] = 10.0 * std::log10 (std::max (1e-12, a.bandMs[b] / a.count));
+    const double ref = band[4];                                   /* everything relative to 1 kHz */
+    /* the target: a modern master's tonal balance (per band, relative to 1 kHz), shifted per genre */
+    double target[MasterListen::numBands] = { 3.5, 3.0, 1.5, 0.5, 0, -1.5, -3.5, -6.5, -9.0 };
+    const double bassShift[] = { 2.0, 2.5, 0.0, 1.0, 0.0 }, airShift[] = { 0.5, 0.0, 1.5, -1.5, 0.5 };
+    target[0] += bassShift[genre]; target[1] += bassShift[genre] * 0.7;
+    target[7] += airShift[genre]; target[8] += airShift[genre];
+    const double lowDiff = 0.5 * ((target[0] - (band[0] - ref)) + (target[1] - (band[1] - ref)));
+    const double airDiff = 0.5 * ((target[7] - (band[7] - ref)) + (target[8] - (band[8] - ref)));
+    const double presDiff = target[6] - (band[6] - ref);
+    s.lowEnd = (float) std::clamp (lowDiff * 0.7, -6.0, 6.0);
+    s.air = (float) std::clamp (airDiff * 0.7, -6.0, 6.0);
+
+    /* dynamics: a wide crest factor needs more levelling, an already squashed mix less */
+    const double rms = std::sqrt (a.ms / a.count);
+    s.crestDb = (float) (20.0 * std::log10 (std::max (1e-9, a.peak) / std::max (1e-9, rms)));
+    const float c = s.crestDb;
+    s.dynamics = c > 18 ? 0.45f : c > 14 ? 0.35f : c > 10 ? 0.25f : 0.12f;
+    s.glue = c > 18 ? 0.45f : c > 14 ? 0.35f : c > 10 ? 0.25f : 0.15f;
+    if (genre == 3) s.glue = std::min (0.6f, s.glue + 0.1f);
+
+    /* exciter when the presence and top are missing */
+    s.exciter = (float) std::clamp (0.12 + 0.06 * std::max (0.0, 0.5 * (airDiff + presDiff)), 0.05, 0.45);
+
+    /* width: a narrow mix gets opened, a very wide one reined in; bass that sits in the sides is a red flag */
+    const double sideHigh = a.sideHighMs / std::max (1e-12, a.midHighMs);
+    s.bassSideRatio = (float) (a.sideLowMs / std::max (1e-12, a.midLowMs));
+    s.width = sideHigh < 0.05 ? 1.3f : sideHigh < 0.15 ? 1.2f : sideHigh < 0.4 ? 1.1f : 0.95f;
+
+    /* drive: from the measured loudness to the target; the chain's own make-up adds roughly 2 dB */
+    s.measuredLoud = (float) (-0.691 + 10.0 * std::log10 (std::max (1e-12, a.kMs / a.count)));
+    s.drive = (float) std::clamp ((double) targetLufs - s.measuredLoud - 2.0, 0.0, 12.0);
+    return s;
+}

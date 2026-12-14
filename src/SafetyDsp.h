@@ -7,7 +7,7 @@
 /* the DSP on its own, so the test can drive it without an engine */
 struct SafetyDsp
 {
-    static constexpr float ceiling = 0.70794578f;    /* -3 dBFS */
+    float ceiling = 0.70794578f;    /* -3 dBFS while listening */
     float gain = 1.0f, release = 0.9997f, x1[2] {}, y1[2] {};
 
     void prepare (double sampleRate) { release = (float) std::exp (-1.0 / (0.08 * sampleRate)); reset(); }

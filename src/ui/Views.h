@@ -205,7 +205,9 @@ private:
     Array<int> knobModule;
     StringArray knobLabel;
     OwnedArray<CapButton> powers, presets, targets;
-    CapButton autoBtn { "AUTO LOUDNESS", 1700 }, back { "MIXER", 1701 };
+    CapButton autoBtn { "AUTO LOUDNESS", 1700 }, back { "MIXER", 1701 }, assistant { "LISTEN AND MASTER", 1702 };
+    String assistantText;
+    static constexpr double listenSeconds = 15.0;
     bool autoLoud = false;
     float target = -14.0f;
     int lastPreset = 4;

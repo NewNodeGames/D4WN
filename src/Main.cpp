@@ -190,7 +190,7 @@ private:
                 std::printf ("render: %s, %.1f s, peak %.3f (%.1f dBFS), rms %.4f\n", ok ? "ok" : "FAILED", rd->lengthInSamples / rd->sampleRate,
                              peak, Decibels::gainToDecibels (peak), std::sqrt (sum / (double) jmax ((int64) 1, rd->lengthInSamples * rd->numChannels)));
             }
-            code = (ok && rd != nullptr && finite && peak > 0.01f && peak <= 0.7080f) ? 0 : 1;
+            code = (ok && rd != nullptr && finite && peak > 0.01f && peak <= 0.97f) ? 0 : 1;   /* an export may reach -1 dBFS */
         }
         setApplicationReturnValue (code);
         quit();

@@ -30,7 +30,9 @@ public:
     {
         if (fc.destBuffer == nullptr || fc.destBuffer->getNumChannels() < 2) return;
         float* ch[2] = { fc.destBuffer->getWritePointer (0, fc.bufferStartSample), fc.destBuffer->getWritePointer (1, fc.bufferStartSample) };
-        dsp.process (ch, 2, fc.bufferNumSamples, params, meters);
+        /* an export may go up to -1 dBFS; listening stays under the ear protection at -3 dBFS */
+        params.ceilingDb = fc.isRendering ? -1.0f : -3.2f;
+        dsp.process (ch, 2, fc.bufferNumSamples, params, meters, &listen);
     }
 
     /* the knobs: name -> value, kept in the song */
@@ -61,6 +63,20 @@ public:
 
     MasterParams params;
     MasterMeters meters;
+    MasterListen listen;
+
+    /* the assistant: listen to the mix for a while, then set everything */
+    void startListening() { listen.active = false; listen.clear(); listen.active = true; }
+    bool isListening() const { return listen.active; }
+    MasterSuggestion finishListening (int genre, float targetLufs)
+    {
+        listen.active = false;
+        auto sug = suggestMaster (listen, genre, targetLufs);
+        set (lowEnd, sug.lowEnd); set (air, sug.air); set (dynamics, sug.dynamics); set (glue, sug.glue);
+        set (exciter, sug.exciter); set (width, sug.width); set (drive, sug.drive);
+        for (int m = 0; m < 6; ++m) setOn (m, true);
+        return sug;
+    }
 
 private:
     MasterDsp dsp;

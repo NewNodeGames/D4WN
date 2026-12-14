@@ -29,7 +29,7 @@ static void run (const char* name, float (*gen) (int, int))
     }
     std::printf ("%-12s peak %.4f  dc %.5f\n", name, peak, sum / (double) count);
     CHECK (finite, name);
-    CHECK (peak <= SafetyDsp::ceiling + 1e-6f, name);
+    CHECK (peak <= 0.70794578f + 1e-6f, name);
     CHECK (std::abs (sum / (double) count) < 0.01, name);
 }
 
