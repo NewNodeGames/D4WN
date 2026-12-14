@@ -9,12 +9,14 @@
 - Ear protection: SafetyPlugin always last on the master (NaN/Inf, DC, brickwall -3 dBFS), tests/safety_test.cpp.
 - SWTD plugins: found automatically in <VST3>/SWTDR34MZ (P0RT4L's folder), listed first everywhere. Verified: a song with the real HERZRASEN VST3 renders with sound (`D4WN --render <plugin.vst3> out.wav`).
 - Look: near-black machined panels, chamfered corners, Chakra Petch, one glow colour, track colours, dawn line under the top bar, minimal logo (half disc on the horizon; docs/brand/*.svg). Help line at the bottom says what is under the mouse.
+- LIVE (F5, PRO): clip launcher (te::ClipSlot/LaunchHandle), 8 scenes, launch on next bar, stop per track, BACK TO ARRANGEMENT, PianoRoll for the selected clip below.
+- Look v3 (Tom 14.12. 08:50): no textures at all (plain dark like the SWTD plugin studio views), rounded shapes (theme::chamfer now rounds), small transport icons, softer buttons, OpenGL context on the window.
 - Pushing straight to main while there is no release (no automerge/auto-release yet).
 
 ## Open / next
 - Tom tests the Windows build (Actions -> newest green run -> artifact D4WN-windows).
 - Bug relay: Tom creates the webhook; deploy worker; set repo variable BUG_RELAY and pass it in build.yml.
-- Week plan (docs/ROADMAP.md): clip launcher (Ableton), modulation on any parameter (Bitwig), chord/arranger track, sends + VCA + sidechain by drag, gate on VOICE input, STR34M1X phone link in MASTERING, H4ND, song time machine, plugin scanning out of process.
+- Week plan (docs/ROADMAP.md): modulation on any parameter (Bitwig), chord/arranger track, sends + VCA + sidechain by drag, gate on VOICE input, STR34M1X phone link in MASTERING, H4ND, song time machine, plugin scanning out of process.
 - Before first release: automerge/auto-release workflows (from SCHALL-RAUM), first release with [major] only if wanted, Windows/Mac packaging (.pkg), homepage card, manual.
 
 ## Build
