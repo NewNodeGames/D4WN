@@ -145,6 +145,7 @@ bool Session::load (const File& f)
     ensureChannelStrip (edit->getMasterPluginList());
     ensureMastering();
     connectLink (false);
+    for (auto& v : vcas()) setVcaDb (v.id, v.db);   /* the VCA gains pick their level up again */
     enableInputs();
     changed();
     return true;
@@ -580,7 +581,7 @@ void Session::ensureMastering()
     changed();
 }
 
-bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const SafetyPlugin*> (&p) != nullptr; }
+bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr; }
 
 /* ---------------------------------------------------------------------------- channel strip --- */
 static const Identifier stripID ("d4wnStrip"), compTypeID ("d4wnComp"), amountID ("d4wnAmount");
@@ -1539,5 +1540,83 @@ void Session::chordClip (te::AudioTrack& t)
         prevTop = top;
     }
     selectClip (clip);
+    changed();
+}
+
+/* -------------------------------------------------------------------------------------------- VCA --- */
+static const Identifier vcasID ("D4WN_VCAS"), vcaID ("VCA"), memberID ("d4wnVca");
+
+Array<Session::Vca> Session::vcas() const
+{
+    Array<Vca> out;
+    for (auto v : edit->state.getChildWithName (vcasID)) out.add ({ (int) v["id"], v["name"].toString(), (float) v["db"] });
+    return out;
+}
+
+static ValueTree vcaTree (te::Edit& e, int id)
+{
+    for (auto v : e.state.getChildWithName (vcasID)) if ((int) v["id"] == id) return v;
+    return {};
+}
+
+static VcaGainPlugin* vcaGainOf (te::AudioTrack& t)
+{
+    for (auto* p : t.pluginList.getPlugins()) if (auto* g = dynamic_cast<VcaGainPlugin*> (p)) return g;
+    return nullptr;
+}
+
+int Session::addVca()
+{
+    auto um = &edit->getUndoManager();
+    auto t = edit->state.getOrCreateChildWithName (vcasID, um);
+    int id = 1;
+    for (auto& v : vcas()) id = jmax (id, v.id + 1);
+    ValueTree v (vcaID);
+    v.setProperty ("id", id, nullptr);
+    v.setProperty ("name", "VCA " + String (id), nullptr);
+    v.setProperty ("db", 0.0f, nullptr);
+    t.appendChild (v, um);
+    changed();
+    return id;
+}
+
+void Session::setVcaDb (int id, float db)
+{
+    auto v = vcaTree (*edit, id);
+    if (! v.isValid()) return;
+    v.setProperty ("db", jlimit (-96.0f, 12.0f, db), &edit->getUndoManager());
+    for (auto* t : tracks()) if (vcaOf (*t) == id) if (auto* g = vcaGainOf (*t)) g->db = (float) v["db"];
+}
+
+void Session::renameVca (int id, const String& n) { auto v = vcaTree (*edit, id); if (v.isValid()) { v.setProperty ("name", n, &edit->getUndoManager()); changed(); } }
+
+void Session::deleteVca (int id)
+{
+    for (auto* t : tracks()) if (vcaOf (*t) == id) assignVca (*t, 0);
+    auto v = vcaTree (*edit, id);
+    if (v.isValid()) v.getParent().removeChild (v, &edit->getUndoManager());
+    changed();
+}
+
+int Session::vcaOf (te::AudioTrack& t) const { return (int) t.state.getProperty (memberID, 0); }
+
+int Session::vcaMembers (int id) const { int n = 0; for (auto* t : tracks()) n += vcaOf (*t) == id ? 1 : 0; return n; }
+
+void Session::assignVca (te::AudioTrack& t, int id)
+{
+    t.state.setProperty (memberID, id, &edit->getUndoManager());
+    auto* g = vcaGainOf (t);
+    if (id == 0) { if (g != nullptr) g->deleteFromParent(); changed(); return; }
+    if (g == nullptr)
+        if (auto p = edit->getPluginCache().createNewPlugin (VcaGainPlugin::xmlTypeName, {}))
+        {
+            /* right before the track's own fader */
+            int at = t.pluginList.size();
+            for (int i = 0; i < t.pluginList.size(); ++i)
+                if (dynamic_cast<te::VolumeAndPanPlugin*> (t.pluginList[i]) != nullptr) { at = i; break; }
+            t.pluginList.insertPlugin (p, at, nullptr);
+            g = dynamic_cast<VcaGainPlugin*> (p.get());
+        }
+    if (g != nullptr) g->db = (float) vcaTree (*edit, id)["db"];
     changed();
 }

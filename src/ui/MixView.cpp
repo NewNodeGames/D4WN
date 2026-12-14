@@ -407,7 +407,23 @@ public:
 
     void mouseDown (const MouseEvent& e) override
     {
-        if (t != nullptr && e.y > getHeight() - nameH()) { s.selectTrack (t); return; }
+        if (t != nullptr && e.y > getHeight() - nameH())
+        {
+            s.selectTrack (t);
+            if (e.mods.isPopupMenu())
+            {
+                /* the strip's VCA: none, one of the VCAs, or a new one */
+                PopupMenu m, v;
+                const int cur = s.vcaOf (*t);
+                v.addItem ("None", true, cur == 0, [this] { s.assignVca (*t, 0); });
+                for (auto& x : s.vcas()) v.addItem (x.name, true, cur == x.id, [this, id = x.id] { s.assignVca (*t, id); });
+                v.addSeparator();
+                v.addItem ("New VCA", [this] { s.assignVca (*t, s.addVca()); });
+                m.addSubMenu ("VCA", v);
+                m.showMenuAsync ({});
+            }
+            return;
+        }
         if (t == nullptr && ! compact && e.y < 22) { if (onOpenMastering) onOpenMastering(); return; }
         if (compact) return;
         auto plugins = inserts();
@@ -499,6 +515,62 @@ private:
 };
 
 /* =============================================================================== MixView === */
+/* a VCA: only a fader (relative to its members' own), its name and how many it moves */
+class VcaStrip : public Component
+{
+public:
+    VcaStrip (Session& se, int vcaId, bool compactView) : s (se), id (vcaId), compact (compactView)
+    {
+        addAndMakeVisible (fader);
+        fader.light = Colour (0xffffb020);
+        fader.get = [this] { for (auto& v : s.vcas()) if (v.id == id) return te::decibelsToVolumeFaderPosition (v.db); return 0.0f; };
+        fader.set = [this] (float x) { s.setVcaDb (id, te::volumeFaderPositionToDB (x)); repaint(); };
+        fader.scaleToPos = [] (float db) { return te::decibelsToVolumeFaderPosition (db); };
+        fader.resetTo = te::decibelsToVolumeFaderPosition (0.0f);
+        fader.setTooltip ("VCA: moves all its tracks together; their own faders stay (double-click: 0 dB)");
+    }
+    void paint (Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (1, 0);
+        coat (g, r.toNearestInt(), getTopLevelComponent()->getLocalBounds(), 300 + id);
+        String name = "VCA";
+        float db = 0;
+        for (auto& v : s.vcas()) if (v.id == id) { name = v.name; db = v.db; }
+        auto nm = r.removeFromBottom (32.0f);
+        g.setColour (Colour (0xffffb020).withAlpha (0.85f));
+        g.fillRect (nm);
+        print (g, name.toUpperCase(), nm, Justification::centred, 11.0f, Colour (0xff0b0c0e));
+        print (g, String (s.vcaMembers (id)) + " TRACKS", r.removeFromTop (26.0f), Justification::centred, 10.0f, DIM);
+        print (g, db <= -95.0f ? String ("-inf") : String (db, 1), r.removeFromBottom (24.0f), Justification::centred, 11.0f, GLOW);
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds().withTrimmedTop (30).withTrimmedBottom (60);
+        const int fh = jlimit (170, 290, (int) (getHeight() * 0.36f));
+        fader.setBounds (r.removeFromBottom (fh).reduced (compact ? 14 : 24, 0));
+    }
+    void mouseDown (const MouseEvent& e) override
+    {
+        if (! e.mods.isPopupMenu() && e.y < getHeight() - 32) return;
+        PopupMenu m;
+        m.addItem ("Rename ...", [this] {
+            auto* w = new AlertWindow ("Rename VCA", {}, MessageBoxIconType::NoIcon);
+            String cur; for (auto& v : s.vcas()) if (v.id == id) cur = v.name;
+            w->addTextEditor ("n", cur);
+            w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
+            w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+            w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r) { if (r == 1) s.renameVca (id, w->getTextEditorContents ("n")); }), true);
+        });
+        m.addItem ("Delete VCA", [this] { s.deleteVca (id); });
+        m.showMenuAsync ({});
+    }
+private:
+    Session& s;
+    int id;
+    bool compact;
+    ArtFader fader { 900 };
+};
+
 MixView::MixView (Session& se, Host& h, bool compactView) : s (se), host (h), compact (compactView)
 {
     addAndMakeVisible (viewport);
@@ -516,7 +588,10 @@ void MixView::changeListenerCallback (ChangeBroadcaster*)
 {
     Array<te::EditItemID> ids;
     for (auto* t : s.tracks()) ids.add (t->itemID);
-    if (ids != shown || shownPro != s.pro()) rebuild();
+    Array<int> v;
+    for (auto& x : s.vcas()) v.add (x.id);
+    if (ids != shown || shownPro != s.pro() || v != shownVcas) rebuild();
+    for (auto* st : vcaStrips) st->repaint();
     for (auto* st : strips) st->repaint();
     if (master) master->repaint();
 }
@@ -532,6 +607,9 @@ void MixView::rebuild()
         shown.add (t->itemID);
         content.addAndMakeVisible (strips.add (new MixStrip (s, host, t, i++, compact)));
     }
+    vcaStrips.clear();
+    shownVcas.clear();
+    for (auto& v : s.vcas()) { shownVcas.add (v.id); content.addAndMakeVisible (vcaStrips.add (new VcaStrip (s, v.id, compact))); }
     master = std::make_unique<MixStrip> (s, host, nullptr, 99, compact);
     master->onOpenMastering = [this] { openMastering (true); };
     addAndMakeVisible (*master);
@@ -565,15 +643,18 @@ void MixView::resized()
     if (master) master->setBounds (r.removeFromRight (compact ? 92 : 150));
     r.removeFromRight (4);
     viewport.setBounds (r);
-    const bool scroll = strips.size() * w > r.getWidth();
-    content.setSize (jmax (r.getWidth(), strips.size() * w), r.getHeight() - (scroll ? 8 : 0));
+    const int n = strips.size() + vcaStrips.size();
+    const bool scroll = n * w + (vcaStrips.isEmpty() ? 0 : 8) > r.getWidth();
+    content.setSize (jmax (r.getWidth(), n * w + 8), r.getHeight() - (scroll ? 8 : 0));
     int x = 0;
     for (auto* st : strips) { st->setBounds (x, 0, w, content.getHeight()); x += w; }
+    x += 8;
+    for (auto* st : vcaStrips) { st->setBounds (x, 0, w, content.getHeight()); x += w; }
 }
 
 void MixView::paint (Graphics& g)
 {
     g.fillAll (BG);
-    auto free = getLocalBounds().toFloat().withTrimmedRight (compact ? 96.0f : 154.0f).withTrimmedLeft ((float) (strips.size() * stripW()));
+    auto free = getLocalBounds().toFloat().withTrimmedRight (compact ? 96.0f : 154.0f).withTrimmedLeft ((float) ((strips.size() + vcaStrips.size()) * stripW() + 8));
     if (! compact && free.getWidth() > 200) makerTag (g, free.removeFromBottom (36).reduced (16, 8));
 }

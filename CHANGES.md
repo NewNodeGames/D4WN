@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- VCA faders: right-click a track name in the mixer, VCA, New VCA; the VCA moves all its tracks together
 - Chord track: chords over the song (double-click), a chord clip with smooth voicings from them, and MIDI clips fitted to them
 - Instruments on the right as big icons: click for a new track, drag onto a track to swap
 - The bug button sends reports straight into the Discord bug-reports forum

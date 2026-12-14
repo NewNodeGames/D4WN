@@ -30,6 +30,7 @@ public:
         engine->getPluginManager().createBuiltInType<SafetyPlugin>();
         engine->getPluginManager().createBuiltInType<MasterPlugin>();
         engine->getPluginManager().createBuiltInType<StripEqPlugin>();
+        engine->getPluginManager().createBuiltInType<VcaGainPlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--icons")
         {
@@ -141,6 +142,13 @@ private:
                     std::printf ("clipops: dup %d, paste %d, split %d, glue %d\n", afterDup, afterPaste, afterSplit, count());
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("vca"))
+            {
+                const int id = v.session.addVca();
+                for (auto* t : v.session.tracks()) v.session.assignVca (*t, id);
+                v.session.setVcaDb (id, -6.0f);
+                std::printf ("vca: %d members, %d hidden in inserts\n", v.session.vcaMembers (id), (int) Session::isHiddenPlugin (*v.session.tracks()[0]->pluginList.getPlugins().getLast()));
+            }
             if (args.contains ("chords"))
             {
                 Array<Session::Chord> cs;

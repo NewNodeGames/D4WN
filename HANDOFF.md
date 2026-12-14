@@ -18,6 +18,8 @@
 - Sends: FX REVERB / FX DELAY return tracks (AuxSend/AuxReturn), knobs per strip. Sidechain ducking: drag a strip name onto a COMP, or menu "Duck under".
 - Arranger lane under the ruler (te::ArrangerTrack): double-click adds a section, click loops it, right-click duplicate / move earlier/later / rename / delete - moves everything inside. Shot test option `arranger`.
 - 14.12. midday: StripEq.h (own SVF EQ, settings glide: no crackle) replaces te::EqualiserPlugin in the strip; RIG tab + HARDWARE tile hidden (code stays); clip editing in Session (selection, te::Clipboard::Clips copy/paste, duplicate/repeat, split, glue via mergeMidiClips, mute, quantize, transpose, legato) + Arrange menu/shortcuts/frame select/alt-drag copy; PianoRoll selection (ctrl+drag frame, ctrl+A, menu, arrows); right zone InstrumentZone with icons (ui/InstrumentIcons.h: shape + colours per plugin, `D4WN --icons out.png` preview), click = new track, drag onto a track = swap (Session::setInstrument). Bug relay address built in (CMake default).
+- Chord track (Session::chords in edit state D4WN_CHORDS, lane under the arranger lane, chordClip with voice leading, fitClipsToChords). VCA (Vca.h VcaGainPlugin hidden before the track fader, groups in D4WN_VCAS, member = track property d4wnVca, VcaStrip in MixView). SWTD Link: machine plays by default (rack step clip muted, seqView opens SEQ), PLAYS switch = D4WN rack (DAW mode, original value kept in beat track state).
+- Next: Bitwig-style modulation, zones in all views, gate on VOICE, STR34M1X phone link, mastering reference, then release prep.
 - Pushing straight to main while there is no release (no automerge/auto-release yet).
 
 ## Open / next

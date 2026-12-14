@@ -7,6 +7,7 @@
 #include "Common.h"
 #include "SwtdLink.h"
 #include "StripEq.h"
+#include "Vca.h"
 class MasterPlugin;
 
 class Session : public ChangeBroadcaster
@@ -145,6 +146,17 @@ public:
     void deleteSection (te::Clip&);
     void moveSection (te::Clip&, bool later);        /* swaps it with its neighbour */
     void loopSection (te::Clip&);
+
+    /* VCA FADERS: one fader moves several tracks together (their own faders stay) */
+    struct Vca { int id = 0; String name; float db = 0; };
+    Array<Vca> vcas() const;
+    int addVca();                                              /* returns its id */
+    void setVcaDb (int id, float db);
+    void renameVca (int id, const String&);
+    void deleteVca (int id);
+    void assignVca (te::AudioTrack&, int id);                  /* 0: none */
+    int vcaOf (te::AudioTrack&) const;
+    int vcaMembers (int id) const;
 
     /* CHORD TRACK: chords over the song; MIDI can be fitted to them, and a chord clip made from them */
     struct Chord { double start = 0, len = 4; int root = 0, quality = 0; };

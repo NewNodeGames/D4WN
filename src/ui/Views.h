@@ -288,6 +288,8 @@ private:
     Viewport viewport;
     Component content;
     OwnedArray<MixStrip> strips;
+    OwnedArray<Component> vcaStrips;
+    Array<int> shownVcas;
     std::unique_ptr<MixStrip> master;
     Array<te::EditItemID> shown;
     int stripW() const { return compact ? 76 : 118; }
