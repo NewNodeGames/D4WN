@@ -204,12 +204,28 @@ void Arrange::paint (Graphics& g)
     auto ruler = getLocalBounds().withTrimmedLeft (headerW).withHeight (timeH);
     coat (g, ruler, window, 17, Colour (0xff1d2025));
     auto& tr = s.edit->getTransport();
-    if (tr.looping)
+    /* the loop: a bar in the ruler with handles (bright when on, dim when off), and a tint over the lanes */
     {
         auto lr = tr.getLoopRange();
         const float x0 = beatToX (beatOf (*s.edit, lr.getStart())), x1 = beatToX (beatOf (*s.edit, lr.getEnd()));
-        g.setColour (GLOW.withAlpha (0.16f));
-        g.fillRect (Rectangle<float> (x0, (float) ruler.getBottom() - 7.0f, x1 - x0, 7.0f).getIntersection (ruler.toFloat()));
+        if (x1 > x0 + 1)
+        {
+            const bool on = tr.looping.get();
+            auto bar = loopBar().getIntersection (ruler.toFloat());
+            g.setColour (on ? GLOW.withAlpha (0.55f) : Colour (0x30ffffff));
+            g.fillRoundedRectangle (bar, 3.0f);
+            g.setColour (on ? GLOW : Colour (0x60ffffff));
+            g.fillRect (Rectangle<float> (x0, bar.getY(), 4.0f, bar.getHeight()));
+            g.fillRect (Rectangle<float> (x1 - 4.0f, bar.getY(), 4.0f, bar.getHeight()));
+            if (on)
+            {
+                g.setColour (GLOW.withAlpha (0.05f));
+                g.fillRect (Rectangle<float> (x0, (float) rulerH, x1 - x0, (float) getHeight()).getIntersection (lane.toFloat()));
+                g.setColour (GLOW.withAlpha (0.35f));
+                g.drawVerticalLine ((int) x0, (float) rulerH, (float) getHeight());
+                g.drawVerticalLine ((int) x1, (float) rulerH, (float) getHeight());
+            }
+        }
     }
     const int barStep = pxPerBeat * 4 < 40 ? 4 : 1;
     g.setFont (font (11.0f));
@@ -497,6 +513,16 @@ void Arrange::mouseDown (const MouseEvent& e)
     if (e.y < timeH && e.x >= headerW)
     {
         if (e.mods.isPopupMenu()) { rulerMenu (xToBeat ((float) e.x)); return; }
+        /* on the loop bar: its edges change it, its middle moves it; a click on it switches the loop on / off */
+        if (auto lb = loopBar(); lb.expanded (0, 2).contains (e.position) && lb.getWidth() > 2)
+        {
+            auto& tr = s.edit->getTransport();
+            loopGrab = e.position.x < lb.getX() + 7 ? 1 : e.position.x > lb.getRight() - 7 ? 2 : 3;
+            loopA = beatOf (*s.edit, tr.getLoopRange().getStart());
+            loopB = beatOf (*s.edit, tr.getLoopRange().getEnd());
+            rulerDown = xToBeat ((float) e.x);
+            return;
+        }
         /* click: the playhead goes there; drag: a loop range (Cubase's cycle, Ableton's loop brace) */
         draggingRuler = true;
         rulerDown = xToBeat ((float) e.x);
@@ -643,6 +669,21 @@ void Arrange::clipMenu()
 
 void Arrange::mouseDrag (const MouseEvent& e)
 {
+    if (loopGrab != 0)
+    {
+        if (e.getDistanceFromDragStart() < 3) return;
+        const double g = s.snapOn() ? jmin (4.0, jmax (0.25, s.gridBeats())) : 0.0625;
+        const double d = std::round ((xToBeat ((float) e.x) - rulerDown) / g) * g;
+        double a = loopA, b = loopB;
+        if (loopGrab == 1) a = jmin (loopB - g, jmax (0.0, loopA + d));
+        else if (loopGrab == 2) b = jmax (loopA + g, loopB + d);
+        else { const double dd = jmax (-loopA, d); a = loopA + dd; b = loopB + dd; }
+        auto& tr = s.edit->getTransport();
+        tr.setLoopRange ({ s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (a)), s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b)) });
+        tr.looping = true;
+        repaint();
+        return;
+    }
     if (draggingRuler)
     {
         if (e.getDistanceFromDragStart() > 4)
@@ -766,6 +807,13 @@ void Arrange::mouseDrag (const MouseEvent& e)
 
 void Arrange::mouseUp (const MouseEvent& e)
 {
+    if (loopGrab != 0)
+    {
+        if (e.getDistanceFromDragStart() < 3) { auto& tr = s.edit->getTransport(); tr.looping = ! tr.looping.get(); }
+        loopGrab = 0;
+        repaint();
+        return;
+    }
     /* a click on a chord without moving it: its menu; on a section: loop it */
     if (e.getDistanceFromDragStart() < 2 && ! e.mods.isPopupMenu())
     {
@@ -825,6 +873,31 @@ Arrange::Grab Arrange::grabAt (Point<float> p, te::Clip** clipOut, te::Clip** se
 
 void Arrange::mouseMove (const MouseEvent& e)
 {
+    if (e.x < headerW && e.y >= rulerH)
+    {
+        const int r = rowAt (e.y);
+        String t = "Click: select (your keyboard plays it)  |  drag up / down: move the track  |  right-click: track menu";
+        if (r >= 0 && r < s.tracks().size())
+        {
+            if (! compact && autoChip (r).contains (e.position)) t = "A: automation lane under this track";
+            for (int b2 = 0; b2 < headerButtons (r); ++b2)
+                if (headerButton (r, b2).contains (e.position))
+                    t = b2 == 0 ? "M: mute" : b2 == 1 ? "S: solo" : "R: record - this track records when you press REC (you hear your keyboard without it)";
+        }
+        tip = t;
+        setMouseCursor (MouseCursor::NormalCursor);
+        return;
+    }
+    if (e.y < timeH && e.x >= headerW)
+    {
+        auto lb = loopBar();
+        const bool onBar = lb.expanded (0, 2).contains (e.position) && lb.getWidth() > 2;
+        const bool edgeL = onBar && e.position.x < lb.getX() + 7, edgeR = onBar && e.position.x > lb.getRight() - 7;
+        setMouseCursor (edgeL || edgeR ? MouseCursor::LeftRightResizeCursor : onBar ? MouseCursor::DraggingHandCursor : MouseCursor::NormalCursor);
+        tip = onBar ? "LOOP: click: on / off  |  drag the middle: move it  |  drag an edge: shorter or longer"
+                    : "Ruler: click: playhead here  |  drag: a new loop range  |  right-click: insert / delete bars";
+        return;
+    }
     const auto g = grabAt (e.position);
     const bool edge = g == Grab::clipL || g == Grab::clipR || g == Grab::secL || g == Grab::secR || g == Grab::chordL || g == Grab::chordR;
     setMouseCursor (edge ? MouseCursor::LeftRightResizeCursor

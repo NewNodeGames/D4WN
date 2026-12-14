@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Your keyboard / controller plays the selected track right away, without R (R only decides what records)
+- LOOP bar in the ruler: always visible, click to switch it on / off, drag its edges or move it; the loop is tinted over the tracks
+- Help texts for A, M, S, R on the track headers
 - Automation lanes: A on a track header opens a lane under it; pick any knob (volume, pan, every plugin knob), click for a point, drag to move, right-click to delete
 - Key editor: a VELOCITY lane under the notes - drag across to draw
 - Key editor TOOLS (Ableton 12 / FL Studio): chop, strum, arpeggiate, flam, reverse, invert, double / half speed, legato, random velocity

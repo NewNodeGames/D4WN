@@ -325,7 +325,8 @@ void Session::enableInputs()
     for (auto& m : dm.getMidiInDevices())
     {
         m->updateRetrospectiveBufferLength (rewindSeconds);
-        m->setMonitorMode (te::InputDevice::MonitorMode::automatic);
+        /* always heard on the selected track, armed or not (Cubase / Ableton); R only decides what gets recorded */
+        m->setMonitorMode (te::InputDevice::MonitorMode::on);
         m->setEnabled (true);
     }
     edit->getTransport().ensureContextAllocated();

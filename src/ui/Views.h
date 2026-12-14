@@ -138,7 +138,14 @@ private:
     double snapX (float x, bool fine) const { const double b = xToBeat (x); return fine ? b : s.snapBeat (b); }
     void gridMenu();
     void rulerMenu (double beat);
-    double rulerDown = 0;
+    double rulerDown = 0, loopA = 0, loopB = 0;
+    int loopGrab = 0;   /* 1 left edge, 2 right edge, 3 the whole loop */
+    Rectangle<float> loopBar() const
+    {
+        auto lr = s.edit->getTransport().getLoopRange();
+        const float x0 = beatToX (s.edit->tempoSequence.toBeats (lr.getStart()).inBeats()), x1 = beatToX (s.edit->tempoSequence.toBeats (lr.getEnd()).inBeats());
+        return { x0, (float) timeH - 10.0f, jmax (0.0f, x1 - x0), 9.0f };
+    }
     void clipMenu();
 public:
     void paintOverChildren (Graphics& g) override
