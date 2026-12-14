@@ -29,6 +29,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.onMode = [this] { session.setMode (session.pro() ? Session::Mode::beginner : Session::Mode::pro); applyMode(); };
     top.onNew = [this] { whenSaved ([this] { session.newSong(); askMode(); }); };
     autosaver = std::make_unique<Autosave> (session);
+    surfaceTimer = std::make_unique<SurfaceTimer> (session);
     setWantsKeyboardFocus (true);
     setView (0);
     applyMode();
@@ -426,6 +427,10 @@ void MainView::HelpLine::timerCallback()
     if (auto* c = d.findComponentAt (d.getMousePosition()))
         for (auto* p = c; p != nullptr && t.isEmpty(); p = p->getParentComponent())
             if (auto* tc = dynamic_cast<TooltipClient*> (p)) t = tc->getTooltip();
+    /* the controller's last word (a knob turned, a controller found) for a few seconds */
+    if (auto* mv = findParentComponentOfClass<MainView>())
+        if (mv->session.status.isNotEmpty() && Time::getMillisecondCounter() - mv->session.statusTime < 3500)
+            t = mv->session.status;
     if (t != text) { text = t; repaint(); }
 }
 

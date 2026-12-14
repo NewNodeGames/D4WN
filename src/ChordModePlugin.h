@@ -5,6 +5,7 @@
 #pragma once
 #include "Common.h"
 #include "ChordMode.h"
+#include "Surface.h"
 
 class ChordModePlugin : public te::Plugin
 {
@@ -47,6 +48,15 @@ public:
         {
             const double t = m.getTimeStamp();
             if (! sh.isLive (m.mpeSourceID)) { midi.add (m); continue; }   /* a clip's notes: as written */
+            /* the plugged-in controller (Surface.h): knobs go to the selected track's knobs, pads to its drums */
+            auto& surf = surface::Shared::get();
+            if (m.isController() && surf.knob (m.mpeSourceID, m.getChannel(), m.getControllerNumber(), m.getControllerValue())) continue;
+            if (m.isNoteOn() || m.isNoteOff())
+                if (const int to = surf.pad (m.mpeSourceID, m.getChannel(), m.getNoteNumber()); to >= 0 && to < 128)
+                {
+                    midi.addMidiMessage (m.isNoteOn() ? juce::MidiMessage::noteOn (1, to, m.getVelocity()) : juce::MidiMessage::noteOff (1, to), t, {});
+                    continue;
+                }
             /* a key or knob mapped to a PERFORM pad: it holds the pad, the instrument never hears it */
             int code = 0;
             if (m.isNoteOn() || m.isNoteOff()) code = 0x100 | m.getNoteNumber();
@@ -60,7 +70,7 @@ public:
                     sh.padHeld[k] = m.isNoteOn() || (m.isController() && m.getControllerValue() > 63);
                 }
             if (mapped) continue;
-            if (! chordsOn) { midi.add (m); continue; }
+            if (! chordsOn || ! chordsHere) { midi.add (m); continue; }
             if (m.isNoteOn())
             {
                 const int n = m.getNoteNumber();
@@ -82,6 +92,9 @@ public:
         }
     }
 
+private:
+public:
+    bool chordsHere = true;   /* false on the BEAT track: there it only does pads and knobs */
 private:
     tracktion::MidiMessageArray in;
     std::array<uint8_t, 128> refs {};

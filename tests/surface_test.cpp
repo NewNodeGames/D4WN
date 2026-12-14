@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "../src/Surface.h"
+#include <cstdio>
+static int fails = 0;
+#define CHECK(c, m) do { if (! (c)) { std::printf ("FAIL: %s\n", m); ++fails; } } while (0)
+int main()
+{
+    auto& s = surface::Shared::get();
+    CHECK (s.pad (5, 10, 36) == -1, "off: nothing caught");
+    s.active = true; s.source[0] = 5; s.source[1] = 6;
+    /* Launchkey MK4 layout */
+    int n = 0; auto* p = surface::profiles (n);
+    s.knobCh = p[0].knobCh; s.padCh = p[0].padCh; s.learning = false;
+    for (int i = 0; i < 8; ++i) s.knobCC[(size_t) i] = p[0].knobCC[i];
+    for (int i = 0; i < 16; ++i) s.padNote[(size_t) i] = p[0].padNotes[i];
+    s.padTarget[0] = 60; s.padTarget[3] = 42;
+    CHECK (s.pad (5, 10, 36) == 60, "pad 1 plays the first voice");
+    CHECK (s.pad (6, 10, 39) == 42, "pad 4 from the DAW port");
+    CHECK (s.lastPad.load() == 3, "last pad remembered");
+    CHECK (s.pad (9, 10, 36) == -1, "another keyboard (an MPE one) stays untouched");
+    CHECK (s.pad (5, 1, 36) == -1, "keys on channel 1 are keys");
+    CHECK (s.knob (6, 16, 23, 100) && s.knobValue[2].load() == 100, "encoder 3");
+    CHECK (! s.knob (6, 1, 23, 100), "wrong channel");
+    /* an unknown controller learns */
+    s.knobCh = 0; s.padCh = 10; for (auto& k : s.knobCC) k = -1; for (auto& q : s.padNote) q = -1; s.learning = true;
+    CHECK (s.knob (5, 1, 74, 10) && s.learnCC.load() == 74, "an unknown knob is offered to learn");
+    CHECK (! s.knob (5, 1, 1, 10), "the mod wheel is never a knob");
+    CHECK (! s.knob (5, 3, 20, 10), "MPE member channels are never learned");
+    s.padTarget[2] = 50;
+    CHECK (s.pad (5, 10, 38) == 50, "unknown pads: channel 10 from C1");
+    CHECK (surface::looksLikeController ("launchkey mk4 61 midi") && ! surface::looksLikeController ("osmose"), "names");
+    if (fails == 0) std::printf ("surface: all good\n");
+    return fails;
+}

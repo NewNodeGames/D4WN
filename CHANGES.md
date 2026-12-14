@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- Controllers work when plugged in: pads play the selected drum machine's voices in order, 8 knobs follow the selected track's most important knobs (cutoff, resonance, envelope ...) with pick-up, no jumps
+- Launchkey MK4 is switched into its DAW mode by itself; MPK mini and nanoKONTROL2 known; any other controller learns its knobs by turning them once (kept per controller)
+- On a SWTD drum machine the knobs follow the last pad hit: its voice's own knobs
+- An MPE keyboard next to the controller stays untouched
 - PUMP on every track (mixer): ducks in time like a sidechained kick, no routing; rate 1/1-1/16, shapes SOFT/HARD/CLUB, one click for all synth tracks
 - Plugin shelf: INSTRUMENTS / EFFECTS, favourites and your own folders (drag a plugin onto a folder), hide plugins you never use; every plugin menu shows your folders first
 - Effects can be dragged from the shelf onto a track

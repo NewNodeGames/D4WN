@@ -118,6 +118,7 @@ Session::Session (te::Engine& e) : engine (e)
 Session::~Session()
 {
     if (edit != nullptr) edit->getTransport().stop (false, true);
+    surfaceOff();
 }
 
 void Session::newSong()
@@ -131,6 +132,7 @@ void Session::newSong()
     ensureMastering();
     enableInputs();
     edit->resetChangedStatus();
+    focusSig = {}; focusKnobs.clear();
     changed();
 }
 
@@ -149,6 +151,7 @@ bool Session::load (const File& f)
     for (auto& v : vcas()) setVcaDb (v.id, v.db);   /* the VCA gains pick their level up again */
     enableInputs();
     edit->resetChangedStatus();
+    focusSig = {}; focusKnobs.clear();
     changed();
     return true;
 }
@@ -1678,6 +1681,212 @@ void Session::setChordMode (bool on)
     refreshLiveInputs();
 }
 
+
+/* ---------------------------------------------------------------- controller (Surface.h) --- */
+static PropertiesFile& surfaceSettings()
+{
+    static PropertiesFile f (File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("controllers.txt"), {});
+    return f;
+}
+
+void Session::surfaceOff()
+{
+    auto& sf = surface::Shared::get();
+    if (! sf.active.load()) return;
+    /* the Launchkey back to normal when D4WN closes */
+    auto& dmo = engine.getDeviceManager();
+    for (int oi = 0; oi < dmo.getNumMidiOutDevices(); ++oi)
+    {
+        auto* o = dmo.getMidiOutDevice (oi);
+        if (o == nullptr || ! o->isEnabled()) continue;
+        const auto on = o->getName().toLowerCase();
+        if ((on.contains ("launchkey mk4") || on.contains ("lkmk4")) && (on.contains ("daw") || on.contains ("midiout2")))
+            o->fireMessage (MidiMessage (0x9f, 0x0c, 0x00));
+    }
+    sf.active = false;
+}
+
+void Session::surfaceScan()
+{
+    auto& sf = surface::Shared::get();
+    auto& dm = engine.getDeviceManager();
+    int np = 0;
+    auto* table = surface::profiles (np);
+    const surface::Profile* prof = nullptr;
+    te::MidiInputDevice *main = nullptr, *daw = nullptr;
+    for (auto& d : dm.getMidiInDevices())
+    {
+        if (d == nullptr) continue;
+        const auto lower = d->getName().toLowerCase();
+        const bool isDaw = lower.contains ("daw") || lower.contains ("midiin2");
+        for (int i = 0; i < np; ++i)
+            if (lower.contains (table[i].match))
+            {
+                prof = &table[i];
+                if (isDaw) daw = d.get(); else if (main == nullptr) main = d.get();
+            }
+        if (prof == nullptr && main == nullptr && surface::looksLikeController (lower.toRawUTF8()) && ! isDaw && ! lower.contains ("osmose"))
+            main = d.get();
+    }
+    if (main == nullptr && daw == nullptr) { if (sf.active.load()) { sf.active = false; surfaceName = {}; placeChordMode(); changed(); } return; }
+
+    const String devName = (main != nullptr ? main : daw)->getName();
+    if (sf.active.load() && surfaceName.isNotEmpty() && surfaceName.startsWith (prof != nullptr ? String (prof->name) : devName)) return;
+    sf.source[0] = main != nullptr ? (uint32_t) main->getMPESourceID() : 0u;
+    sf.source[1] = daw != nullptr ? (uint32_t) daw->getMPESourceID() : 0u;
+    if (prof != nullptr)
+    {
+        sf.knobCh = prof->knobCh;
+        sf.padCh = prof->padCh;
+        for (int i = 0; i < 8; ++i) sf.knobCC[(size_t) i] = prof->knobCC[i];
+        for (int i = 0; i < 16; ++i) sf.padNote[(size_t) i] = prof->padNotes[i];
+        sf.learning = false;
+        if (prof->handshake == 1)
+            /* Launchkey MK4: DAW mode on, encoders to Plugin, pads to Drum (Novation's programmer's reference) */
+            for (int oi = 0; oi < dm.getNumMidiOutDevices(); ++oi)
+            {
+                auto* o = dm.getMidiOutDevice (oi);
+                if (o == nullptr) continue;
+                const auto on = o->getName().toLowerCase();
+                if (! ((on.contains ("launchkey mk4") || on.contains ("lkmk4")) && (on.contains ("daw") || on.contains ("midiout2")))) continue;
+                o->setEnabled (true);
+                o->fireMessage (MidiMessage (0x9f, 0x0c, 0x7f));
+                o->fireMessage (MidiMessage (0xb6, 0x1e, 0x02));
+                o->fireMessage (MidiMessage (0xb6, 0x54, 0x01));
+            }
+        surfaceName = prof->name;
+    }
+    else
+    {
+        /* unknown: pads on channel 10, knobs learned by touching them (kept per controller) */
+        sf.knobCh = 0;
+        sf.padCh = 10;
+        for (auto& p : sf.padNote) p = -1;
+        const auto saved = StringArray::fromTokens (surfaceSettings().getValue ("knobs:" + devName), ",", {});
+        int learned = 0;
+        for (int i = 0; i < 8; ++i) { sf.knobCC[(size_t) i] = i < saved.size() ? saved[i].getIntValue() : -1; if (i < saved.size()) ++learned; }
+        sf.learning = learned < 8;
+        surfaceName = devName;
+    }
+    sf.active = true;
+    focusSig = {};
+    placeChordMode();
+    say (surfaceName + " found: the pads play the drums, the knobs follow the selected track"
+         + (sf.learning.load() ? String (" - turn your knobs once, one after the other, to teach them") : String()));
+    changed();
+}
+
+void Session::surfaceRelearn()
+{
+    auto& sf = surface::Shared::get();
+    for (auto& k : sf.knobCC) k = -1;
+    sf.learning = true;
+    surfaceSettings().removeValue ("knobs:" + surfaceName);
+    say ("Turn knob 1, then 2, 3 ... up to 8");
+}
+
+/* the knobs that matter most on this plugin: cutoff, resonance, envelope, drive ... then whatever comes first */
+static Array<te::AutomatableParameter*> bestKnobs (te::Plugin* p, const StringArray& prefer = {})
+{
+    Array<te::AutomatableParameter*> out;
+    if (p == nullptr) return out;
+    auto all = p->getAutomatableParameters();
+    for (auto& id : prefer)
+        for (auto* a : all) if (a->paramID == id && out.size() < 8) out.addIfNotAlreadyThere (a);
+    static const char* groups[][4] = { { "cutoff", "freq", "filter", nullptr }, { "reso", "emph", "peak", nullptr },
+                                       { "env amt", "env amount", "contour", "env depth" }, { "attack", nullptr, nullptr, nullptr },
+                                       { "decay", nullptr, nullptr, nullptr }, { "sustain", nullptr, nullptr, nullptr },
+                                       { "release", nullptr, nullptr, nullptr }, { "drive", "dist", "sat", "level" } };
+    for (auto& g : groups)
+        for (auto* a : all)
+        {
+            const auto n = a->getParameterName().toLowerCase();
+            bool hit = false;
+            for (auto* w : g) if (w != nullptr && n.contains (w)) hit = true;
+            if (hit && out.size() < 8 && ! out.contains (a)) { out.add (a); break; }
+        }
+    for (auto* a : all)
+    {
+        if (out.size() >= 8) break;
+        const auto n = a->getParameterName().toLowerCase();
+        if (n.contains ("bypass") || n.contains ("program") || n.contains ("midi cc") || n.startsWith ("cc ") || n.contains ("wet") || n.contains ("enabled")) continue;
+        out.addIfNotAlreadyThere (a);
+    }
+    return out;
+}
+
+void Session::surfaceTick()
+{
+    auto& sf = surface::Shared::get();
+    if (! sf.active.load()) return;
+    /* learning an unknown controller's knobs */
+    if (const int cc = sf.learnCC.exchange (-1); cc >= 0 && sf.learning.load())
+    {
+        int free = -1;
+        bool known = false;
+        for (int i = 0; i < 8; ++i) { known = known || sf.knobCC[(size_t) i].load() == cc; if (free < 0 && sf.knobCC[(size_t) i].load() < 0) free = i; }
+        if (! known && free >= 0)
+        {
+            sf.knobCC[(size_t) free] = cc;
+            StringArray ids;
+            for (auto& k : sf.knobCC) if (k.load() >= 0) ids.add (String (k.load()));
+            surfaceSettings().setValue ("knobs:" + surfaceName, ids.joinIntoString (","));
+            if (free == 7) sf.learning = false;
+            say ("Knob " + String (free + 1) + " learned" + (free < 7 ? " - now the next one" : " - all 8 knobs are ready"));
+        }
+    }
+    /* what the knobs and pads mean right now: the selected track */
+    auto* t = selectedTrack();
+    const bool beat = t != nullptr && t == beatTrack();
+    te::Plugin* inst = beat ? beatInstrument() : nullptr;
+    if (! beat && t != nullptr)
+        for (auto* p : t->pluginList.getPlugins())
+            if (! isHiddenPlugin (*p) && p->getAutomatableParameters().size() > 0 && dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr) { inst = p; break; }
+    const int lp = sf.lastPad.load();
+    StringArray prefer;
+    if (beat && linked() && isPositiveAndBelow (lp, (int) link.size())) prefer = link[(size_t) lp].params;
+    const String sig = (t != nullptr ? t->itemID.toString() : String()) + "|" + (inst != nullptr ? inst->itemID.toString() : String()) + "|" + String (beat ? lp : -1);
+    if (sig != focusSig)
+    {
+        focusSig = sig;
+        focusKnobs = bestKnobs (inst, prefer);
+        for (auto& p : pickedUp) p = false;
+        /* the pads: the drum machine's voices in order, or notes from C1 on a synth */
+        auto* sc = beat ? stepClip() : nullptr;
+        for (int i = 0; i < 16; ++i)
+        {
+            int n = 36 + i;
+            if (beat && linked() && i < (int) link.size()) n = link[(size_t) i].note;
+            else if (sc != nullptr && i < sc->getChannels().size()) n = sc->getChannels()[i]->noteNumber.get();
+            sf.padTarget[(size_t) i] = n;
+        }
+        StringArray names;
+        for (auto* a : focusKnobs) names.add (a->getParameterName().toUpperCase().substring (0, 12));
+        if (! names.isEmpty())
+            say ("KNOBS " + (inst != nullptr ? inst->getName() : String()) + (beat && linked() && isPositiveAndBelow (lp, (int) link.size()) ? " " + link[(size_t) lp].name : String())
+                 + ": " + names.joinIntoString ("  "));
+    }
+    /* turned knobs: with pick-up, so a knob far away from the sound's value does not jump it */
+    for (int i = 0; i < 8; ++i)
+    {
+        const int v = sf.knobValue[(size_t) i].exchange (-1);
+        if (v < 0 || i >= focusKnobs.size()) continue;
+        auto* a = focusKnobs[i];
+        const float want = (float) v / 127.0f, now = a->getCurrentNormalisedValue();
+        auto& last = lastKnob[(size_t) i];
+        if (! pickedUp[(size_t) i])
+        {
+            const bool crossed = last >= 0 && ((last <= now && want >= now) || (last >= now && want <= now));
+            if (std::abs (want - now) < 0.04f || crossed) pickedUp[(size_t) i] = true;
+            last = want;
+            if (! pickedUp[(size_t) i]) { say (a->getParameterName().toUpperCase() + ": turn to " + String (roundToInt (now * 100)) + " % to pick it up"); continue; }
+        }
+        last = want;
+        a->setNormalisedParameter (want, sendNotification);
+        say (a->getParameterName().toUpperCase() + "  " + a->getCurrentValueAsString());
+    }
+}
+
 /* the live keyboards' ids (only their notes are changed or caught) and the input plugin where it is needed */
 void Session::refreshLiveInputs()
 {
@@ -1686,6 +1895,7 @@ void Session::refreshLiveInputs()
     for (auto& d : engine.getDeviceManager().getMidiInDevices())
         if (d != nullptr && k < sh.liveIds.size()) sh.liveIds[k++] = d->getMPESourceID();
     while (k < sh.liveIds.size()) sh.liveIds[k++] = 0;
+    surfaceScan();
     placeChordMode();
     changed();
 }
@@ -1701,13 +1911,18 @@ void Session::placeChordMode()
     {
         ChordModePlugin* cm = nullptr;
         for (auto* p : t->pluginList.getPlugins()) if (auto* c = dynamic_cast<ChordModePlugin*> (p)) cm = c;
-        const bool want = on && t == sel && isInstrumentTrack (*t) && t != beatTrack();
+        const bool surf = surface::Shared::get().active.load();
+        const bool want = t == sel && ((on && isInstrumentTrack (*t) && t != beatTrack()) || (surf && (isInstrumentTrack (*t) || t == beatTrack())));
         if (want && cm == nullptr)
         {
             if (auto p = edit->getPluginCache().createNewPlugin (ChordModePlugin::xmlTypeName, {}))
+            {
                 t->pluginList.insertPlugin (p, 0, nullptr);
+                cm = dynamic_cast<ChordModePlugin*> (p.get());
+            }
         }
-        else if (! want && cm != nullptr) cm->deleteFromParent();
+        else if (! want && cm != nullptr) { cm->deleteFromParent(); cm = nullptr; }
+        if (cm != nullptr) cm->chordsHere = t != beatTrack();
     }
 }
 

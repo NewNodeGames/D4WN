@@ -611,6 +611,21 @@ public:
     void whenSaved (std::function<void()> then);
     void offerRestore();
 private:
+    struct SurfaceTimer : Timer
+    {
+        Session& s; int devices = -1, n = 0;
+        explicit SurfaceTimer (Session& x) : s (x) { startTimerHz (30); }
+        void timerCallback() override
+        {
+            if (++n % 60 == 0)   /* every two seconds: a controller plugged in or out? */
+            {
+                const int now = (int) s.engine.getDeviceManager().getMidiInDevices().size();
+                if (now != devices) { devices = now; s.enableInputs(); s.refreshLiveInputs(); }
+            }
+            s.surfaceTick();
+        }
+    };
+    std::unique_ptr<SurfaceTimer> surfaceTimer;
     struct Autosave : Timer { Session& s; explicit Autosave (Session& x) : s (x) { startTimer (120000); } void timerCallback() override { s.autosave(); } };
     std::unique_ptr<Autosave> autosaver;
 };

@@ -12,6 +12,7 @@
 #include "PerformPlugin.h"
 #include "Gate.h"
 #include "Pump.h"
+#include "Surface.h"
 #include "Reference.h"
 class MasterPlugin;
 
@@ -192,7 +193,21 @@ public:
     void setChordMode (bool on);
     bool chordModeOn() const { return chordmode::Shared::get().on.load(); }
     void placeChordMode();
-    void refreshLiveInputs();                                     /* the plugin sits on the selected instrument track only */
+    /* the plugged-in controller (Surface.h): found by name, knobs follow the selection */
+    void surfaceScan();
+    void surfaceTick();
+    void surfaceRelearn();
+    void surfaceOff();
+    String surfaceName;                       /* empty: none */
+    String status;                            /* a short message for the help line ("KNOB 1: CUTOFF 64 %") */
+    uint32 statusTime = 0;
+    String focusSig;
+    Array<te::AutomatableParameter*> focusKnobs;
+    std::array<bool, 8> pickedUp {};
+    std::array<float, 8> lastKnob { -1, -1, -1, -1, -1, -1, -1, -1 };
+    void say (const String& m) { status = m; statusTime = Time::getMillisecondCounter(); }
+    void refreshLiveInputs();
+    void enableInputs();                                     /* the plugin sits on the selected instrument track only */
     void recordChordPress (int slot);                          /* while recording: into the chord track */
     void chordModeTakes (const Array<te::EditItemID>& clipsBefore, int startSlot);   /* after recording */
 
@@ -250,7 +265,6 @@ private:
     te::AudioTrack* addBeatTrack();
     te::AudioTrack* addSynthWithChords();
     void setUpBeatTrack (te::AudioTrack&);
-    void enableInputs();
     static Array<File> drumKit();
     JUCE_DECLARE_NON_COPYABLE (Session)
 };

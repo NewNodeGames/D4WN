@@ -1,0 +1,118 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* Controllers that work the moment they are plugged in, like Ableton's control surfaces:
+ *  - PADS play the selected drum machine's voices in order (pad 1 = first voice ...), or notes on a synth track.
+ *  - 8 KNOBS control the selected track's most important knobs (cutoff, resonance, envelope ...), with pick-up so
+ *    nothing jumps.
+ * Known controllers get their layout from a table (the Launchkey MK4 is even switched into its DAW mode). Any other
+ * controller learns by itself: pads are the notes on MIDI channel 10, and the first 8 knobs turned become knobs 1-8
+ * (kept per controller name). The audio side (in ChordModePlugin) only reads these atomics. */
+#pragma once
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+
+namespace surface
+{
+struct Profile
+{
+    const char* match;        /* part of the MIDI device name, lower case */
+    const char* name;         /* shown to the user */
+    int knobCh;               /* 0 = any channel */
+    int knobCC[8];
+    int padCh;                /* 0 = any channel */
+    int padNotes[16];         /* -1 = none */
+    int handshake;            /* 0 none, 1 = Launchkey MK4 DAW mode */
+};
+
+/* only layouts that are documented; everything else learns by itself */
+inline const Profile* profiles (int& n)
+{
+    static const Profile p[] = {
+        { "launchkey mk4", "Launchkey MK4", 16, { 21, 22, 23, 24, 25, 26, 27, 28 }, 10,
+          { 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51 }, 1 },
+        { "lkmk4",         "Launchkey MK4", 16, { 21, 22, 23, 24, 25, 26, 27, 28 }, 10,
+          { 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51 }, 1 },
+        { "mpk mini",      "MPK mini",       0, { 70, 71, 72, 73, 74, 75, 76, 77 }, 10,
+          { 36, 37, 38, 39, 40, 41, 42, 43, -1, -1, -1, -1, -1, -1, -1, -1 }, 0 },
+        { "nanokontrol2",  "nanoKONTROL2",   0, { 16, 17, 18, 19, 20, 21, 22, 23 }, 0,
+          { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, 0 },
+    };
+    n = (int) (sizeof (p) / sizeof (p[0]));
+    return p;
+}
+
+/* names that are controllers (not a keyboard to leave alone) - unknown ones of these learn by themselves */
+inline bool looksLikeController (const char* lowerName)
+{
+    static const char* words[] = { "launch", "mpk", "keystep", "minilab", "keylab", "beatstep", "nano", "apc", "mpd", "lpd",
+                                   "maschine", "fire", "flkey", "oxygen", "impact", "komplete kontrol", "x-touch", "midimix",
+                                   "atom", "arturia", "novation", "akai", "controller", "push" };
+    for (auto* w : words) if (std::strstr (lowerName, w) != nullptr) return true;
+    return false;
+}
+
+/* CCs a knob never is: bank, mod wheel, breath, volume, pan, expression, pedals, the LSB half, mode messages */
+inline bool knobCandidate (int cc)
+{
+    if (cc == 0 || cc == 1 || cc == 2 || cc == 7 || cc == 10 || cc == 11) return false;
+    if (cc >= 32 && cc <= 63) return false;
+    if (cc >= 64 && cc <= 69) return false;
+    if (cc >= 98 && cc <= 101) return false;   /* (N)RPN */
+    return cc < 120;
+}
+
+struct Shared
+{
+    static Shared& get() { static Shared s; return s; }
+    std::atomic<bool> active { false };
+    std::array<std::atomic<uint32_t>, 2> source {};     /* only this device (and its DAW port): an MPE keyboard next to it stays untouched */
+    std::atomic<int> lastPad { -1 };
+    bool from (uint32_t s) const { return s != 0 && (s == source[0].load() || s == source[1].load()); }
+    std::atomic<int> knobCh { 0 }, padCh { 10 };
+    std::array<std::atomic<int>, 8> knobCC {};          /* -1 = not learned yet */
+    std::array<std::atomic<int>, 16> padNote {};        /* what the pad sends (-1: any note on padCh, index = note - 36) */
+    std::array<std::atomic<int>, 16> padTarget {};      /* what it plays now (set from the selection) */
+    std::array<std::atomic<int>, 8> knobValue {};       /* 0..127, -1 = nothing new */
+    std::atomic<int> learnCC { -1 };                    /* an unknown CC that came in: the UI learns it */
+    std::atomic<bool> learning { true };
+
+    Shared()
+    {
+        for (auto& k : knobCC) k = -1;
+        for (auto& p : padNote) p = -1;
+        for (int i = 0; i < 16; ++i) padTarget[(size_t) i] = 36 + i;
+        for (auto& v : knobValue) v = -1;
+    }
+
+    /* audio thread: a knob? (true = swallowed) */
+    bool knob (uint32_t src, int ch, int cc, int value)
+    {
+        if (! active.load() || ! from (src)) return false;
+        const int kc = knobCh.load();
+        if (kc != 0 && ch != kc) return false;
+        for (size_t i = 0; i < knobCC.size(); ++i)
+            if (knobCC[i].load() == cc) { knobValue[i] = value; return true; }
+        if (learning.load() && knobCandidate (cc) && (ch == 1 || ch == 16)) { learnCC = cc; knobValue[7] = -1; return true; }
+        return false;
+    }
+
+    /* audio thread: a pad? returns the note to play instead, or -1 (not a pad) */
+    int pad (uint32_t src, int ch, int note) const
+    {
+        if (! active.load() || ! from (src)) return -1;
+        const int pc = padCh.load();
+        if (pc != 0 && ch != pc) return -1;
+        bool anyFixed = false;
+        for (size_t i = 0; i < padNote.size(); ++i)
+        {
+            const int pn = padNote[i].load();
+            if (pn >= 0) anyFixed = true;
+            if (pn == note) { const_cast<Shared*> (this)->lastPad = (int) i; return padTarget[i].load(); }
+        }
+        if (! anyFixed && pc != 0 && note >= 36 && note < 52) { const_cast<Shared*> (this)->lastPad = note - 36; return padTarget[(size_t) (note - 36)].load(); }
+        return -1;
+    }
+};
+} // namespace surface
