@@ -2013,7 +2013,7 @@ void Session::surfaceTick()
     if (const int tcmd = surface::Shared::get().transport.exchange (0); tcmd != 0)
     {
         auto& tr = edit->getTransport();
-        if (tcmd == 1) { if (! tr.isPlaying()) tr.play (false); }
+        if (tcmd == 1) { if (tr.isPlaying()) tr.stop (false, false); else tr.play (false); }   /* PLAY is also STOP (Launchkey Mini has no STOP) */
         else if (tcmd == 2) tr.stop (false, false);
         else if (tcmd == 3) toggleRecord();
         else if (tcmd == 4) tr.looping = ! tr.looping.get();

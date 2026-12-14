@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Controller PLAY stops when the song plays (for controllers without a STOP button, like the Launchkey Mini)
 - Controllers: the Launchkey Mini MK4 is recognised (it was taken for an unknown controller); network and software MIDI ports (MPC network MIDI, loopMIDI ...) are never taken for the controller
 - Launchkey MK4: its knobs work in DAW mode too
 - SETUP: teach the controller's PLAY, STOP, REC and LOOP buttons (press the button, done; kept per controller)
