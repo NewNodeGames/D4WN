@@ -36,6 +36,29 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         laneBtn[i].onClick = [this, i] { lane = i; for (auto& b : laneBtn) b.repaint(); repaint(); };
     }
     lane = jlimit (0, 3, SystemStats::getEnvironmentVariable ("D4WN_LANE", "0").getIntValue());   /* for screenshots */
+    for (auto* b : { &panelBtn, &playlistBtn, &clearStep }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+    panelBtn.isOn = [this] { return panelOpen; };
+    panelBtn.onClick = [this] { panelOpen = ! panelOpen; resized(); repaint(); };
+    panelBtn.setTooltip ("Show or hide the step panel on the right");
+    playlistBtn.isOn = [this] { return playlistShown && playlistShown(); };
+    playlistBtn.onClick = [this] { if (onTogglePlaylist) onTogglePlaylist(); };
+    playlistBtn.setTooltip ("Show or hide the playlist below");
+    clearStep.onClick = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).setNote (selCh, selSt, false); repaint(); } };
+    struct K { ArtKnob* k; int which; const char* tip; };
+    for (auto [k, which, tip] : { K { &stepVel, 1, "Velocity of this step" }, K { &stepChance, 2, "Chance: how often this step plays" }, K { &stepLen, 3, "Length of this step" } })
+    {
+        addAndMakeVisible (k);
+        k->get = [this, which] { return laneValue (selCh, selSt, which); };
+        k->set = [this, which] (float v) {
+            if (auto* c = s.stepClip()) { auto p = c->getPattern (0); if (! p.getNote (selCh, selSt)) p.setNote (selCh, selSt, true); }
+            setLaneValue (selCh, selSt, which, v); repaint(); };
+        k->resetTo = which == 3 ? 0.5f : 1.0f;
+        k->text = [this, which] {
+            const float v = laneValue (selCh, selSt, which);
+            return which == 1 ? String ((int) std::round (v * 127)) : which == 2 ? String ((int) std::round (v * 100)) + " %" : String (v * 2.0f, 2) + " st";
+        };
+        k->setTooltip (tip);
+    }
     laneBtn[1].setTooltip ("Velocity per step: drag up and down on a step");
     laneBtn[2].setTooltip ("Chance per step: how often it plays (Elektron's trig probability)");
     laneBtn[3].setTooltip ("Length per step: short blips to long notes");
@@ -79,19 +102,37 @@ void ChannelRack::rebuild()
 
 void ChannelRack::resized()
 {
-    auto head = getLocalBounds().removeFromTop (headH).reduced (10, 8);
+    auto area = getLocalBounds();
+    if (panelOpen) area.removeFromRight (panelW);
+    auto head = area.removeFromTop (headH).reduced (10, 8);
     head.removeFromLeft (nameW + knobW + 10);
-    for (auto* b : { &steps16, &steps32 }) { b->setBounds (head.removeFromLeft (44)); head.removeFromLeft (4); }
-    head.removeFromLeft (12);
-    for (auto* b : { &clear, &random }) { b->setBounds (head.removeFromLeft (76)); head.removeFromLeft (4); }
-    addCh.setBounds (head.removeFromRight (104));
-    head.removeFromRight (16);
-    for (int i = 3; i >= 0; --i) { laneBtn[i].setBounds (head.removeFromRight (i == 1 ? 84 : 72)); head.removeFromRight (2); }
+    for (auto* b : { &steps16, &steps32 }) { b->setBounds (head.removeFromLeft (40)); head.removeFromLeft (4); }
+    head.removeFromLeft (10);
+    for (auto* b : { &clear, &random }) { b->setBounds (head.removeFromLeft (70)); head.removeFromLeft (4); }
+    head.removeFromLeft (10);
+    for (int i = 0; i < 4; ++i) { laneBtn[i].setBounds (head.removeFromLeft (i == 1 ? 80 : 66)); head.removeFromLeft (2); }
+    playlistBtn.setBounds (head.removeFromRight (84));
+    head.removeFromRight (4);
+    panelBtn.setBounds (head.removeFromRight (96));
+    head.removeFromRight (4);
+    addCh.setBounds (head.removeFromRight (96));
 
-    const int n = jmax (1, knobs.size());
-    rowH = jlimit (30, 46, (getHeight() - headH - 8) / n);
+    rowH = 32;
     for (int i = 0; i < knobs.size(); ++i)
-        knobs[i]->setBounds (nameW + 4, headH + i * rowH, knobW, rowH);
+        knobs[i]->setBounds (nameW + 6, headH + i * rowH, knobW - 6, rowH);
+
+    auto p = panelArea().reduced (18, 0);
+    for (auto* k : { &stepVel, &stepChance, &stepLen }) k->setVisible (panelOpen);
+    clearStep.setVisible (panelOpen);
+    if (panelOpen)
+    {
+        auto row = p.withTop (110).withHeight (84);
+        const int kw = row.getWidth() / 3;
+        stepVel.setBounds (row.removeFromLeft (kw));
+        stepChance.setBounds (row.removeFromLeft (kw));
+        stepLen.setBounds (row);
+        clearStep.setBounds (p.withTop (getHeight() - 52).withHeight (32).removeFromLeft (120));
+    }
 }
 
 Rectangle<float> ChannelRack::nameRect (int ch) const
@@ -99,11 +140,10 @@ Rectangle<float> ChannelRack::nameRect (int ch) const
     return { 10.0f, (float) (headH + ch * rowH) + 3.0f, (float) nameW - 10.0f, (float) rowH - 6.0f };
 }
 
-Rectangle<float> ChannelRack::padRect (int ch, int step, int numSteps) const
+Rectangle<float> ChannelRack::padRect (int ch, int step, int) const
 {
-    const float x0 = (float) (nameW + knobW + 14), w = (float) getWidth() - x0 - 12;
-    const float gap = 8.0f, pw = (w - gap * (float) (numSteps / 4 - 1)) / (float) numSteps;
-    return { x0 + (float) step * pw + (float) (step / 4) * gap, (float) (headH + ch * rowH) + 3.0f, pw - 3.0f, (float) rowH - 6.0f };
+    const float x0 = (float) (nameW + knobW + 14);
+    return { x0 + (float) step * stepW + (float) (step / 4) * groupGap, (float) (headH + ch * rowH) + 3.0f, (float) stepW - 3.0f, (float) rowH - 6.0f };
 }
 
 void ChannelRack::paint (Graphics& g)
@@ -143,7 +183,31 @@ void ChannelRack::paint (Graphics& g)
             if ((st / 4) % 2 == 1 && ! on) { g.setColour (Colour (0x0effffff)); g.fillRoundedRectangle (r.expanded (1.5f), 4); }
             const float vel = (float) p.getVelocity (ch, st) / 127.0f;
             if (lane == 0)
-                cap (g, r, on ? (st == now ? 1.0f : 0.55f + 0.35f * (vel < 0 ? 1.0f : vel)) : 0.0f, (uint32) (ch * 64 + st + 7));
+            {
+                cap (g, r, on ? (st == now ? 1.0f : 0.35f + 0.55f * (vel < 0 ? 1.0f : vel)) : 0.0f, (uint32) (ch * 64 + st + 7));
+                if (on)
+                {
+                    /* what was changed on this step, readable at a glance: length as a bar, chance as a number */
+                    const double gate = p.getGate (ch, st);
+                    if (std::abs (gate - 1.0) > 0.01)
+                    {
+                        g.setColour (Colour (0xcc050607));
+                        g.fillRect (r.getX() + 3, r.getBottom() - 4, (float) jlimit (0.1, 1.0, gate / 2.0) * (r.getWidth() - 6), 2.0f);
+                    }
+                    const float chance = p.getProbability (ch, st);
+                    if (chance < 0.995f)
+                    {
+                        g.setColour (Colour (0xff050607));
+                        g.setFont (mono (9.0f));
+                        g.drawText (String ((int) std::round (chance * 100)), r.reduced (2, 1), Justification::topLeft);
+                    }
+                }
+                if (panelOpen && ch == selCh && st == selSt)
+                {
+                    g.setColour (Colours::white.withAlpha (0.9f));
+                    g.drawRoundedRectangle (r.expanded (1.5f), 4.0f, 1.5f);
+                }
+            }
             else
             {
                 /* the lane: a bar per step, the value as its height */
@@ -162,6 +226,37 @@ void ChannelRack::paint (Graphics& g)
             if (st == now && ! on) { g.setColour (GLOW.withAlpha (0.22f)); g.fillRoundedRectangle (r.reduced (2), 3); }
         }
     }
+    paintPanel (g);
+}
+
+void ChannelRack::paintPanel (Graphics& g)
+{
+    using namespace theme;
+    auto a = panelArea();
+    if (a.isEmpty()) return;
+    g.setColour (Colour (0xff0d0f12));
+    g.fillRect (a);
+    g.setColour (LINE);
+    g.drawVerticalLine (a.getX(), 0, (float) getHeight());
+    auto r = a.reduced (18, 0).toFloat();
+    print (g, "STEP", r.withTop (14).withHeight (18), Justification::centredLeft, 11.0f, DIM);
+    auto* c = s.stepClip();
+    const String chName = c != nullptr && c->getChannels()[selCh] != nullptr ? c->getChannels()[selCh]->name.get() : String();
+    print (g, String (selSt + 1) + "  " + chName.toUpperCase(), r.withTop (32).withHeight (28), Justification::centredLeft, 20.0f);
+    print (g, "right-click a step to pick it", r.withTop (62).withHeight (16), Justification::centredLeft, 11.0f, DIM);
+    const char* names[] = { "VELOCITY", "CHANCE", "LENGTH" };
+    for (int i = 0; i < 3; ++i)
+    {
+        auto k = (i == 0 ? stepVel : i == 1 ? stepChance : stepLen).getBounds().toFloat();
+        print (g, names[i], k.withY (k.getY() - 16).withHeight (14), Justification::centred, 10.5f, DIM);
+    }
+    auto locks = r.withTop (230).withHeight (120);
+    g.setColour (LINE);
+    g.drawHorizontalLine ((int) locks.getY(), locks.getX(), locks.getRight());
+    print (g, "SOUND LOCKS", locks.withHeight (30).translated (0, 8), Justification::centredLeft, 11.0f, DIM);
+    print (g, "Lock any knob of the track's instrument to this step: decay, filter, pitch ... each lock shows as a coloured dot on the step.",
+           locks.withTrimmedTop (36), Justification::topLeft, 12.0f, TEXT.withAlpha (0.6f), 4);
+    print (g, "coming next", locks.withTrimmedTop (100).withHeight (16), Justification::centredLeft, 10.5f, GLOW.withAlpha (0.7f));
 }
 
 void ChannelRack::timerCallback()
@@ -199,7 +294,16 @@ void ChannelRack::mouseDown (const MouseEvent& e)
                     repaint();
                     return;
                 }
-                /* right-click clears, left toggles; a drag paints the same value (FL Studio style) */
+                if (e.mods.isPopupMenu())
+                {
+                    /* right-click: pick the step for the step panel */
+                    selCh = ch; selSt = st;
+                    if (! panelOpen) { panelOpen = true; resized(); }
+                    repaint();
+                    return;
+                }
+                selCh = ch; selSt = st;
+                /* left toggles; a drag paints the same value (FL Studio style) */
                 paintValue = e.mods.isPopupMenu() ? 0 : (p.getNote (ch, st) ? 0 : 1);
                 p.setNote (ch, st, paintValue == 1);
                 if (paintValue == 1) preview (ch);
@@ -235,12 +339,12 @@ void ChannelRack::mouseDrag (const MouseEvent& e)
             }
 }
 
-float ChannelRack::laneValue (int ch, int st) const
+float ChannelRack::laneValue (int ch, int st, int which) const
 {
     auto* c = s.stepClip();
     if (c == nullptr) return 0;
     auto p = c->getPattern (0);
-    switch (lane)
+    switch (which)
     {
         case 1:  return jmax (0, p.getVelocity (ch, st)) / 127.0f;
         case 2:  return p.getProbability (ch, st);
@@ -248,12 +352,12 @@ float ChannelRack::laneValue (int ch, int st) const
     }
 }
 
-void ChannelRack::setLaneValue (int ch, int st, float v)
+void ChannelRack::setLaneValue (int ch, int st, int which, float v)
 {
     auto* c = s.stepClip();
     if (c == nullptr) return;
     auto p = c->getPattern (0);
-    switch (lane)
+    switch (which)
     {
         case 1:  p.setVelocity (ch, st, jlimit (1, 127, (int) std::round (v * 127))); break;
         case 2:  p.setProbability (ch, st, jlimit (0.05f, 1.0f, v)); break;
@@ -310,6 +414,8 @@ void ChannelRack::channelMenu (int ch)
 BeatView::BeatView (Session& s, Host& h) : rack (s), playlist (s, h)
 {
     playlist.compact = true;
+    rack.onTogglePlaylist = [this] { showPlaylist = ! showPlaylist; playlist.setVisible (showPlaylist); bar.setVisible (showPlaylist); resized(); };
+    rack.playlistShown = [this] { return showPlaylist; };
     addAndMakeVisible (rack);
     addAndMakeVisible (playlist);
     addAndMakeVisible (bar);
@@ -322,6 +428,7 @@ void BeatView::paint (Graphics& g) { g.fillAll (theme::BG); }
 
 void BeatView::resized()
 {
+    if (! showPlaylist) { rack.setBounds (getLocalBounds()); return; }
     Component* comps[] = { &rack, &bar, &playlist };
     layout.layOutComponents (comps, 3, 0, 0, getWidth(), getHeight(), true, true);
 }

@@ -156,8 +156,22 @@ private:
     /* what the pads show and edit: the steps, or per step (Elektron style) velocity, chance, length */
     CapButton laneBtn[4] { { "STEPS", 46 }, { "VELOCITY", 47 }, { "CHANCE", 48 }, { "LENGTH", 49 } };
     int lane = 0;
-    float laneValue (int ch, int st) const;
-    void setLaneValue (int ch, int st, float v);
+    /* the step panel on the right (Elektron/HERZRASEN style): everything about one step, with room for knobs */
+    CapButton panelBtn { "STEP PANEL", 50 }, playlistBtn { "PLAYLIST", 51 }, clearStep { "CLEAR STEP", 52 };
+    ArtKnob stepVel { 52.0f, 61 }, stepChance { 52.0f, 62 }, stepLen { 52.0f, 63 };
+    bool panelOpen = true;
+    int selCh = 0, selSt = 0;
+    static constexpr int panelW = 300, stepW = 26, groupGap = 6;
+    Rectangle<int> panelArea() const { return panelOpen ? getLocalBounds().removeFromRight (panelW) : Rectangle<int>(); }
+    void paintPanel (Graphics&);
+    float laneValue (int ch, int st, int which) const;
+    void setLaneValue (int ch, int st, int which, float v);
+    float laneValue (int ch, int st) const { return laneValue (ch, st, lane); }
+    void setLaneValue (int ch, int st, float v) { setLaneValue (ch, st, lane, v); }
+public:
+    std::function<void()> onTogglePlaylist;
+    std::function<bool()> playlistShown;
+private:
     int lastStep = -1, paintValue = -1;
     Rectangle<float> padRect (int ch, int step, int numSteps) const;
     Rectangle<float> nameRect (int ch) const;
@@ -261,6 +275,7 @@ public:
 private:
     ChannelRack rack;
     Arrange playlist;
+    bool showPlaylist = true;
     StretchableLayoutManager layout;
     StretchableLayoutResizerBar bar { &layout, 1, false };
 };
