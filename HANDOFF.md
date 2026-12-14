@@ -13,12 +13,15 @@
 - Look v3 (Tom 14.12. 08:50): no textures at all (plain dark like the SWTD plugin studio views), rounded shapes (theme::chamfer now rounds), small transport icons, softer buttons, OpenGL context on the window.
 - Step panel + SOUND LOCKS (Session::setLock/applyLocks: locks become step automation on the BEAT instrument), KIT chooser, knob search. Our drum machines dock their own editor into BEAT (DockedPlugin, tabs D4WN RACK / PLUGIN); native plugin windows don't show in --shot, check in the real app.
 - Agreed plan (14.12.): next 'SWTD Link' via swtd-common - drum machines tell D4WN their voices/steps/knobs, D4WN's rack edits the plugin's pattern both ways, locks per voice; pilot HERZRASEN, then all drum machines in one pass.
+- D4WN MASTER (src/MasterDsp.h, MasterPlugin.h, ui/MasterPage.cpp): Ozone-style chain (low/air EQ, 3-band dynamics, glue, exciter, width with mono bass, maximizer), LISTEN AND MASTER assistant (15 s analysis -> suggestMaster), targets -14/-10/-8 LUFS. Listening ceiling -3 dBFS, exports -1 dBFS (isRendering). tests/master_test.cpp.
+- Sends: FX REVERB / FX DELAY return tracks (AuxSend/AuxReturn), knobs per strip. Sidechain ducking: drag a strip name onto a COMP, or menu "Duck under".
+- Arranger lane under the ruler (te::ArrangerTrack): double-click adds a section, click loops it, right-click duplicate / move earlier/later / rename / delete - moves everything inside. Shot test option `arranger`.
 - Pushing straight to main while there is no release (no automerge/auto-release yet).
 
 ## Open / next
 - Tom tests the Windows build (Actions -> newest green run -> artifact D4WN-windows).
 - Bug relay: Tom creates the webhook; deploy worker; set repo variable BUG_RELAY and pass it in build.yml.
-- Week plan (docs/ROADMAP.md): modulation on any parameter (Bitwig), chord/arranger track, sends + VCA + sidechain by drag, gate on VOICE input, STR34M1X phone link in MASTERING, H4ND, song time machine, plugin scanning out of process.
+- Week plan (docs/ROADMAP.md): modulation on any parameter (Bitwig), chord track, VCA, SWTD Link pilot HERZRASEN, zones in all views, mastering reference mode, gate on VOICE input, STR34M1X phone link in MASTERING, H4ND, song time machine, plugin scanning out of process.
 - Before first release: automerge/auto-release workflows (from SCHALL-RAUM), first release with [major] only if wanted, Windows/Mac packaging (.pkg), homepage card, manual.
 
 ## Build
