@@ -101,6 +101,18 @@ public:
     static bool isHiddenPlugin (const te::Plugin&);   /* strip + safety: not shown as inserts */
     Colour colourOf (te::AudioTrack&) const;
 
+    /* SOUND LOCKS (Elektron's parameter locks): a knob of the BEAT track's instrument set to its own value on one
+       step. Stored with the pattern, played as step automation written onto the parameter. */
+    te::Plugin* beatInstrument() const;                               /* the BEAT track's sound source */
+    void setBeatInstrument (const PluginDescription*);                /* null: back to the built-in kit */
+    struct Lock { int ch, st; String param; float value; };          /* value 0..1 of the parameter's range */
+    Array<Lock> locks() const;
+    std::optional<float> lockAt (int ch, int st, const String& param) const;
+    void setLock (int ch, int st, const String& param, float value);
+    void removeLock (int ch, int st, const String& param);
+    void removeLocks (int ch, int st);
+    void applyLocks();
+
     void changed() { sendChangeMessage(); }
 
 private:

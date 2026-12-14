@@ -747,3 +747,140 @@ int Session::importW1r3d (const File& f, const Array<var>& library)
         }
     return added;
 }
+
+/* ------------------------------------------------------------------------------- sound locks --- */
+static const Identifier locksID ("D4WN_LOCKS"), lockID ("LOCK"), baseID ("BASES");
+
+te::Plugin* Session::beatInstrument() const
+{
+    if (auto* t = beatTrack())
+        for (auto* p : t->pluginList)
+            if (p->isSynth() || dynamic_cast<te::SamplerPlugin*> (p) != nullptr) return p;
+    return nullptr;
+}
+
+void Session::setBeatInstrument (const PluginDescription* d)
+{
+    auto* t = beatTrack();
+    if (t == nullptr) return;
+    if (auto* old = beatInstrument()) old->deleteFromParent();
+    te::Plugin::Ptr p;
+    if (d != nullptr) p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d);
+    if (p != nullptr) t->pluginList.insertPlugin (p, 0, nullptr);
+    else
+    {
+        /* the built-in kit again */
+        auto kit = drumKit();
+        if (auto sp = edit->getPluginCache().createNewPlugin (te::SamplerPlugin::xmlTypeName, {}))
+            if (auto* sampler = dynamic_cast<te::SamplerPlugin*> (sp.get()))
+            {
+                for (int i = 0; i < 8; ++i)
+                {
+                    sampler->addSound (kit[i].getFullPathName(), drumName (i), 0.0, 0.0, 1.0f);
+                    sampler->setSoundParams (i, kitNotes[i], kitNotes[i], kitNotes[i]);
+                }
+                t->pluginList.insertPlugin (sp, 0, nullptr);
+            }
+    }
+    applyLocks();
+    changed();
+}
+
+static ValueTree lockTree (te::StepClip* c)
+{
+    if (c == nullptr) return {};
+    return c->state.getOrCreateChildWithName (locksID, nullptr);
+}
+
+Array<Session::Lock> Session::locks() const
+{
+    Array<Lock> out;
+    for (auto l : lockTree (stepClip()))
+        if (l.hasType (lockID))
+            out.add ({ (int) l["ch"], (int) l["st"], l["param"].toString(), (float) l["value"] });
+    return out;
+}
+
+std::optional<float> Session::lockAt (int ch, int st, const String& param) const
+{
+    for (auto& l : locks()) if (l.ch == ch && l.st == st && l.param == param) return l.value;
+    return std::nullopt;
+}
+
+void Session::setLock (int ch, int st, const String& param, float value)
+{
+    auto tree = lockTree (stepClip());
+    if (! tree.isValid()) return;
+    /* remember the knob's own value the first time it gets locked: the steps without a lock go back to it */
+    auto bases = tree.getOrCreateChildWithName (baseID, nullptr);
+    if (! bases.hasProperty (param))
+        if (auto* inst = beatInstrument())
+            for (auto* ap : inst->getAutomatableParameters())
+                if (ap->paramID == param)
+                {
+                    auto r = ap->getValueRange();
+                    bases.setProperty (param, (ap->getCurrentBaseValue() - r.getStart()) / jmax (0.0001f, r.getLength()), nullptr);
+                }
+    for (auto l : tree)
+        if (l.hasType (lockID) && (int) l["ch"] == ch && (int) l["st"] == st && l["param"].toString() == param)
+        { l.setProperty ("value", jlimit (0.0f, 1.0f, value), nullptr); applyLocks(); return; }
+    ValueTree l (lockID);
+    l.setProperty ("ch", ch, nullptr).setProperty ("st", st, nullptr).setProperty ("param", param, nullptr).setProperty ("value", jlimit (0.0f, 1.0f, value), nullptr);
+    tree.appendChild (l, nullptr);
+    applyLocks();
+}
+
+void Session::removeLock (int ch, int st, const String& param)
+{
+    auto tree = lockTree (stepClip());
+    for (int i = tree.getNumChildren(); --i >= 0;)
+    {
+        auto l = tree.getChild (i);
+        if (l.hasType (lockID) && (int) l["ch"] == ch && (int) l["st"] == st && (param.isEmpty() || l["param"].toString() == param))
+            tree.removeChild (i, nullptr);
+    }
+    applyLocks();
+}
+
+void Session::removeLocks (int ch, int st) { removeLock (ch, st, {}); }
+
+/* the locks become automation on the instrument: the locked value for the length of its step, the knob's own
+   value everywhere else, repeated over the whole pattern clip */
+void Session::applyLocks()
+{
+    auto* inst = beatInstrument();
+    auto* clip = stepClip();
+    if (inst == nullptr || clip == nullptr) return;
+    auto tree = lockTree (clip);
+    auto bases = tree.getChildWithName (baseID);
+    auto all = locks();
+    auto& ts = edit->tempoSequence;
+    auto p = clip->getPattern (0);
+    const double stepLen = p.getNoteLength().inBeats();
+    const int nSteps = jmax (1, p.getNumNotes());
+    const double clipStart = clip->getStartBeat().inBeats(), clipLen = clip->getLengthInBeats().inBeats();
+
+    for (auto* ap : inst->getAutomatableParameters())
+    {
+        auto& curve = ap->getCurve();
+        const bool locked = std::any_of (all.begin(), all.end(), [ap] (auto& l) { return l.param == ap->paramID; });
+        if (! locked) { if (bases.hasProperty (ap->paramID)) { curve.clear (nullptr); bases.removeProperty (ap->paramID, nullptr); } continue; }
+        auto r = ap->getValueRange();
+        auto toVal = [r] (float n) { return r.getStart() + n * r.getLength(); };
+        const float base = toVal ((float) bases.getProperty (ap->paramID, 0.5f));
+        curve.clear (nullptr);
+        const double eps = 0.001;
+        curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (clipStart)), base, 0.0f, nullptr);
+        for (double rep = 0; rep < clipLen - 1e-6; rep += stepLen * nSteps)
+            for (auto& l : all)
+            {
+                if (l.param != ap->paramID) continue;
+                const double b0 = clipStart + rep + l.st * stepLen, b1 = b0 + stepLen;
+                if (b0 >= clipStart + clipLen) continue;
+                curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (jmax (clipStart, b0 - eps))), base, 0.0f, nullptr);
+                curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (b0)), toVal (l.value), 0.0f, nullptr);
+                curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (b1 - eps)), toVal (l.value), 0.0f, nullptr);
+                curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (b1)), base, 0.0f, nullptr);
+            }
+    }
+}

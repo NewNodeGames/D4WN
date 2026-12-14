@@ -228,10 +228,10 @@ void ArtKnob::paint (Graphics& g)
     if (text) { g.setColour (theme::DIM); g.setFont (theme::mono (10.0f)); g.drawText (text(), b.removeFromBottom (11), Justification::centred); }
 }
 
-void ArtKnob::mouseDown (const MouseEvent&) { start = get ? get() : 0.0f; }
+void ArtKnob::mouseDown (const MouseEvent& e) { if (e.mods.isPopupMenu() && onRightClick) { onRightClick(); repaint(); return; } start = get ? get() : 0.0f; }
 void ArtKnob::mouseDrag (const MouseEvent& e)
 {
-    if (! set) return;
+    if (! set || e.mods.isPopupMenu()) return;
     const float sens = e.mods.isShiftDown() ? 600.0f : 150.0f;
     set (jlimit (0.0f, 1.0f, start - (float) e.getDistanceFromDragStartY() / sens));
     repaint();

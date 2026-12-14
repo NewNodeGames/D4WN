@@ -90,6 +90,29 @@ private:
             if (args[5] == "start") v.askMode();
             if (args[5] == "voice") { v.session.setupSong (Session::voice | Session::synths, Session::Mode::beginner); v.applyMode(); v.setView (args[2].getIntValue()); }
             if (args[5] == "bug") v.reportBug();
+            if (auto kit = SystemStats::getEnvironmentVariable ("D4WN_KIT", {}); kit.isNotEmpty())
+            {
+                auto& pm = engine->getPluginManager();
+                OwnedArray<PluginDescription> found;
+                for (auto* f : pm.pluginFormatManager.getFormats())
+                    if (f->getName() == "VST3") pm.knownPluginList.scanAndAddFile (kit, true, found, *f);
+                if (! found.isEmpty())
+                {
+                    v.session.setBeatInstrument (found[0]);
+                    if (auto* inst = v.session.beatInstrument())
+                    {
+                        auto params = inst->getAutomatableParameters();
+                        std::printf ("kit %s: %d knobs\n", inst->getName().toRawUTF8(), params.size());
+                        if (params.size() > 3)
+                        {
+                            v.session.setLock (0, 0, params[0]->paramID, 0.9f);
+                            v.session.setLock (0, 0, params[2]->paramID, 0.2f);
+                            v.session.setLock (1, 4, params[1]->paramID, 0.3f);
+                            std::printf ("automation points on knob 1: %d\n", params[0]->getCurve().getNumPoints());
+                        }
+                    }
+                }
+            }
             if (args.contains ("live"))
                 for (auto* t : v.session.tracks())
                 {

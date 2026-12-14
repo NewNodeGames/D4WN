@@ -64,6 +64,7 @@ public:
     std::function<String()> text;            /* optional readout in the middle */
     float resetTo = 0.5f;
     bool bipolar = false;                    /* arc from the middle (pan) */
+    std::function<void()> onRightClick;
     Colour light = theme::GLOW;
     void paint (Graphics&) override;
     void mouseDown (const MouseEvent&) override;

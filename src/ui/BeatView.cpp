@@ -2,6 +2,8 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Views.h"
 
+using namespace theme;
+
 /* =========================================================================== ChannelRack === */
 ChannelRack::ChannelRack (Session& se) : s (se)
 {
@@ -43,7 +45,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     playlistBtn.isOn = [this] { return playlistShown && playlistShown(); };
     playlistBtn.onClick = [this] { if (onTogglePlaylist) onTogglePlaylist(); };
     playlistBtn.setTooltip ("Show or hide the playlist below");
-    clearStep.onClick = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).setNote (selCh, selSt, false); repaint(); } };
+    clearStep.onClick = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).setNote (selCh, selSt, false); s.removeLocks (selCh, selSt); repaint(); } };
     struct K { ArtKnob* k; int which; const char* tip; };
     for (auto [k, which, tip] : { K { &stepVel, 1, "Velocity of this step" }, K { &stepChance, 2, "Chance: how often this step plays" }, K { &stepLen, 3, "Length of this step" } })
     {
@@ -59,6 +61,43 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         };
         k->setTooltip (tip);
     }
+    for (int i = 0; i < 9; ++i)
+    {
+        auto* k = lockKnobs.add (new ArtKnob (40.0f, (uint32) (1200 + i)));
+        addAndMakeVisible (k);
+        k->get = [this, i] {
+            auto* ap = lockParam (i);
+            if (ap == nullptr) return 0.0f;
+            if (auto v = s.lockAt (selCh, selSt, ap->paramID)) return *v;
+            auto r = ap->getValueRange();
+            return (ap->getCurrentBaseValue() - r.getStart()) / jmax (0.0001f, r.getLength());
+        };
+        k->set = [this, i] (float v) { if (auto* ap = lockParam (i)) { s.setLock (selCh, selSt, ap->paramID, v); repaint(); } };
+        k->onRightClick = [this, i] { if (auto* ap = lockParam (i)) { s.removeLock (selCh, selSt, ap->paramID); repaint(); } };
+        k->text = [this, i] { auto* ap = lockParam (i); return ap != nullptr && s.lockAt (selCh, selSt, ap->paramID) ? String ("LOCK") : String(); };
+        k->setTooltip ("Turn: lock this knob on the step  |  right-click: remove the lock  |  double-click: back to the middle");
+    }
+    for (auto* b : { &kitBtn, &pagePrev, &pageNext }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+    kitBtn.onClick = [this] {
+        PopupMenu m;
+        m.addItem ("D4WN kit (built-in)", [this] { s.setBeatInstrument (nullptr); lockPage = 0; resized(); repaint(); });
+        auto swtd = s.swtdInstruments();
+        if (! swtd.isEmpty()) m.addSectionHeader ("SWTD DRUM MACHINES AND SYNTHS");
+        for (auto& d : swtd) m.addItem (d.name, [this, d] { s.setBeatInstrument (&d); lockPage = 0; resized(); repaint(); });
+        if (swtd.isEmpty()) m.addItem ("No SWTD instruments found yet (P0RT4L installs them)", false, false, [] {});
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (kitBtn));
+    };
+    addAndMakeVisible (lockSearch);
+    lockSearch.setFont (font (13.0f, false));
+    lockSearch.setTextToShowWhenEmpty ("Find a knob, e.g. BD, decay, filter ...", DIM);
+    lockSearch.setColour (TextEditor::backgroundColourId, WELL);
+    lockSearch.setColour (TextEditor::outlineColourId, LINE_HI);
+    lockSearch.setColour (TextEditor::focusedOutlineColourId, GLOW);
+    lockSearch.setIndents (6, 4);
+    lockSearch.onTextChange = [this] { lockPage = 0; resized(); repaint(); };
+    kitBtn.setTooltip ("What plays the BEAT track: the built-in kit or one of our drum machines (then its knobs can be locked per step)");
+    pagePrev.onClick = [this] { lockPage = jmax (0, lockPage - 1); resized(); repaint(); };
+    pageNext.onClick = [this] { if ((lockPage + 1) * 9 < lockList().size()) ++lockPage; resized(); repaint(); };
     laneBtn[1].setTooltip ("Velocity per step: drag up and down on a step");
     laneBtn[2].setTooltip ("Chance per step: how often it plays (Elektron's trig probability)");
     laneBtn[3].setTooltip ("Length per step: short blips to long notes");
@@ -132,7 +171,28 @@ void ChannelRack::resized()
         stepChance.setBounds (row.removeFromLeft (kw));
         stepLen.setBounds (row);
         clearStep.setBounds (p.withTop (getHeight() - 52).withHeight (32).removeFromLeft (120));
+        auto lk = p.withTop (lockSectionY());
+        auto kitRow = lk.removeFromTop (30);
+        pageNext.setBounds (kitRow.removeFromRight (28));
+        kitRow.removeFromRight (2);
+        pagePrev.setBounds (kitRow.removeFromRight (28));
+        kitRow.removeFromRight (8);
+        kitBtn.setBounds (kitRow);
+        lk.removeFromTop (6);
+        lockSearch.setBounds (lk.removeFromTop (28));
+        lk.removeFromTop (24);
+        const int cw = lk.getWidth() / 3;
+        for (int i = 0; i < 9; ++i)
+        {
+            auto* k = lockKnobs[i];
+            auto cellR = Rectangle<int> (lk.getX() + (i % 3) * cw, lk.getY() + (i / 3) * 78, cw, 62);
+            k->setBounds (cellR.withTrimmedTop (0).withHeight (52));
+            k->setVisible (lockParam (i) != nullptr && cellR.getBottom() < getHeight() - 60);
+        }
     }
+    else for (auto* k : lockKnobs) k->setVisible (false);
+    for (auto* b : { &kitBtn, &pagePrev, &pageNext }) b->setVisible (panelOpen);
+    lockSearch.setVisible (panelOpen && s.beatInstrument() != nullptr && s.beatInstrument()->getNumAutomatableParameters() > 0);
 }
 
 Rectangle<float> ChannelRack::nameRect (int ch) const
@@ -157,6 +217,7 @@ void ChannelRack::paint (Graphics& g)
     auto p = c->getPattern (0);
     const int nSteps = p.getNumNotes();
     auto& chans = c->getChannels();
+    const auto allLocks = s.locks();
 
     /* the step under the playhead */
     int now = -1;
@@ -201,6 +262,21 @@ void ChannelRack::paint (Graphics& g)
                         g.setFont (mono (9.0f));
                         g.drawText (String ((int) std::round (chance * 100)), r.reduced (2, 1), Justification::topLeft);
                     }
+                }
+                if (on)
+                {
+                    /* one dot per sound lock, in its knob's colour */
+                    int dots = 0;
+                    if (auto* inst = s.beatInstrument())
+                        for (auto& l : allLocks)
+                            if (l.ch == ch && l.st == st && dots < 3)
+                            {
+                                int pi = 0;
+                                for (auto* ap : inst->getAutomatableParameters()) { if (ap->paramID == l.param) break; ++pi; }
+                                g.setColour (lockColour (pi));
+                                g.fillEllipse (r.getRight() - 6.0f - (float) dots * 5.0f, r.getY() + 3.0f, 4.0f, 4.0f);
+                                ++dots;
+                            }
                 }
                 if (panelOpen && ch == selCh && st == selSt)
                 {
@@ -250,13 +326,53 @@ void ChannelRack::paintPanel (Graphics& g)
         auto k = (i == 0 ? stepVel : i == 1 ? stepChance : stepLen).getBounds().toFloat();
         print (g, names[i], k.withY (k.getY() - 16).withHeight (14), Justification::centred, 10.5f, DIM);
     }
-    auto locks = r.withTop (230).withHeight (120);
+    auto locks = r.withTop ((float) lockSectionY() - 10);
     g.setColour (LINE);
     g.drawHorizontalLine ((int) locks.getY(), locks.getX(), locks.getRight());
-    print (g, "SOUND LOCKS", locks.withHeight (30).translated (0, 8), Justification::centredLeft, 11.0f, DIM);
-    print (g, "Lock any knob of the track's instrument to this step: decay, filter, pitch ... each lock shows as a coloured dot on the step.",
-           locks.withTrimmedTop (36), Justification::topLeft, 12.0f, TEXT.withAlpha (0.6f), 4);
-    print (g, "coming next", locks.withTrimmedTop (100).withHeight (16), Justification::centredLeft, 10.5f, GLOW.withAlpha (0.7f));
+    auto* inst = s.beatInstrument();
+    kitBtn.text = "KIT: " + (inst != nullptr ? inst->getName().toUpperCase() : String ("NONE"));
+    print (g, "SOUND LOCKS", Rectangle<float> (locks.getX(), (float) lockSectionY() + 32, 140, 16), Justification::centredLeft, 10.5f, DIM);
+    const int nParams = inst != nullptr ? inst->getNumAutomatableParameters() : 0;
+    if (nParams == 0)
+        print (g, "Pick one of our drum machines as KIT: then every knob of it can be locked to a step, and the locks show as coloured dots.",
+               locks.withTop ((float) lockSectionY() + 56).withHeight (80), Justification::topLeft, 12.0f, TEXT.withAlpha (0.6f), 4);
+    else
+    {
+        print (g, "PAGE " + String (lockPage + 1) + "/" + String (jmax (1, (lockList().size() + 8) / 9)), Rectangle<float> (locks.getRight() - 90, (float) lockSectionY() + 32, 90, 16), Justification::centredRight, 10.0f, DIM);
+        for (int i = 0; i < 9; ++i)
+        {
+            auto* k = lockKnobs[i];
+            auto* ap = lockParam (i);
+            if (ap == nullptr || ! k->isVisible()) continue;
+            const bool locked = s.lockAt (selCh, selSt, ap->paramID).has_value();
+            k->light = locked ? lockColour (inst->getAutomatableParameters().indexOf (ap)) : DIM;
+            auto kb = k->getBounds().toFloat();
+            print (g, ap->getParameterShortName (12).toUpperCase(), kb.withY (kb.getBottom()).withHeight (13), Justification::centred, 9.5f, locked ? TEXT : DIM);
+        }
+    }
+}
+
+Array<te::AutomatableParameter*> ChannelRack::lockList() const
+{
+    Array<te::AutomatableParameter*> out;
+    auto* inst = s.beatInstrument();
+    if (inst == nullptr) return out;
+    const String q = lockSearch.getText().trim();
+    for (auto* ap : inst->getAutomatableParameters())
+        if (q.isEmpty() || ap->getParameterName().containsIgnoreCase (q)) out.add (ap);
+    /* knobs that are already locked somewhere come first */
+    auto all = s.locks();
+    std::stable_sort (out.begin(), out.end(), [&all] (auto* a, auto* b) {
+        auto has = [&all] (auto* p) { return std::any_of (all.begin(), all.end(), [p] (auto& l) { return l.param == p->paramID; }); };
+        return has (a) && ! has (b); });
+    return out;
+}
+
+te::AutomatableParameter* ChannelRack::lockParam (int i) const
+{
+    auto list = lockList();
+    const int idx = lockPage * 9 + i;
+    return idx < list.size() ? list[idx] : nullptr;
 }
 
 void ChannelRack::timerCallback()

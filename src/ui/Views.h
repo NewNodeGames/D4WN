@@ -159,6 +159,14 @@ private:
     /* the step panel on the right (Elektron/HERZRASEN style): everything about one step, with room for knobs */
     CapButton panelBtn { "STEP PANEL", 50 }, playlistBtn { "PLAYLIST", 51 }, clearStep { "CLEAR STEP", 52 };
     ArtKnob stepVel { 52.0f, 61 }, stepChance { 52.0f, 62 }, stepLen { 52.0f, 63 };
+    OwnedArray<ArtKnob> lockKnobs;                     /* 9 per page: the instrument's knobs, locked per step */
+    CapButton kitBtn { "KIT", 53 }, pagePrev { "<", 54 }, pageNext { ">", 55 };
+    int lockPage = 0;
+    TextEditor lockSearch;
+    te::AutomatableParameter* lockParam (int i) const;
+    Array<te::AutomatableParameter*> lockList() const;   /* the instrument's knobs matching the search */
+    int lockSectionY() const { return 214; }
+    static Colour lockColour (int paramIndex) { return theme::trackColour (paramIndex + 2); }
     bool panelOpen = true;
     int selCh = 0, selSt = 0;
     static constexpr int panelW = 300, stepW = 26, groupGap = 6;
