@@ -22,10 +22,37 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
                     editor = std::make_unique<GenericAudioProcessorEditor> (*pi);
 
                 addAndMakeVisible (*editor);
+                fitToScreen();
             }
         }
 
         resizeToFitEditor (true);
+    }
+
+    /* a plugin bigger than the screen (a laptop, or a big size saved in another DAW) opens smaller, same shape:
+       resizable editors get a new size, the others are scaled */
+    void fitToScreen()
+    {
+        if (editor == nullptr) return;
+        const auto* d = Desktop::getInstance().getDisplays().getDisplayForPoint (Desktop::getMousePosition());
+        if (d == nullptr) d = Desktop::getInstance().getDisplays().getPrimaryDisplay();
+        if (d == nullptr) return;
+        const float maxW = (float) d->userArea.getWidth() * 0.85f, maxH = (float) d->userArea.getHeight() * 0.85f - 40.0f;
+        const float w = (float) editor->getWidth(), h = (float) editor->getHeight();
+        if (w <= maxW && h <= maxH) return;
+        const float k = jmin (maxW / w, maxH / h);
+        if (editor->isResizable())
+        {
+            int nw = roundToInt (w * k), nh = roundToInt (h * k);
+            if (auto* c = editor->getConstrainer())
+            {
+                nw = jmax (nw, c->getMinimumWidth());
+                nh = jmax (nh, c->getMinimumHeight());
+            }
+            editor->setSize (nw, nh);
+            if ((float) editor->getWidth() <= maxW + 1 && (float) editor->getHeight() <= maxH + 1) return;
+        }
+        editor->setScaleFactor (k);   /* fixed-size editors: the plugin draws itself smaller */
     }
 
     bool allowWindowResizing() override { return false; }

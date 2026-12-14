@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Plugin windows never open bigger than the screen: on a laptop (or after a big size saved in another DAW) they open at most 85 % of it, same shape
 - Instrument shelf: black square tiles, three in a row, the code and name in SWTD dot type in the instrument's colour
 - SETUP > When you stop: back to the start (default, the loop's start when looping), back to where PLAY began, or stay
 - Controller PLAY stops when the song plays (for controllers without a STOP button, like the Launchkey Mini)
