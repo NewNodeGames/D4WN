@@ -213,6 +213,11 @@ public:
     void surfaceScan();
     void surfaceTick();
     void surfaceRelearn();
+    int onStopMode() const;            /* 0: back to the start (default), 1: back to where PLAY began, 2: stay */
+    void setOnStopMode (int);
+    void startPlay();
+    void stopPlay();
+    te::TimePosition playStartedAt;
     void launchkeyHandshake();
     void teachTransport (int which);   /* 1 play, 2 stop, 3 rec, 4 loop: the next button pressed */
     void surfaceOff();

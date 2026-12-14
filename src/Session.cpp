@@ -506,18 +506,43 @@ void Session::addEffect (te::AudioTrack& t, const PluginDescription& d)
 }
 
 /* ------------------------------------------------------------------------------- transport --- */
+/* what STOP does with the playhead (SETUP): back to the start (or the loop's start), back to where PLAY began, or stay */
+static PropertiesFile& playSettings()
+{
+    static PropertiesFile f (File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("playback.txt"), {});
+    return f;
+}
+int Session::onStopMode() const { return playSettings().getIntValue ("onStop", 0); }
+void Session::setOnStopMode (int m) { playSettings().setValue ("onStop", jlimit (0, 2, m)); }
+
+void Session::startPlay()
+{
+    auto& tr = edit->getTransport();
+    playStartedAt = tr.getPosition();
+    tr.play (false);
+}
+
+void Session::stopPlay()
+{
+    auto& tr = edit->getTransport();
+    tr.stop (false, false);
+    const int m = onStopMode();
+    if (m == 0) tr.setPosition (tr.looping.get() ? tr.getLoopRange().getStart() : te::TimePosition());
+    else if (m == 1) tr.setPosition (playStartedAt);
+}
+
 void Session::togglePlay()
 {
     auto& tr = edit->getTransport();
-    if (tr.isPlaying()) tr.stop (false, false);
-    else tr.play (false);
+    if (tr.isPlaying()) stopPlay();
+    else startPlay();
     changed();
 }
 
 void Session::stop()
 {
     auto& tr = edit->getTransport();
-    if (tr.isPlaying()) tr.stop (false, false);
+    if (tr.isPlaying()) stopPlay();
     else tr.setPosition (0s);   /* stop again: back to the start */
     changed();
 }
@@ -525,7 +550,7 @@ void Session::stop()
 void Session::toggleRecord()
 {
     auto& tr = edit->getTransport();
-    if (tr.isRecording()) tr.stop (false, false);
+    if (tr.isRecording()) stopPlay();
     else tr.record (false);
     changed();
 }
@@ -2013,8 +2038,8 @@ void Session::surfaceTick()
     if (const int tcmd = surface::Shared::get().transport.exchange (0); tcmd != 0)
     {
         auto& tr = edit->getTransport();
-        if (tcmd == 1) { if (tr.isPlaying()) tr.stop (false, false); else tr.play (false); }   /* PLAY is also STOP (Launchkey Mini has no STOP) */
-        else if (tcmd == 2) tr.stop (false, false);
+        if (tcmd == 1) { if (tr.isPlaying()) stopPlay(); else startPlay(); }   /* PLAY is also STOP (Launchkey Mini has no STOP) */
+        else if (tcmd == 2) { if (tr.isPlaying()) stopPlay(); else tr.setPosition (te::TimePosition()); }
         else if (tcmd == 3) toggleRecord();
         else if (tcmd == 4) tr.looping = ! tr.looping.get();
         changed();
