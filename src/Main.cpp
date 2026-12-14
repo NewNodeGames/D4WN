@@ -54,6 +54,50 @@ public:
         }
         if (args[0] == "--shot") { shot (args); return; }
         if (args[0] == "--render") { render (args); return; }
+        if (args[0] == "--export")   /* the in-app export path: song + stems + bounce, on the render thread */
+        {
+            int code = 1;
+            {
+                Session s (*engine);
+                s.setupSong (Session::beats | Session::synths, Session::Mode::pro);
+                s.revealExports = false;
+                const File dir (File::getCurrentWorkingDirectory().getChildFile (args[1]));
+                dir.deleteRecursively();
+                if (SystemStats::getEnvironmentVariable ("D4WN_BLOCK", {}).isNotEmpty())
+                {
+                    dir.createDirectory();
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        auto p = s.renderParamsFor (dir.getChildFile ("block" + String (k) + ".wav"), k == 0, k == 0 ? nullptr : s.tracks()[k - 1]);
+                        te::Renderer::renderToFile ("x", p);
+                    }
+                }
+                else if (SystemStats::getEnvironmentVariable ("D4WN_TWICE", {}).isNotEmpty()) { s.exportSong (dir.getChildFile ("a.wav")); s.exportSong (dir.getChildFile ("b.wav")); }
+                else if (SystemStats::getEnvironmentVariable ("D4WN_STEMS_ONLY", {}).isEmpty()) s.exportSong (dir.getChildFile ("song.wav"));
+                if (SystemStats::getEnvironmentVariable ("D4WN_TWICE", {}).isEmpty())
+                {
+                    s.exportStems (dir.getChildFile ("stems"));
+                    if (auto* t = s.tracks()[1]) s.bounceInPlace (*t);
+                }
+                const auto start = Time::getMillisecondCounter();
+                while (s.exporting() && Time::getMillisecondCounter() - start < 120000)
+                    MessageManager::getInstance()->runDispatchLoopUntil (50);
+                MessageManager::getInstance()->runDispatchLoopUntil (200);
+                AudioFormatManager fm; fm.registerBasicFormats();
+                for (auto& f : dir.findChildFiles (File::findFiles, true, "*.wav"))
+                {
+                    std::unique_ptr<AudioFormatReader> rd (fm.createReaderFor (f));
+                    float lo = 0, hi = 0;
+                    if (rd) { Range<float> r[2]; rd->readMaxLevels (0, rd->lengthInSamples, r, (int) jmin (2u, rd->numChannels)); lo = r[0].getStart(); hi = r[0].getEnd(); }
+                    std::printf ("%s: %.1f s, peak %.3f\n", f.getFileName().toRawUTF8(), rd ? rd->lengthInSamples / rd->sampleRate : 0.0, rd ? jmax (-lo, hi) : 0.0f);
+                }
+                std::printf ("tracks after bounce: %d, original muted: %d\n", s.tracks().size(), s.tracks()[1] != nullptr && s.tracks()[1]->isMuted (false));
+                code = dir.getChildFile ("song.wav").existsAsFile() ? 0 : 1;
+            }
+            setApplicationReturnValue (code);
+            quit();
+            return;
+        }
         window = std::make_unique<Window> (*engine);
     }
 

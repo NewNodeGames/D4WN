@@ -20,6 +20,8 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.onChords = [this] { chordBarShown = ! chordBarShown; resized(); };
     top.chordsShown = [this] { return chordBarShown; };
     top.onSave = [this] { saveSong (false); };
+    top.onSaveAs = [this] { saveSong (true); };
+    top.onExport = [this] (bool stems) { exportDialog (stems); };
     top.onOpen = [this] { whenSaved ([this] {
         chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn");
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& f) {
@@ -247,6 +249,24 @@ void MainView::saveSong (bool askName, std::function<void()> then)
                           });
 }
 
+void MainView::exportDialog (bool stems)
+{
+    const auto name = session.isUntitled() ? String ("My song") : session.file.getFileNameWithoutExtension();
+    const auto dir = File::getSpecialLocation (File::userMusicDirectory).getChildFile ("D4WN");
+    dir.createDirectory();
+    if (stems)
+    {
+        chooser = std::make_unique<FileChooser> ("A folder for the stems", dir);
+        chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [this, name] (const FileChooser& f) {
+            if (f.getResult() != File()) session.exportStems (f.getResult().getChildFile (name + " stems"));
+        });
+        return;
+    }
+    chooser = std::make_unique<FileChooser> ("Export the song", dir.getChildFile (name + ".wav"), "*.wav");
+    chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting,
+                          [this] (const FileChooser& f) { if (f.getResult() != File()) session.exportSong (f.getResult()); });
+}
+
 void MainView::whenSaved (std::function<void()> then)
 {
     if (! session.unsaved()) { then(); return; }
@@ -328,8 +348,11 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress::F5Key) { setView (4); return true; }
     if (k == KeyPress::F6Key) { chordBarShown = ! chordBarShown; resized(); top.repaint(); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
+    if (k.getTextCharacter() == 'c' && ! k.getModifiers().isAnyModifierKeyDown()) { session.edit->clickTrackEnabled = ! session.edit->clickTrackEnabled.get(); top.repaint(); return true; }
+    if (k.getTextCharacter() == 't' && ! k.getModifiers().isAnyModifierKeyDown()) { top.tap(); return true; }
     if (k == KeyPress ('s', ModifierKeys::commandModifier, 0)) { saveSong (false); return true; }
     if (k == KeyPress ('s', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { saveSong (true); return true; }
+    if (k == KeyPress ('e', ModifierKeys::commandModifier, 0)) { exportDialog (false); return true; }
     if (k == KeyPress ('z', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().undo(); return true; }
     if (k == KeyPress ('z', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)
         || k == KeyPress ('y', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().redo(); return true; }

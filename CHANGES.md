@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- EXPORT in the FILE menu: the song as WAV with the mastering (Ctrl+E), or stems, one WAV per track; progress in the help line
+- Track menu: duplicate track, bounce to audio (a new audio track, the original muted)
+- Metronome: CLICK button and C key; right-click for count-in, only while recording, accent, volume
+- Tap tempo (T key, or right-click the BPM), half and double time
+- Key editor: the scale lights up (from the CHORD MODE set or a key of your own), ghost notes of the other tracks, move notes into the scale, humanize
 - Controllers work when plugged in: pads play the selected drum machine's voices in order, 8 knobs follow the selected track's most important knobs (cutoff, resonance, envelope ...) with pick-up, no jumps
 - Launchkey MK4 is switched into its DAW mode by itself; MPK mini and nanoKONTROL2 known; any other controller learns its knobs by turning them once (kept per controller)
 - On a SWTD drum machine the knobs follow the last pad hit: its voice's own knobs

@@ -1682,6 +1682,124 @@ void Session::setChordMode (bool on)
 }
 
 
+/* ------------------------------------------------------------------------------- export --- */
+te::Renderer::Parameters Session::renderParams (const File& f, bool master)
+{
+    te::Renderer::Parameters p (*edit);
+    static WavAudioFormat wav;
+    p.audioFormat = &wav;
+    p.bitDepth = master ? 24 : 32;   /* stems and bounces in float: a hot track never clips in the file */
+    p.destFile = f;
+    p.sampleRateForAudio = jmax (44100.0, engine.getDeviceManager().getSampleRate());
+    p.blockSizeForAudio = 512;
+    p.usePlugins = true;
+    p.useMasterPlugins = master;
+    p.checkNodesForAudio = false;   /* an instrument track playing MIDI counts as audio too */
+    /* from the start to the end of the last clip, plus room for reverb and delay tails */
+    auto end = te::toPosition (edit->getLength());
+    if (end <= te::TimePosition::fromSeconds (0.01)) end = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (16));
+    p.time = { te::TimePosition(), end };
+    p.endAllowance = te::TimeDuration::fromSeconds (3.0);
+    return p;
+}
+
+void Session::nextRender()
+{
+    if (renderHandle != nullptr) return;
+    if (renderQueue.empty()) { restoreSolo(); renderHold.reset(); return; }
+    if (renderHold == nullptr) renderHold = std::make_unique<te::Edit::ScopedRenderStatus> (*edit, true);
+    auto job = std::move (renderQueue.front());
+    renderQueue.pop_front();
+    renderLabel = job.label;
+    job.p.destFile.getParentDirectory().createDirectory();
+    job.p.destFile.deleteFile();
+    auto done = job.done;
+    const auto dest = job.p.destFile;
+    if (job.solo.isValid()) soloOnly (job.solo); else restoreSolo();
+    renderHandle = te::EditRenderer::render (job.p, [this, done, dest] (tl::expected<File, std::string> r) {
+        const bool ok = r.has_value();
+        if (! ok) std::fprintf (stderr, "render failed: %s\n", r.error().c_str());
+        MessageManager::callAsync ([this, done, dest, ok] {
+            renderHandle.reset();
+            if (ok && done) done (dest);
+            if (! ok) say ("Export failed: " + dest.getFileName());
+            if (renderQueue.empty() && ok) say ("Done: " + dest.getFileName());
+            /* the finished render lets go of the plugins on the message thread: the next one starts after that */
+            Timer::callAfterDelay (250, [this] { nextRender(); });
+        });
+    });
+}
+
+/* a stem is the whole song with only this track soloed (renders exactly what you hear from it) */
+void Session::soloOnly (te::EditItemID id)
+{
+    if (! soloSaved)
+    {
+        soloBefore.clear(); muteBefore.clear();
+        for (auto* t : tracks()) { if (t->isSolo (false)) soloBefore.add (t->itemID); if (t->isMuted (false)) muteBefore.add (t->itemID); }
+        soloSaved = true;
+    }
+    for (auto* t : tracks()) { t->setSolo (t->itemID == id); if (t->itemID == id) t->setMute (false); }
+}
+
+void Session::restoreSolo()
+{
+    if (! soloSaved) return;
+    for (auto* t : tracks()) { t->setSolo (soloBefore.contains (t->itemID)); t->setMute (muteBefore.contains (t->itemID)); }
+    soloSaved = false;
+}
+
+void Session::cancelExport()
+{
+    renderQueue.clear();
+    if (renderHandle != nullptr) renderHandle->cancel();
+    else renderHold.reset();
+}
+
+void Session::exportSong (const File& f)
+{
+    edit->getTransport().stop (false, true);
+    renderQueue.push_back ({ renderParams (f.withFileExtension ("wav"), true), [this] (const File& out) { if (revealExports) out.revealToUser(); }, "EXPORT" });
+    nextRender();
+}
+
+void Session::exportStems (const File& folder)
+{
+    edit->getTransport().stop (false, true);
+    int n = 0;
+    const int count = tracks().size();
+    for (auto* t : tracks())
+    {
+        ++n;
+        auto p = renderParams (folder.getChildFile (String (n).paddedLeft ('0', 2) + " " + File::createLegalFileName (t->getName()) + ".wav"), false);
+        const bool last = n == count;
+        renderQueue.push_back ({ p, [this, folder, last] (const File&) { if (last && revealExports) folder.revealToUser(); }, "STEM " + t->getName(), t->itemID });
+    }
+    nextRender();
+}
+
+/* Ableton's "bounce to new track": the track as audio on a new track under it, the original muted (nothing lost) */
+void Session::bounceInPlace (te::AudioTrack& t)
+{
+    edit->getTransport().stop (false, true);
+    auto f = file.getParentDirectory().getChildFile ("Bounces").getChildFile (File::createLegalFileName (t.getName()) + " " + Time::getCurrentTime().formatted ("%H%M%S") + ".wav");
+    auto p = renderParams (f, false);
+    const auto id = t.itemID;
+    const auto name = t.getName();
+    renderQueue.push_back ({ p, [this, id, name] (const File& out) {
+        auto* src = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, id));
+        auto nt = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, src), nullptr);
+        if (nt == nullptr) return;
+        nt->setName (name + " AUDIO");
+        ensureChannelStrip (nt->pluginList);
+        nt->insertWaveClip (name, out, { { te::TimePosition(), te::TimeDuration::fromSeconds (jmax (0.1, te::AudioFile (engine, out).getLength())) }, te::TimeDuration() }, false);
+        restoreSolo();
+        if (src != nullptr) src->setMute (true);
+        changed();
+    }, "BOUNCE " + name, id });
+    nextRender();
+}
+
 /* ---------------------------------------------------------------- controller (Surface.h) --- */
 static PropertiesFile& surfaceSettings()
 {
@@ -1817,6 +1935,8 @@ static Array<te::AutomatableParameter*> bestKnobs (te::Plugin* p, const StringAr
 
 void Session::surfaceTick()
 {
+    if (renderHandle != nullptr)
+        say (renderLabel + "  " + String (roundToInt (renderHandle->getProgress() * 100)) + " %" + (renderQueue.empty() ? String() : "  (" + String ((int) renderQueue.size()) + " more)"));
     auto& sf = surface::Shared::get();
     if (! sf.active.load()) return;
     /* learning an unknown controller's knobs */

@@ -194,6 +194,15 @@ public:
     bool chordModeOn() const { return chordmode::Shared::get().on.load(); }
     void placeChordMode();
     /* the plugged-in controller (Surface.h): found by name, knobs follow the selection */
+    /* EXPORT: the song (with mastering), stems (one WAV per track, no mastering) or one track bounced in place.
+       Renders on a background thread, one after the other; progress shows in the help line. */
+    void exportSong (const File& wav);
+    void exportStems (const File& folder);
+    void bounceInPlace (te::AudioTrack&);
+    bool exporting() const { return renderHandle != nullptr || ! renderQueue.empty() || renderHold != nullptr; }
+    void cancelExport();
+    bool revealExports = true;
+    te::Renderer::Parameters renderParamsFor (const File& f, bool master, te::AudioTrack* only) { auto p = renderParams (f, master); if (only != nullptr) p.tracksToDo = te::toBitSet ({ only }); return p; }
     void surfaceScan();
     void surfaceTick();
     void surfaceRelearn();
@@ -201,6 +210,17 @@ public:
     String surfaceName;                       /* empty: none */
     String status;                            /* a short message for the help line ("KNOB 1: CUTOFF 64 %") */
     uint32 statusTime = 0;
+    struct RenderJob { te::Renderer::Parameters p; std::function<void (const File&)> done; String label; te::EditItemID solo; };
+    Array<te::EditItemID> soloBefore, muteBefore;
+    bool soloSaved = false;
+    void soloOnly (te::EditItemID);
+    void restoreSolo();
+    std::deque<RenderJob> renderQueue;
+    std::shared_ptr<te::EditRenderer::Handle> renderHandle;
+    std::unique_ptr<te::Edit::ScopedRenderStatus> renderHold;   /* the edit stays off the audio device for the whole queue */
+    String renderLabel;
+    void nextRender();
+    te::Renderer::Parameters renderParams (const File&, bool master);
     String focusSig;
     Array<te::AutomatableParameter*> focusKnobs;
     std::array<bool, 8> pickedUp {};

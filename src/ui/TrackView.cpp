@@ -348,6 +348,10 @@ void Arrange::mouseDown (const MouseEvent& e)
                 w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
                 w->enterModalState (true, ModalCallbackFunction::create ([this, t, w] (int r) { if (r == 1) { t->setName (w->getTextEditorContents ("n")); s.changed(); } }), true);
             });
+            m.addItem ("Duplicate track", t != s.beatTrack(), false, [this, t] {
+                if (auto nt = s.edit->copyTrack (t, te::TrackInsertPoint (nullptr, t))) { nt->setName (t->getName() + " 2"); s.changed(); }
+            });
+            m.addItem ("Bounce to audio (the original is muted)", ! s.exporting(), false, [this, t] { s.bounceInPlace (*t); });
             m.addSeparator();
             m.addItem ("Delete track", t != s.beatTrack(), false, [this, t] { s.deleteTrack (t); });
             m.showMenuAsync ({});
@@ -606,6 +610,23 @@ te::MidiNote* PianoRoll::noteAt (Point<float> p) const
     return nullptr;
 }
 
+/* the song's scale for the key editor: off, the CHORD MODE set's key, or a key of your own (kept in the song) */
+static int scaleSetting (Session& s) { return (int) s.edit->state.getProperty ("d4wnScale", 100); }
+static bool inScale (Session& s, int note, bool& isRoot)
+{
+    int v = scaleSetting (s), key = 0;
+    bool minor = false;
+    isRoot = false;
+    if (v < 0) return false;
+    if (v == 100) { const auto& set = chordmode::Shared::get().set(); key = set.key; minor = set.minor; }
+    else { key = v % 12; minor = v >= 12; }
+    static const int maj[7] = { 0, 2, 4, 5, 7, 9, 11 }, min[7] = { 0, 2, 3, 5, 7, 8, 10 };
+    const int pc = ((note - key) % 12 + 12) % 12;
+    isRoot = pc == 0;
+    for (int i = 0; i < 7; ++i) if ((minor ? min : maj)[i] == pc) return true;
+    return false;
+}
+
 void PianoRoll::paint (Graphics& g)
 {
     prune();
@@ -638,6 +659,13 @@ void PianoRoll::paint (Graphics& g)
             const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
             g.setColour (black ? Colour (0xff121418) : WELL_HI);
             g.fillRect ((float) a.getX(), noteToY (n), (float) a.getWidth(), noteH);
+            /* the scale's notes lit a little, the root a little more (FL Studio / Ableton style) */
+            bool root = false;
+            if (inScale (s, n, root))
+            {
+                g.setColour (GLOW.withAlpha (root ? 0.11f : 0.065f));
+                g.fillRect ((float) a.getX(), noteToY (n), (float) a.getWidth(), noteH);
+            }
             g.setColour (Colour (pc == 0 ? 0x30ffffff : 0x0cffffff));
             g.drawHorizontalLine ((int) (noteToY (n) + noteH), (float) a.getX(), (float) a.getRight());
         }
@@ -654,6 +682,30 @@ void PianoRoll::paint (Graphics& g)
         g.setColour (Colour (0x70000000));
         g.fillRect (Rectangle<float> (beatToX (len), (float) a.getY(), (float) getWidth(), (float) a.getHeight()));
 
+        /* ghost notes: what the other MIDI clips play at the same time, faint, so parts fit together */
+        if ((bool) s.edit->state.getProperty ("d4wnGhosts", true))
+        {
+            const double cs = beatOf (*s.edit, c->getEditTimeRange().getStart()), ce = cs + c->getLengthInBeats().inBeats();
+            for (auto* t : s.tracks())
+                for (auto* oc0 : t->getClips())
+                {
+                    auto* oc = dynamic_cast<te::MidiClip*> (oc0);
+                    if (oc == nullptr || oc == c) continue;
+                    const double os = beatOf (*s.edit, oc->getEditTimeRange().getStart()), oe = os + oc->getLengthInBeats().inBeats();
+                    if (oe <= cs || os >= ce) continue;
+                    const double off = oc->getOffsetInBeats().inBeats();
+                    for (auto* n : oc->getSequence().getNotes())
+                    {
+                        const double b = os + n->getStartBeat().inBeats() - off;
+                        if (b < os || b >= oe) continue;
+                        Rectangle<float> r (beatToX (b - cs), noteToY (n->getNoteNumber()), jmax (3.0f, (float) n->getLengthBeats().inBeats() * pxPerBeat - 1), noteH - 1);
+                        g.setColour (Colour (0x22ffffff));
+                        g.fillRoundedRectangle (r, 2.0f);
+                        g.setColour (Colour (0x30ffffff));
+                        g.drawRoundedRectangle (r, 2.0f, 0.8f);
+                    }
+                }
+        }
         /* the notes: lit, brighter with velocity */
         for (auto* n : c->getSequence().getNotes())
         {
@@ -922,7 +974,57 @@ void PianoRoll::noteMenu()
         gr.addItem (name, true, grid == g, [this, g] { grid = g; repaint(); });
     m.addSeparator();
     m.addSubMenu ("Grid", gr);
+    PopupMenu sc;
+    static const char* keys[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    const int cur = scaleSetting (s);
+    auto setScale = [this] (int v) { s.edit->state.setProperty ("d4wnScale", v, &s.edit->getUndoManager()); repaint(); };
+    sc.addItem ("Off", true, cur < 0, [setScale] { setScale (-1); });
+    sc.addItem ("Like the CHORD MODE set", true, cur == 100, [setScale] { setScale (100); });
+    PopupMenu majors, minors;
+    for (int k = 0; k < 12; ++k) { majors.addItem (keys[k], true, cur == k, [setScale, k] { setScale (k); }); minors.addItem (String (keys[k]) + "m", true, cur == 12 + k, [setScale, k] { setScale (12 + k); }); }
+    sc.addSubMenu ("Major", majors);
+    sc.addSubMenu ("Minor", minors);
+    m.addSubMenu ("Scale", sc);
+    m.addItem ("Move notes into the scale", any && cur >= 0, false, [this] { fitToScale(); });
+    m.addItem ("Humanize (timing and velocity, a little)", any, false, [this] { humanize(); });
+    m.addItem ("Ghost notes of the other tracks", true, (bool) s.edit->state.getProperty ("d4wnGhosts", true),
+               [this] { s.edit->state.setProperty ("d4wnGhosts", ! (bool) s.edit->state.getProperty ("d4wnGhosts", true), nullptr); repaint(); });
     m.showMenuAsync ({});
+}
+
+void PianoRoll::fitToScale()
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr) return;
+    auto* um = &s.edit->getUndoManager();
+    for (auto* n : sel)
+    {
+        bool r = false;
+        int p = n->getNoteNumber();
+        for (int d = 0; d < 6; ++d)
+        {
+            if (inScale (s, p - d, r)) { p -= d; break; }
+            if (inScale (s, p + d, r)) { p += d; break; }
+        }
+        if (p != n->getNoteNumber()) n->setNoteNumber (jlimit (0, 127, p), um);
+    }
+    repaint();
+}
+
+/* a little life: timing within +-1/64, velocity +-8 - like a player, not a machine */
+void PianoRoll::humanize()
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr) return;
+    auto* um = &s.edit->getUndoManager();
+    Random rnd;
+    for (auto* n : sel)
+    {
+        const double st = jmax (0.0, n->getStartBeat().inBeats() + (rnd.nextDouble() - 0.5) * 0.03125);
+        n->setStartAndLength (te::BeatPosition::fromBeats (st), n->getLengthBeats(), um);
+        n->setVelocity (jlimit (1, 127, n->getVelocity() + rnd.nextInt ({ -8, 9 })), um);
+    }
+    repaint();
 }
 
 double PianoRoll::playheadInClip() const

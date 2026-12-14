@@ -37,7 +37,14 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
 private:
     Session& s;
-    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, loop { "LOOP", 14 }, rewind { "", 15 };
+    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 };
+    Array<double> taps;
+public:
+    void tap();
+    void typeBpm();
+    std::function<void()> onSaveAs;
+    std::function<void (bool stems)> onExport;
+private:
     String toast;
     uint32 toastUntil = 0;
     bool compactLogo = false;
@@ -142,6 +149,8 @@ public:
     void mouseUp (const MouseEvent&) override;
     void mouseMove (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
+    void fitToScale();
+    void humanize();
 private:
     Session& s;
     static constexpr int keyW = 64, headH = 28;
@@ -610,6 +619,7 @@ public:
     void saveSong (bool askName, std::function<void()> then = {});
     void whenSaved (std::function<void()> then);
     void offerRestore();
+    void exportDialog (bool stems);
 private:
     struct SurfaceTimer : Timer
     {

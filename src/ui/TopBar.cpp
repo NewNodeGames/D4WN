@@ -4,7 +4,7 @@
 
 TopBar::TopBar (Session& se) : s (se)
 {
-    for (auto* b : { &play, &stop, &rec, &loop, &rewind, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
+    for (auto* b : { &play, &stop, &rec, &loop, &rewind, &click, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
         addAndMakeVisible (b);
 
     play.icon = CapButton::play; play.text = {};
@@ -15,6 +15,25 @@ TopBar::TopBar (Session& se) : s (se)
     rewind.light = theme::WARN;
     rewind.onClick = [this] { toast = s.catchLastMinutes(); toastUntil = Time::getMillisecondCounter() + 4000; };
     rewind.setTooltip ("R3W1ND: D4WN keeps the last 2 minutes of every input. Played something good without REC? Click to catch it as clips.");
+    /* the metronome: click on/off; right-click for the count-in and when it plays */
+    click.textHeight = 10.0f;
+    click.isOn = [this] { return s.edit->clickTrackEnabled.get(); };
+    click.onClick = [this] { s.edit->clickTrackEnabled = ! s.edit->clickTrackEnabled.get(); };
+    click.onRightClick = [this] {
+        auto& e = *s.edit;
+        PopupMenu m, ci;
+        using C = te::Edit::CountIn;
+        const std::pair<C, const char*> modes[] = { { C::none, "No count-in" }, { C::oneBeat, "1 beat" }, { C::twoBeat, "2 beats" }, { C::oneBar, "1 bar" }, { C::twoBar, "2 bars" } };
+        for (auto& [c, n] : modes) ci.addItem (n, true, e.getCountInMode() == c, [this, c = c] { s.edit->setCountInMode (c); });
+        m.addSubMenu ("Count-in before recording", ci);
+        m.addItem ("Only while recording", true, e.clickTrackRecordingOnly.get(), [this] { s.edit->clickTrackRecordingOnly = ! s.edit->clickTrackRecordingOnly.get(); });
+        m.addItem ("Accent on the 1", true, e.clickTrackEmphasiseBars.get(), [this] { s.edit->clickTrackEmphasiseBars = ! s.edit->clickTrackEmphasiseBars.get(); });
+        PopupMenu vol;
+        for (int v : { 25, 50, 75, 100 }) vol.addItem (String (v) + " %", true, std::abs (e.clickTrackGain.get() - v / 100.0f) < 0.05f, [this, v] { s.edit->clickTrackGain = v / 100.0f; });
+        m.addSubMenu ("Volume", vol);
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (click));
+    };
+    click.setTooltip ("CLICK: the metronome (C). Right-click: count-in, only while recording, volume");
     play.isOn = [this] { return s.edit->getTransport().isPlaying(); };
     play.onClick = [this] { s.togglePlay(); };
     stop.onClick = [this] { s.stop(); };
@@ -46,12 +65,23 @@ TopBar::TopBar (Session& se) : s (se)
         m.addItem ("New song", [this] { if (onNew) onNew(); });
         m.addItem ("Open ...", [this] { if (onOpen) onOpen(); });
         m.addItem ("Save  (Ctrl+S)", [this] { if (onSave) onSave(); });
+        m.addItem ("Save as ...  (Ctrl+Shift+S)", [this] { if (onSaveAs) onSaveAs(); });
+        m.addSeparator();
+        m.addItem ("Export song (WAV, mastered) ...  (Ctrl+E)", [this] { if (onExport) onExport (false); });
+        m.addItem ("Export stems (one WAV per track) ...", [this] { if (onExport) onExport (true); });
+        if (s.exporting()) m.addItem ("Stop the export", [this] { s.cancelExport(); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (fileMenu));
     };
     setupMenu.onClick = [this] {
         PopupMenu m;
         m.addItem ("Audio and MIDI ...", [this] { if (onSettings) onSettings(); });
         m.addItem ("Find plugins ...", [this] { if (onPlugins) onPlugins(); });
+        if (s.surfaceName.isNotEmpty())
+        {
+            m.addSeparator();
+            m.addItem ("Controller: " + s.surfaceName, false, false, nullptr);
+            m.addItem ("Teach the knobs again", [this] { s.surfaceRelearn(); });
+        }
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (setupMenu));
     };
 
@@ -74,7 +104,7 @@ void TopBar::resized()
     r.removeFromLeft (compactLogo ? 52 : 160);
     r.removeFromLeft (8);
     const int tw = getWidth() < 1300 ? 42 : 50;
-    for (auto* b : { &play, &stop, &rec, &loop, &rewind })
+    for (auto* b : { &play, &stop, &rec, &loop, &rewind, &click })
     {
         if (! b->isVisible()) continue;
         b->setBounds (r.removeFromLeft (tw));
@@ -138,8 +168,33 @@ void TopBar::paint (Graphics& g)
     theme::glass (g, display);
 }
 
+/* TAP: the tempo from the last taps (T key or right-click the BPM) */
+void TopBar::tap()
+{
+    const double now = Time::getMillisecondCounterHiRes();
+    if (! taps.isEmpty() && now - taps.getLast() > 2000) taps.clear();
+    taps.add (now);
+    if (taps.size() > 8) taps.remove (0);
+    if (taps.size() >= 2)
+    {
+        const double ms = (taps.getLast() - taps.getFirst()) / (taps.size() - 1);
+        s.setBpm (jlimit (40.0, 300.0, std::round (600000.0 / ms) / 10.0));
+    }
+    repaint();
+}
+
 void TopBar::mouseDown (const MouseEvent& e)
 {
+    if (e.mods.isPopupMenu() && bpmArea.contains (e.position))
+    {
+        PopupMenu m;
+        m.addItem ("Tap  (T)", [this] { tap(); });
+        m.addItem ("Half time", [this] { s.setBpm (s.bpm() / 2); });
+        m.addItem ("Double time", [this] { s.setBpm (s.bpm() * 2); });
+        m.addItem ("Type it in ...", [this] { typeBpm(); });
+        m.showMenuAsync ({});
+        return;
+    }
     dragBpm = s.bpm();
     if (posArea.contains (e.position)) s.edit->getTransport().setPosition (0s);
 }
@@ -152,7 +207,11 @@ void TopBar::mouseDrag (const MouseEvent& e)
 
 void TopBar::mouseDoubleClick (const MouseEvent& e)
 {
-    if (! bpmArea.contains (e.position)) return;
+    if (bpmArea.contains (e.position)) typeBpm();
+}
+
+void TopBar::typeBpm()
+{
     auto* w = new AlertWindow ("Tempo", "BPM", MessageBoxIconType::NoIcon);
     w->addTextEditor ("bpm", String (s.bpm(), 1));
     w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
