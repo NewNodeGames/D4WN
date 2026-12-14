@@ -206,7 +206,8 @@ void ChannelRack::channelMenu (int ch)
             auto file = f.getResult();
             auto* c = s.stepClip();
             if (! file.existsAsFile() || c == nullptr) return;
-            auto* sampler = s.beatTrack()->pluginList.findFirstPluginOfType<te::SamplerPlugin>();
+            auto* bt = s.beatTrack();
+            auto* sampler = bt != nullptr ? bt->pluginList.findFirstPluginOfType<te::SamplerPlugin>() : nullptr;
             auto* chan = c->getChannels()[ch];
             if (sampler == nullptr || chan == nullptr) return;
             if (ch < sampler->getNumSounds()) sampler->setSoundMedia (ch, file.getFullPathName());

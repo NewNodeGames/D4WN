@@ -31,10 +31,17 @@ Rectangle<int> Arrange::addButton() const
     return { 10, r.getY() + 10, headerW - 20, 30 };
 }
 
+int Arrange::headerButtons (int row) const
+{
+    auto* t = s.tracks()[row];
+    if (compact || t == nullptr) return 2;
+    return s.pro() || ! Session::isInstrumentTrack (*t) ? 3 : 2;   /* recording tracks always show R */
+}
+
 Rectangle<float> Arrange::headerButton (int row, int which) const
 {
     auto r = rowOf (row);
-    const int n = (compact || ! s.pro()) ? 2 : 3;
+    const int n = headerButtons (row);
     return Rectangle<float> ((float) (headerW - 10 - (n - which) * 32), (float) r.getCentreY() - 11.0f, 30.0f, 22.0f);
 }
 
@@ -130,7 +137,7 @@ void Arrange::paint (Graphics& g)
             g.setColour (Colour (0x50000000));
             g.drawHorizontalLine ((int) r.getBottom() - 1, 0, (float) headerW);
 
-            auto text = r.withTrimmedLeft (12).withTrimmedRight (((compact || ! s.pro()) ? 2 : 3) * 32 + 14);
+            auto text = r.withTrimmedLeft (12).withTrimmedRight (headerButtons (i) * 32 + 14);
             if (compact) print (g, t->getName(), text, Justification::centredLeft, 13.0f);
             else
             {
@@ -141,7 +148,7 @@ void Arrange::paint (Graphics& g)
             }
             const bool states[3] = { t->isMuted (false), t->isSolo (false), s.isArmed (*t) };
             const char* names[3] = { "M", "S", "R" };
-            for (int b = 0; b < ((compact || ! s.pro()) ? 2 : 3); ++b)
+            for (int b = 0; b < headerButtons (i); ++b)
             {
                 auto br = headerButton (i, b);
                 cap (g, br, states[b] ? 0.85f : 0.0f, (uint32) (i * 7 + b), b == 2 ? REC : b == 0 ? WARN : GLOW);
@@ -239,7 +246,7 @@ void Arrange::mouseDown (const MouseEvent& e)
         if (addButton().contains (e.getPosition())) { host.showInstrumentMenu ([this] (const PluginDescription* d) { s.addTrack (d); }); return; }
         auto* t = ts[row];
         if (t == nullptr) return;
-        for (int b = 0; b < ((compact || ! s.pro()) ? 2 : 3); ++b)
+        for (int b = 0; b < headerButtons (row); ++b)
             if (headerButton (row, b).contains (e.position))
             {
                 if (b == 0) t->setMute (! t->isMuted (false));

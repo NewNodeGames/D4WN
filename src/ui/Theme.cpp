@@ -332,6 +332,13 @@ void CapButton::paint (Graphics& g)
     switch (icon)
     {
         case play: p.addTriangle (c.x - s * 0.55f, c.y - s * 0.65f, c.x - s * 0.55f, c.y + s * 0.65f, c.x + s * 0.7f, c.y); g.fillPath (p); break;
+        case rewind:
+        {
+            p.addTriangle (c.x - s * 0.95f, c.y, c.x, c.y - s * 0.6f, c.x, c.y + s * 0.6f);
+            p.addTriangle (c.x - s * 0.05f, c.y, c.x + s * 0.9f, c.y - s * 0.6f, c.x + s * 0.9f, c.y + s * 0.6f);
+            g.fillPath (p);
+            break;
+        }
         case stop: g.fillRect (Rectangle<float> (s * 1.15f, s * 1.15f).withCentre (c)); break;
         case rec:  g.fillEllipse (Rectangle<float> (s * 1.3f, s * 1.3f).withCentre (c)); break;
         case loop:

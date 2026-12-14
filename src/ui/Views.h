@@ -35,16 +35,20 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
 private:
     Session& s;
-    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, loop { "LOOP", 14 };
-    CapButton beat { "BEAT", 21 }, track { "TRACK", 22 }, mix { "MIX", 23 };
-    CapButton bug { "", 37 }, mode { "PRO", 36 }, plugins { "PLUGINS", 31 }, fileNew { "NEW", 32 }, open { "OPEN", 33 }, save { "SAVE", 34 }, audio { "AUDIO", 35 };
+    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, loop { "LOOP", 14 }, rewind { "", 15 };
+    String toast;
+    uint32 toastUntil = 0;
+    bool compactLogo = false;
+    CapButton beat { "BEAT", 21 }, track { "TRACK", 22 }, mix { "MIX", 23 }, rig { "RIG", 24 };
+    CapButton bug { "", 37 }, mode { "PRO", 36 }, fileMenu { "FILE", 32 }, setupMenu { "SETUP", 35 };
     Rectangle<float> display, bpmArea, posArea;
     double dragBpm = 0;
     double shownBeat = -1, shownBpm = -1;
     void timerCallback() override
     {
         auto b = s.beatsNow(), t = s.bpm();
-        if (b != shownBeat || t != shownBpm) { shownBeat = b; shownBpm = t; repaint (display.toNearestInt().expanded (4)); }
+        if (b != shownBeat || t != shownBpm || toastUntil != 0) { shownBeat = b; shownBpm = t; repaint (display.toNearestInt().expanded (4)); }
+        if (toastUntil != 0 && Time::getMillisecondCounter() > toastUntil) toastUntil = 0;
         play.repaint(); rec.repaint();
     }
 };
@@ -79,6 +83,7 @@ private:
     te::Clip* clipAt (Point<int>, te::AudioTrack*) const;
     Rectangle<float> clipRect (te::Clip&, int row) const;
     Rectangle<float> headerButton (int row, int which) const;   /* 0 mute, 1 solo, 2 record */
+    int headerButtons (int row) const;
 
     std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
     te::Clip::Ptr dragClip;
@@ -179,6 +184,38 @@ private:
     void changeListenerCallback (ChangeBroadcaster*) override;
 };
 
+/* -------------------------------------------------------------------------------- RIG --- */
+class RigView : public Component, private ChangeListener
+{
+public:
+    explicit RigView (Session&);
+    ~RigView() override;
+    void paint (Graphics&) override;
+    void resized() override;
+    void mouseDown (const MouseEvent&) override;
+    void mouseDrag (const MouseEvent&) override;
+    void mouseUp (const MouseEvent&) override { dragTrack = nullptr; }
+    void mouseMove (const MouseEvent&) override;
+    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
+private:
+    Session& s;
+    Array<var> library;
+    Array<int> shownLib;
+    TextEditor search;
+    CapButton importBtn { "IMPORT W1R3D SETUP", 71 }, plannerBtn { "OPEN W1R3D PLANNER", 72 };
+    std::unique_ptr<FileChooser> chooser;
+    static constexpr int libW = 300, rowH = 30;
+    int listScroll = 0, hoverLib = -1;
+    te::AudioTrack* dragTrack = nullptr;
+    double dragStart = 0;
+    void filter();
+    Rectangle<float> libRow (int) const;
+    Rectangle<float> card (int) const;
+    Rectangle<float> field (int card, int which) const;
+    Rectangle<float> clockChip (int) const;
+    void changeListenerCallback (ChangeBroadcaster*) override { repaint(); }
+};
+
 /* ------------------------------------------------------------------------ the workspaces --- */
 class BeatView : public Component
 {
@@ -237,6 +274,7 @@ private:
     BeatView beat;
     TrackView track;
     MixView mix;
+    RigView rig;
     TooltipWindow tips { this, 600 };
     friend class StartCard;
     std::unique_ptr<FileChooser> chooser;

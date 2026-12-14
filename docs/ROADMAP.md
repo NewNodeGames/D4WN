@@ -2,11 +2,25 @@
 
 D4WN: the DAW you make music in until the sun comes up. Free, from SWTDR34MZ, with every SWTD instrument and effect built in.
 
+## How D4WN is laid out (UX rules)
+- **Start like GarageBand, grow into Cubase.** A new song asks one thing: what do you want to make (BEATS, SYNTHS, VOICE, GUITAR/BASS, HARDWARE) and how much do you want to see (BEGINNER/PRO). D4WN builds the tracks and shows only those workspaces. Everything else can be added later.
+- **One job per area, left to right:** who we are, transport (one joined group), where we are (display), workspaces (one segmented control in the middle), the rarely needed things on the right (bug report, PRO, FILE, SETUP in menus).
+- **No floating-window chaos** (a classic FL Studio and Cubase complaint): workspaces are full views, editors live in the lower zone; only plugin editors float.
+- **Nothing important hides in right-click menus** (FL complaint): right-click is only a shortcut for something that is also visible.
+- **Same gestures everywhere:** drag up/down for values, double-click resets, wheel adjusts, shift is fine control, right-click shows options.
+- **Laptop first:** works from 1100 x 680, nothing runs off the edge, targets at least 24 px, every workspace on a key (F1-F4, Space, R).
+- **Elektron ideas where they make things faster:** per-step locks and trig conditions (probability, every Nth time) in the step sequencer, one screen per job, few buttons that do a lot.
+- **Things users have asked for for years and still don't have:** a hover help line that says what is under the mouse (Bitwig/Ableton), an arranger/chord track in a pattern DAW (Ableton/FL), plugin scanning that can't crash the app (all of them), honest licensing (Cubase dongle/activation) - D4WN has all of these on its list, the licence is simply: free.
+
 ## Three views (in place, v0)
 - **BEAT** (F1): channel rack / step sequencer on top, playlist below, split (FL Studio).
 - **TRACK** (F2): arrangement with track headers, key editor as the lower zone (Cubase).
 - **MIX** (F3): mixer with a fixed **MASTERING** section on the master; STR34M1X is built in when installed.
-- **BEGINNER / PRO**: one question when a song starts. BEGINNER is as simple as GarageBand, PRO shows everything (Cubase). Switchable any time.
+- **RIG** (F4): DAWless - W1R3D's device library, each device a hardware track (MIDI out + channel, audio return, latency), clock out per port, import of W1R3D setups.
+- **Start screen**: what do you want to make + BEGINNER/PRO, switchable any time.
+- **R3W1ND** button: the last 2 minutes of every input are always kept and turned into clips on demand.
+- **Bug report** button: straight into the Discord forum via a small relay (tools/bug-relay).
+- **Ear protection** on the master: NaN/Inf to silence, DC blocker, brickwall at -3 dBFS (tested).
 
 ## What we take from the big four
 | From | Feature | Status |

@@ -48,7 +48,8 @@ juce_add_binary_data(D4wnData SOURCES
     fonts/ChakraPetch-SemiBold.ttf
     fonts/ChakraPetch-Medium.ttf
     fonts/ChakraPetch-Bold.ttf
-    res/swtdr34mz-tag.png)
+    res/swtdr34mz-tag.png
+    res/devices.json)
 
 target_sources(SwtdDaw PRIVATE
     src/Main.cpp
@@ -58,7 +59,8 @@ target_sources(SwtdDaw PRIVATE
     src/ui/BeatView.cpp
     src/ui/TrackView.cpp
     src/ui/MixView.cpp
-    src/ui/MainView.cpp)
+    src/ui/MainView.cpp
+    src/ui/RigView.cpp)
 
 target_compile_definitions(SwtdDaw PRIVATE
     DAW_APP_NAME="${DAW_APP_NAME}"

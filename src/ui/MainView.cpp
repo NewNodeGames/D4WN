@@ -3,12 +3,13 @@
 #include "Views.h"
 #include "BugReport.h"
 
-MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this)
+MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this), rig (session)
 {
     addAndMakeVisible (top);
     addChildComponent (beat);
     addChildComponent (track);
     addChildComponent (mix);
+    addChildComponent (rig);
     top.onView = [this] (int v) { setView (v); };
     top.onPlugins = [this] { scanPlugins(); };
     top.onSettings = [this] { audioSettings(); };
@@ -27,49 +28,150 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     applyMode();
 }
 
-/* a new song starts with one question, nothing else: BEGINNER or PRO */
+/* a new song starts with one screen, like GarageBand: what do you want to make, and how much do you want to see.
+   D4WN builds the tracks for it and shows only the workspaces that belong to it. */
 class StartCard : public Component
 {
 public:
     explicit StartCard (MainView& m) : main (m)
     {
-        for (auto* b : { &beginner, &pro }) { addAndMakeVisible (b); b->textHeight = 22.0f; }
-        beginner.onClick = [this] { pick (Session::Mode::beginner); };
-        pro.onClick = [this] { pick (Session::Mode::pro); };
+        addAndMakeVisible (start);
+        start.textHeight = 16.0f;
+        start.isOn = [this] { return chosen != 0; };
+        start.onClick = [this] { go(); };
     }
+
     void paint (Graphics& g) override
     {
         using namespace theme;
-        g.fillAll (Colour (0xd0000000));
-        auto card = cardArea().toFloat();
-        coat (g, card.toNearestInt(), getTopLevelComponent()->getLocalBounds(), 77);
-        g.setColour (Colour (0xa0000000));
-        g.drawRoundedRectangle (card, 6, 1.5f);
-        glowText (g, "NEW SONG", card.withHeight (70).translated (0, 18), Justification::centred, 30.0f);
-        print (g, "How do you want to work?", card.withHeight (30).translated (0, 86), Justification::centred, 15.0f, DIM);
-        auto b = beginner.getBounds().toFloat(), p = pro.getBounds().toFloat();
-        print (g, "Simple like a sketchbook: beats, instruments, record. Everything else stays out of the way.",
-               b.translated (0, b.getHeight() + 8).withHeight (44), Justification::centredTop, 12.5f, DIM, 2);
-        print (g, "Everything: inserts, routing, plugin manager, audio setup, every editor.",
-               p.translated (0, p.getHeight() + 8).withHeight (44), Justification::centredTop, 12.5f, DIM, 2);
-        print (g, "You can switch any time with the PRO button.", card.removeFromBottom (34), Justification::centred, 11.5f, DIM);
+        g.fillAll (Colour (0xe8040506));
+        auto c = cardArea().toFloat();
+        g.setColour (COAT);
+        g.fillPath (chamfer (c, 16));
+        dawnLine (g, c.withHeight (2).withTrimmedRight (16));
+        g.setColour (LINE_HI);
+        g.strokePath (chamfer (c.reduced (0.5f), 16), PathStrokeType (1.0f));
+
+        auto head = c.reduced (36, 26).removeFromTop (70);
+        g.setColour (TEXT);
+        auto f = mono (30.0f); f.setExtraKerningFactor (0.06f);
+        g.setFont (f);
+        g.drawText ("WHAT DO YOU WANT TO MAKE?", head.removeFromTop (40), Justification::centredLeft);
+        print (g, "Pick one or more. D4WN sets up the tracks and shows only what you need. You can add the rest any time.",
+               head, Justification::centredLeft, 13.5f, DIM);
+
+        for (int i = 0; i < 5; ++i) tile (g, i);
+
+        auto lv = levelRow().toFloat();
+        print (g, "HOW MUCH DO YOU WANT TO SEE?", lv.withWidth (260), Justification::centredLeft, 12.0f, DIM);
+        for (int i = 0; i < 2; ++i)
+        {
+            auto r = levelBtn (i).toFloat();
+            const bool on = (i == 1) == pro;
+            cap (g, r, on ? 0.85f : 0.0f, (uint32) (520 + i));
+            print (g, i == 0 ? "BEGINNER  -  just the essentials" : "PRO  -  everything", r.reduced (10, 0), Justification::centred, 13.0f, on ? Colour (0xff050607) : TEXT);
+        }
     }
+
     void resized() override
     {
-        auto c = cardArea().reduced (40, 0);
-        auto row = Rectangle<int> (c.getX(), cardArea().getY() + 140, c.getWidth(), 86);
-        beginner.setBounds (row.removeFromLeft (row.getWidth() / 2).reduced (14, 0));
-        pro.setBounds (row.reduced (14, 0));
+        auto c = cardArea().reduced (36, 26);
+        start.setBounds (c.removeFromBottom (48).removeFromRight (200));
     }
-    void mouseDown (const MouseEvent&) override {}
+
+    void mouseDown (const MouseEvent& e) override
+    {
+        for (int i = 0; i < 5; ++i)
+            if (tileArea (i).contains (e.getPosition())) { chosen ^= flagOf (i); repaint(); start.repaint(); return; }
+        for (int i = 0; i < 2; ++i)
+            if (levelBtn (i).contains (e.getPosition())) { pro = i == 1; repaint(); return; }
+    }
+
 private:
     MainView& main;
-    CapButton beginner { "BEGINNER", 501 }, pro { "PRO", 502 };
-    Rectangle<int> cardArea() const { return getLocalBounds().withSizeKeepingCentre (640, 340); }
-    void pick (Session::Mode m)
+    CapButton start { "START", 510 };
+    int chosen = 0;
+    bool pro = false;
+
+    static int flagOf (int i) { const int f[] = { Session::beats, Session::synths, Session::voice, Session::guitar, Session::hardware }; return f[i]; }
+    Rectangle<int> cardArea() const { return getLocalBounds().withSizeKeepingCentre (jmin (1020, getWidth() - 40), jmin (540, getHeight() - 40)); }
+    Rectangle<int> tileArea (int i) const
     {
-        main.session.setMode (m);
+        auto c = cardArea().reduced (36, 26).withTrimmedTop (96).withHeight (250);
+        const int w = (c.getWidth() - 4 * 14) / 5;
+        return { c.getX() + i * (w + 14), c.getY(), w, c.getHeight() };
+    }
+    Rectangle<int> levelRow() const { return cardArea().reduced (36, 26).withTrimmedTop (96 + 250 + 26).withHeight (40); }
+    Rectangle<int> levelBtn (int i) const { auto r = levelRow().withTrimmedLeft (270); const int w = jmin (280, r.getWidth() / 2 - 6); return { r.getX() + i * (w + 12), r.getY(), w, r.getHeight() }; }
+
+    void tile (Graphics& g, int i)
+    {
+        using namespace theme;
+        static const char* titles[] = { "BEATS", "SYNTHS", "VOICE", "GUITAR / BASS", "HARDWARE" };
+        static const char* subs[] = { "Step sequencer and drum sounds, FL style",
+                                      "Play instruments: every SWTD synth is built in",
+                                      "Sing or rap into a mic: track ready, compressor on",
+                                      "Plug in and record, compressor on",
+                                      "DAWless: your synths and drum machines as tracks" };
+        auto r = tileArea (i).toFloat();
+        const bool on = (chosen & flagOf (i)) != 0;
+        const Colour col = trackColour (i == 0 ? 1 : i == 1 ? 0 : i + 1);
+        g.setColour (on ? col.withAlpha (0.14f) : Colour (0xff0b0c0f));
+        g.fillPath (chamfer (r, 12));
+        g.setColour (on ? col : LINE_HI);
+        g.strokePath (chamfer (r.reduced (0.5f), 12), PathStrokeType (on ? 2.0f : 1.0f));
+        auto icon = r.withHeight (120).reduced (r.getWidth() * 0.28f, 30);
+        glyph (g, i, icon, on ? col : DIM);
+        print (g, titles[i], r.withTop (r.getY() + 128).withHeight (26).reduced (12, 0), Justification::centred, 15.0f, on ? TEXT : TEXT.withAlpha (0.8f));
+        print (g, subs[i], r.withTop (r.getY() + 156).withHeight (60).reduced (14, 0), Justification::centredTop, 12.0f, DIM, 3);
+        if (on) { g.setColour (col); g.fillRect (r.getX() + 14, r.getBottom() - 14, 18.0f, 3.0f); }
+    }
+
+    static void glyph (Graphics& g, int i, Rectangle<float> r, Colour c)
+    {
+        g.setColour (c);
+        const float cx = r.getCentreX(), cy = r.getCentreY(), s = jmin (r.getWidth(), r.getHeight()) * 0.5f;
+        switch (i)
+        {
+            case 0: /* a step grid */
+                for (int y = 0; y < 3; ++y)
+                    for (int x = 0; x < 4; ++x)
+                    {
+                        auto cell = Rectangle<float> (cx - s + (float) x * s * 0.52f, cy - s * 0.75f + (float) y * s * 0.52f, s * 0.42f, s * 0.42f);
+                        if ((x + y * 2) % 3 == 0) g.fillRect (cell); else g.drawRect (cell, 1.5f);
+                    }
+                break;
+            case 1: /* keys */
+                for (int k = 0; k < 5; ++k) g.drawRect (cx - s + (float) k * s * 0.4f, cy - s * 0.6f, s * 0.4f, s * 1.2f, 1.5f);
+                for (int k : { 0, 1, 3 }) g.fillRect (cx - s + (float) k * s * 0.4f + s * 0.27f, cy - s * 0.6f, s * 0.26f, s * 0.7f);
+                break;
+            case 2: /* a mic */
+                g.fillRoundedRectangle (cx - s * 0.28f, cy - s * 0.85f, s * 0.56f, s * 1.0f, s * 0.28f);
+                { Path p; p.addCentredArc (cx, cy - s * 0.15f, s * 0.5f, s * 0.5f, 0, MathConstants<float>::halfPi, MathConstants<float>::pi * 1.5f, true);
+                  g.strokePath (p, PathStrokeType (1.8f)); }
+                g.drawLine (cx, cy + s * 0.35f, cx, cy + s * 0.75f, 1.8f);
+                g.drawLine (cx - s * 0.3f, cy + s * 0.75f, cx + s * 0.3f, cy + s * 0.75f, 1.8f);
+                break;
+            case 3: /* strings over a neck */
+                g.drawRect (cx - s, cy - s * 0.45f, s * 2.0f, s * 0.9f, 1.5f);
+                for (int k = 0; k < 4; ++k) g.drawLine (cx - s, cy - s * 0.3f + (float) k * s * 0.2f, cx + s, cy - s * 0.3f + (float) k * s * 0.2f, 1.0f);
+                for (int k = 1; k < 4; ++k) g.drawLine (cx - s + (float) k * s * 0.5f, cy - s * 0.45f, cx - s + (float) k * s * 0.5f, cy + s * 0.45f, 1.5f);
+                break;
+            default: /* two boxes and a cable */
+                g.drawRect (cx - s, cy - s * 0.7f, s * 0.8f, s * 0.6f, 1.5f);
+                g.drawRect (cx + s * 0.2f, cy + s * 0.1f, s * 0.8f, s * 0.6f, 1.5f);
+                { Path p; p.startNewSubPath (cx - s * 0.6f, cy - s * 0.1f); p.cubicTo (cx - s * 0.6f, cy + s * 0.6f, cx + s * 0.6f, cy - s * 0.6f, cx + s * 0.6f, cy + s * 0.1f);
+                  g.strokePath (p, PathStrokeType (1.8f)); }
+                break;
+        }
+    }
+
+    void go()
+    {
+        if (chosen == 0) return;
+        main.session.setupSong (chosen, pro ? Session::Mode::pro : Session::Mode::beginner);
         main.applyMode();
+        main.setView ((chosen & Session::beats) ? 0 : (chosen & Session::hardware) ? 3 : 1);
         auto& sc = main.startCard;
         MessageManager::callAsync ([&sc] { sc.reset(); });
         setVisible (false);
@@ -95,6 +197,7 @@ void MainView::askMode()
 void MainView::applyMode()
 {
     top.applyMode();
+    if ((top.view == 0 && ! session.shows (Session::beats)) || (top.view == 3 && ! session.shows (Session::hardware))) setView (1);
     beat.repaint(); track.repaint(); mix.repaint();
     session.changed();
 }
@@ -110,6 +213,7 @@ void MainView::setView (int v)
     beat.setVisible (v == 0);
     track.setVisible (v == 1);
     mix.setVisible (v == 2);
+    rig.setVisible (v == 3);
     top.repaint();
 }
 
@@ -119,7 +223,7 @@ void MainView::resized()
 {
     auto r = getLocalBounds();
     top.setBounds (r.removeFromTop (66));
-    for (Component* c : { (Component*) &beat, (Component*) &track, (Component*) &mix })
+    for (Component* c : { (Component*) &beat, (Component*) &track, (Component*) &mix, (Component*) &rig })
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
     if (bugCard) bugCard->setBounds (getLocalBounds());
@@ -131,6 +235,7 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress::F1Key) { setView (0); return true; }
     if (k == KeyPress::F2Key) { setView (1); return true; }
     if (k == KeyPress::F3Key) { setView (2); return true; }
+    if (k == KeyPress::F4Key) { setView (3); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k == KeyPress ('s', ModifierKeys::commandModifier, 0)) { session.save(); return true; }
     if (k == KeyPress ('z', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().undo(); return true; }

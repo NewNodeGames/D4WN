@@ -153,36 +153,80 @@ void Session::save()
     te::EditFileOperations (*edit).writeToFile (file, false);
 }
 
+static const Identifier beatID ("d4wnBeat"), focusID ("d4wnFocus");
+
+/* until the start card is answered: beats and a synth, so a song opened without a choice still makes sound */
 void Session::buildDefaultSong()
 {
     setBpm (124.0);
-    edit->ensureNumberOfAudioTracks (2);
     auto ts = tracks();
+    for (auto* t : ts) edit->deleteTrack (t);
+    addBeatTrack();
+    addSynthWithChords();
+    ensureChannelStrip (edit->getMasterPluginList());
+    auto& tr = edit->getTransport();
+    tr.setLoopRange ({ 0s, edit->tempoSequence.toTime (te::BeatPosition::fromBeats (16)) });
+    tr.looping = true;
+}
 
-    ts[0]->setName ("BEAT");
-    setUpBeatTrack (*ts[0]);
-    ts[0]->setColour (theme::trackColour (1));
-    ts[1]->setColour (theme::trackColour (0));
+te::AudioTrack* Session::addBeatTrack()
+{
+    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, tracks().getLast()), nullptr);
+    if (t == nullptr) return nullptr;
+    t->setName ("BEAT");
+    t->state.setProperty (beatID, true, nullptr);
+    setUpBeatTrack (*t);
+    t->setColour (theme::trackColour (1));
+    ensureChannelStrip (t->pluginList);
+    if (auto* c = compOf (t.get())) { setComp (*c, drums, 0.3f); }
+    return t.get();
+}
 
-    ts[1]->setName ("SYNTH");
+te::AudioTrack* Session::addSynthWithChords()
+{
+    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, tracks().getLast()), nullptr);
+    if (t == nullptr) return nullptr;
+    t->setName ("SYNTH");
+    t->setColour (theme::trackColour (0));
     if (auto p = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {}))
-        ts[1]->pluginList.insertPlugin (p, 0, nullptr);
-
+        t->pluginList.insertPlugin (p, 0, nullptr);
     /* four bars of chords, so there is something to hear and to edit */
-    if (auto* c = addClip (*ts[1], te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (16)))
+    if (auto* c = addClip (*t, te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (16)))
     {
         const int chords[4][3] = { { 57, 60, 64 }, { 53, 57, 60 }, { 55, 59, 62 }, { 52, 55, 59 } };
         for (int bar = 0; bar < 4; ++bar)
             for (int k : chords[bar])
                 c->getSequence().addNote (k, te::BeatPosition::fromBeats (bar * 4), te::BeatDuration::fromBeats (3.5), 90, 0, nullptr);
     }
+    ensureChannelStrip (t->pluginList);
+    selectTrack (t.get());
+    return t.get();
+}
 
-    for (auto* t : ts) ensureChannelStrip (t->pluginList);
-    ensureChannelStrip (edit->getMasterPluginList());
-    auto& tr = edit->getTransport();
-    tr.setLoopRange ({ 0s, edit->tempoSequence.toTime (te::BeatPosition::fromBeats (16)) });
-    tr.looping = true;
-    selectTrack (ts[1]);
+int Session::focus() const { return (int) edit->state.getProperty (focusID, beats | synths); }
+
+/* the answer of the start card: only the tracks that belong to it, each ready to use */
+void Session::setupSong (int f, Mode m)
+{
+    for (auto* t : tracks()) edit->deleteTrack (t);
+    selTrack = selClip = {};
+    if (f == 0) f = beats | synths;
+    edit->state.setProperty (focusID, f, nullptr);
+    if (f & beats) addBeatTrack();
+    if (f & synths) addSynthWithChords();
+    auto recTrack = [this] (const String& name, int type, float amount)
+    {
+        if (auto* t = addAudioTrack())
+        {
+            t->setName (name);
+            if (auto* c = compOf (t)) { setComp (*c, type, amount); c->setEnabled (true); }
+            setArmed (*t, true);
+        }
+    };
+    if (f & voice) recTrack ("VOICE", vox, 0.35f);
+    if (f & guitar) recTrack ("GUITAR", vox, 0.25f);
+    setMode (m);
+    changed();
 }
 
 void Session::setUpBeatTrack (te::AudioTrack& t)
@@ -222,8 +266,11 @@ void Session::setUpBeatTrack (te::AudioTrack& t)
 void Session::enableInputs()
 {
     auto& dm = engine.getDeviceManager();
+    engine.getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, rewindSeconds);
+    for (auto* w : dm.getWaveInputDevices()) w->updateRetrospectiveBufferLength (rewindSeconds);
     for (auto& m : dm.getMidiInDevices())
     {
+        m->updateRetrospectiveBufferLength (rewindSeconds);
         m->setMonitorMode (te::InputDevice::MonitorMode::automatic);
         m->setEnabled (true);
     }
@@ -233,7 +280,11 @@ void Session::enableInputs()
 
 /* ---------------------------------------------------------------------------------- tracks --- */
 Array<te::AudioTrack*> Session::tracks() const { return te::getAudioTracks (*edit); }
-te::AudioTrack* Session::beatTrack() const { return tracks()[0]; }
+te::AudioTrack* Session::beatTrack() const
+{
+    for (auto* t : tracks()) if (t->state.getProperty (beatID)) return t;
+    return nullptr;
+}
 
 te::StepClip* Session::stepClip() const
 {
@@ -304,6 +355,7 @@ te::AudioTrack* Session::addAudioTrack()
 
 bool Session::isInstrumentTrack (te::AudioTrack& t)
 {
+    if (isHardware (t)) return true;
     for (auto* p : t.pluginList)
         if (p->isSynth() || dynamic_cast<te::SamplerPlugin*> (p) != nullptr) return true;
     return false;
@@ -341,6 +393,7 @@ te::MidiClip* Session::addClip (te::AudioTrack& t, te::BeatPosition start, te::B
 {
     auto& ts = edit->tempoSequence;
     auto c = t.insertMIDIClip ("Clip", { ts.toTime (start), ts.toTime (start + length) }, nullptr);
+    if (c != nullptr && isHardware (t)) c->setMidiChannel (te::MidiChannel (channelOf (t)));
     return c.get();
 }
 
@@ -404,6 +457,13 @@ void Session::toggleRecord()
 }
 
 /* instrument tracks record MIDI from every keyboard; audio tracks record their chosen interface input */
+String Session::catchLastMinutes()
+{
+    auto r = edit->getTransport().applyRetrospectiveRecord (false);
+    changed();
+    return r.wasOk() ? String ("Caught what you just played: new clips on the tracks it went to.") : r.getErrorMessage();
+}
+
 void Session::setArmed (te::AudioTrack& t, bool arm)
 {
     const bool inst = isInstrumentTrack (t) || &t == beatTrack();
@@ -570,4 +630,120 @@ Colour Session::colourOf (te::AudioTrack& t) const
     auto c = t.getColour();
     if (c.isTransparent() || c == Colour()) return theme::trackColour (tracks().indexOf (&t));
     return c;
+}
+
+/* ---------------------------------------------------------------------------------- hardware --- */
+static const Identifier hwID ("d4wnHw"), chID ("d4wnCh");
+
+bool Session::isHardware (te::AudioTrack& t) { return t.state.getProperty (hwID).toString().isNotEmpty(); }
+
+Array<te::AudioTrack*> Session::hardwareTracks() const
+{
+    Array<te::AudioTrack*> out;
+    for (auto* t : tracks()) if (isHardware (*t)) out.add (t);
+    return out;
+}
+
+te::InsertPlugin* Session::hardwareOf (te::AudioTrack& t) const
+{
+    for (auto* p : t.pluginList) if (auto* i = dynamic_cast<te::InsertPlugin*> (p)) return i;
+    return nullptr;
+}
+
+int Session::channelOf (te::AudioTrack& t) const { return jlimit (1, 16, (int) t.state.getProperty (chID, 1)); }
+
+void Session::setChannel (te::AudioTrack& t, int ch)
+{
+    t.state.setProperty (chID, jlimit (1, 16, ch), nullptr);
+    for (auto* c : t.getClips())
+        if (auto* mc = dynamic_cast<te::MidiClip*> (c)) mc->setMidiChannel (te::MidiChannel (channelOf (t)));
+    changed();
+}
+
+StringArray Session::midiOutputs() const
+{
+    StringArray out;
+    auto& dm = engine.getDeviceManager();
+    for (int i = 0; i < dm.getNumMidiOutDevices(); ++i)
+        if (auto* d = dm.getMidiOutDevice (i)) out.add (d->getName());
+    return out;
+}
+
+void Session::setHardwareOut (te::AudioTrack& t, const String& out)
+{
+    if (auto* i = hardwareOf (t)) { i->outputDevice = out; i->updateDeviceTypes(); }
+    changed();
+}
+
+void Session::setHardwareIn (te::AudioTrack& t, const String& in)
+{
+    if (auto* i = hardwareOf (t)) { i->inputDevice = in; i->updateDeviceTypes(); }
+    changed();
+}
+
+void Session::setClockOut (const String& name, bool on)
+{
+    auto& dm = engine.getDeviceManager();
+    for (int i = 0; i < dm.getNumMidiOutDevices(); ++i)
+        if (auto* d = dm.getMidiOutDevice (i); d != nullptr && d->getName() == name) { d->setEnabled (true); d->setSendingClock (on); }
+    changed();
+}
+
+bool Session::isClockOut (const String& name) const
+{
+    auto& dm = engine.getDeviceManager();
+    for (int i = 0; i < dm.getNumMidiOutDevices(); ++i)
+        if (auto* d = dm.getMidiOutDevice (i); d != nullptr && d->getName() == name) return d->isSendingClock();
+    return false;
+}
+
+te::AudioTrack* Session::addHardware (const var& dev)
+{
+    auto ts = tracks();
+    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, ts.getLast()), nullptr);
+    if (t == nullptr) return nullptr;
+    t->setName (dev["name"].toString().toUpperCase());
+    t->state.setProperty (hwID, dev["id"].toString(), nullptr);
+    t->state.setProperty (chID, (int) dev.getProperty ("ch", 1), nullptr);
+    /* the device's own colour is often a dark grey: brighten it into a usable track colour */
+    auto c = Colour::fromString ("ff" + dev["colour"].toString().fromFirstOccurrenceOf ("#", false, false));
+    t->setColour (c.getPerceivedBrightness() < 0.45f ? theme::trackColour (ts.size() + 1) : c);
+    if (auto p = edit->getPluginCache().createNewPlugin (te::InsertPlugin::create()))
+    {
+        t->pluginList.insertPlugin (p, 0, nullptr);
+        if (auto* i = dynamic_cast<te::InsertPlugin*> (p.get()))
+        {
+            i->name = dev["name"].toString();
+            auto outs = midiOutputs();
+            if (! outs.isEmpty()) i->outputDevice = outs[0];
+            if (auto* w = engine.getDeviceManager().getDefaultWaveInDevice()) i->inputDevice = w->getName();
+            i->updateDeviceTypes();
+        }
+    }
+    ensureChannelStrip (t->pluginList);
+    selectTrack (t.get());
+    return t.get();
+}
+
+int Session::importW1r3d (const File& f, const Array<var>& library)
+{
+    auto json = JSON::parse (f);
+    int added = 0;
+    if (auto* items = json["items"].getArray())
+        for (auto& it : *items)
+        {
+            const String id = it["dev"].toString();
+            for (auto& d : library)
+                if (d["id"].toString() == id)
+                {
+                    if (auto* t = addHardware (d))
+                    {
+                        const int ch = (int) it["s"].getProperty ("rxCh", d.getProperty ("ch", 1));
+                        setChannel (*t, ch);
+                        ++added;
+                    }
+                    break;
+                }
+        }
+    return added;
 }

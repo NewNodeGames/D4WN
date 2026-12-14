@@ -3,6 +3,7 @@
 #include "ui/Views.h"
 #include "ui/PluginWindow.h"
 #include "Safety.h"
+#include "BinaryData.h"
 #include "ui/BugReport.h"
 
 File logFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("d4wn.log"); }
@@ -82,7 +83,14 @@ private:
             v.setBounds (0, 0, w, h);
             v.setView (args[2].getIntValue());
             if (args[5] == "start") v.askMode();
+            if (args[5] == "voice") { v.session.setupSong (Session::voice | Session::synths, Session::Mode::beginner); v.applyMode(); v.setView (args[2].getIntValue()); }
             if (args[5] == "bug") v.reportBug();
+            if (args.contains ("rig"))
+            {
+                auto lib = JSON::parse (String::createStringFromData (BinaryData::devices_json, BinaryData::devices_jsonSize));
+                for (auto id : { "elektron-digitakt-ii", "korg-minilogue-xd", "sequential-take-5" })
+                    for (auto& d : *lib.getArray()) if (d["id"].toString() == id) v.session.addHardware (d);
+            }
             if (args.contains ("audio"))
                 if (auto* t = v.session.addAudioTrack())
                 {

@@ -104,7 +104,7 @@ public:
     Colour light = theme::GLOW;
     String text;
     float textHeight = 13.0f;
-    enum Icon { none, play, stop, rec, loop, bug } icon = none;
+    enum Icon { none, play, stop, rec, loop, bug, rewind } icon = none;
     void paint (Graphics&) override;
     void mouseDown (const MouseEvent&) override { if (onClick) onClick(); repaint(); }
 private:

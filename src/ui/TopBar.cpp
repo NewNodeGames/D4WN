@@ -4,13 +4,17 @@
 
 TopBar::TopBar (Session& se) : s (se)
 {
-    for (auto* b : { &play, &stop, &rec, &loop, &beat, &track, &mix, &bug, &mode, &plugins, &fileNew, &open, &save, &audio })
+    for (auto* b : { &play, &stop, &rec, &loop, &rewind, &beat, &track, &mix, &rig, &bug, &mode, &fileMenu, &setupMenu })
         addAndMakeVisible (b);
 
     play.icon = CapButton::play; play.text = {};
     stop.icon = CapButton::stop; stop.text = {};
     rec.icon = CapButton::rec; rec.text = {};
     loop.icon = CapButton::loop; loop.text = {};
+    rewind.icon = CapButton::rewind;
+    rewind.light = theme::WARN;
+    rewind.onClick = [this] { toast = s.catchLastMinutes(); toastUntil = Time::getMillisecondCounter() + 4000; };
+    rewind.setTooltip ("R3W1ND: D4WN keeps the last 2 minutes of every input. Played something good without REC? Click to catch it as clips.");
     play.isOn = [this] { return s.edit->getTransport().isPlaying(); };
     play.onClick = [this] { s.togglePlay(); };
     stop.onClick = [this] { s.stop(); };
@@ -23,6 +27,8 @@ TopBar::TopBar (Session& se) : s (se)
     beat.isOn  = [this] { return view == 0; };  beat.onClick  = [this] { if (onView) onView (0); };
     track.isOn = [this] { return view == 1; };  track.onClick = [this] { if (onView) onView (1); };
     mix.isOn   = [this] { return view == 2; };  mix.onClick   = [this] { if (onView) onView (2); };
+    rig.isOn   = [this] { return view == 3; };  rig.onClick   = [this] { if (onView) onView (3); };
+    rig.setTooltip ("RIG: your hardware synths and drum machines, DAWless (F4)");
     bug.icon = CapButton::bug;
     bug.light = theme::REC;
     bug.onClick = [this] { if (onBug) onBug(); };
@@ -30,11 +36,19 @@ TopBar::TopBar (Session& se) : s (se)
     mode.isOn = [this] { return s.pro(); };
     mode.onClick = [this] { if (onMode) onMode(); };
     mode.setTooltip ("PRO shows everything; off: BEGINNER, as simple as it gets");
-    plugins.onClick = [this] { if (onPlugins) onPlugins(); };
-    fileNew.onClick = [this] { if (onNew) onNew(); };
-    open.onClick    = [this] { if (onOpen) onOpen(); };
-    save.onClick    = [this] { if (onSave) onSave(); };
-    audio.onClick   = [this] { if (onSettings) onSettings(); };
+    fileMenu.onClick = [this] {
+        PopupMenu m;
+        m.addItem ("New song", [this] { if (onNew) onNew(); });
+        m.addItem ("Open ...", [this] { if (onOpen) onOpen(); });
+        m.addItem ("Save  (Ctrl+S)", [this] { if (onSave) onSave(); });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (fileMenu));
+    };
+    setupMenu.onClick = [this] {
+        PopupMenu m;
+        m.addItem ("Audio and MIDI ...", [this] { if (onSettings) onSettings(); });
+        m.addItem ("Find plugins ...", [this] { if (onPlugins) onPlugins(); });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (setupMenu));
+    };
 
     play.setTooltip ("Play / pause (Space)");
     stop.setTooltip ("Stop; press again to go back to the start");
@@ -42,27 +56,44 @@ TopBar::TopBar (Session& se) : s (se)
     beat.setTooltip ("BEAT: channel rack and playlist (F1)");
     track.setTooltip ("TRACK: arrangement and key editor (F2)");
     mix.setTooltip ("MIX: the mixer (F3)");
-    plugins.setTooltip ("Find plugins: SWTD plugins are listed first everywhere");
+    setupMenu.setTooltip ("Audio/MIDI devices and the plugin scanner (SWTD plugins are listed first everywhere)");
     startTimerHz (30);
 }
 
+/* grouped by job, left to right: who we are, the transport (one joined group), where we are (display),
+   the workspaces (one segmented control, centred), and the things you need now and then on the right */
 void TopBar::resized()
 {
     auto r = getLocalBounds().reduced (10, 9);
-    r.removeFromLeft (170);                                   /* the name plate */
-    const int bw = 66, gap = 6;
-    for (auto* b : { &play, &stop, &rec, &loop }) { b->setBounds (r.removeFromLeft (bw)); r.removeFromLeft (gap); }
-    r.removeFromLeft (10);
-    display = r.removeFromLeft (300).toFloat();
-    posArea = display.withWidth (180);
-    bpmArea = display.withTrimmedLeft (180);
-    r.removeFromLeft (18);
-    for (auto* b : { &beat, &track, &mix }) { b->setBounds (r.removeFromLeft (bw + 8)); r.removeFromLeft (gap); }
-    for (auto* b : { &audio, &save, &open, &fileNew, &plugins, &mode, &bug })
+    compactLogo = getWidth() < 1350;
+    r.removeFromLeft (compactLogo ? 52 : 160);
+    r.removeFromLeft (8);
+    const int tw = getWidth() < 1300 ? 42 : 50;
+    for (auto* b : { &play, &stop, &rec, &loop, &rewind })
     {
         if (! b->isVisible()) continue;
-        b->setBounds (r.removeFromRight (b == &plugins ? 84 : b == &bug ? 48 : 62)); r.removeFromRight (b == &mode ? gap * 3 : gap);
+        b->setBounds (r.removeFromLeft (tw));
+        r.removeFromLeft (2);
     }
+    r.removeFromLeft (10);
+    display = r.removeFromLeft (getWidth() < 1300 ? 200 : 250).toFloat();
+    posArea = display.withWidth (display.getWidth() * 0.6f);
+    bpmArea = display.withTrimmedLeft (display.getWidth() * 0.6f);
+    r.removeFromLeft (12);
+
+    for (auto* b : { &setupMenu, &fileMenu, &mode, &bug })
+    {
+        if (! b->isVisible()) continue;
+        b->setBounds (r.removeFromRight (b == &bug ? 44 : 66));
+        r.removeFromRight (b == &mode ? 14 : 4);
+    }
+    r.removeFromRight (8);
+
+    Array<CapButton*> tabs;
+    for (auto* b : { &beat, &track, &mix, &rig }) if (b->isVisible()) tabs.add (b);
+    const int vw = jmin (82, (r.getWidth() - (tabs.size() - 1) * 2) / jmax (1, tabs.size()));
+    auto group = r.withSizeKeepingCentre (tabs.size() * vw + (tabs.size() - 1) * 2, r.getHeight());
+    for (auto* b : tabs) { b->setBounds (group.removeFromLeft (vw)); group.removeFromLeft (2); }
 }
 
 void TopBar::paint (Graphics& g)
@@ -77,8 +108,7 @@ void TopBar::paint (Graphics& g)
     g.setColour (theme::TEXT);
     auto f = theme::mono (31.0f);
     f.setExtraKerningFactor (0.16f);
-    g.setFont (f);
-    g.drawText ("D4WN", plate, Justification::centredLeft);
+    if (! compactLogo) { g.setFont (f); g.drawText ("D4WN", plate, Justification::centredLeft); }
 
     /* the display behind glass: position and tempo */
     theme::well (g, display.expanded (3));
@@ -94,6 +124,12 @@ void TopBar::paint (Graphics& g)
     g.setFont (theme::font (10.0f));
     g.drawText ("BPM", bpmArea.reduced (10, 3).removeFromBottom (12), Justification::centredRight);
     g.drawText ("BAR . BEAT . TICK", posArea.reduced (12, 3).removeFromBottom (12), Justification::centredLeft);
+    if (toastUntil != 0)
+    {
+        g.setColour (Colour (0xf0050708));
+        g.fillRect (display.reduced (2));
+        theme::print (g, toast, display.reduced (12, 4), Justification::centredLeft, 12.5f, theme::WARN, 2);
+    }
     theme::glass (g, display);
 }
 
@@ -125,7 +161,9 @@ void TopBar::mouseDoubleClick (const MouseEvent& e)
 void TopBar::applyMode()
 {
     const bool pro = s.pro();
-    for (auto* b : { &loop, &plugins, &audio }) b->setVisible (pro);
+    for (auto* b : { &loop, &setupMenu }) b->setVisible (pro);
+    beat.setVisible (s.shows (Session::beats));
+    rig.setVisible (s.shows (Session::hardware));
     resized();
     repaint();
 }

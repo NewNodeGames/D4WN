@@ -25,7 +25,21 @@ public:
     te::MidiClip* selectedClip() const;
     void selectClip (te::MidiClip*);
     te::AudioTrack* addTrack (const PluginDescription* instrument);   /* null: the built-in 4OSC synth */
-    te::AudioTrack* addAudioTrack();                                    /* mic, guitar, hardware synth */
+    te::AudioTrack* addAudioTrack();
+    /* DAWless: a hardware instrument is a track whose notes go out to a MIDI port and whose sound comes back in
+       through an interface input (one insert does both, latency compensated) */
+    te::AudioTrack* addHardware (const var& device);                  /* an entry of res/devices.json */
+    Array<te::AudioTrack*> hardwareTracks() const;
+    static bool isHardware (te::AudioTrack&);
+    te::InsertPlugin* hardwareOf (te::AudioTrack&) const;
+    int channelOf (te::AudioTrack&) const;
+    void setChannel (te::AudioTrack&, int);
+    StringArray midiOutputs() const;
+    void setHardwareOut (te::AudioTrack&, const String& midiOut);
+    void setHardwareIn (te::AudioTrack&, const String& audioIn);
+    void setClockOut (const String& midiOut, bool on);
+    bool isClockOut (const String& midiOut) const;
+    int importW1r3d (const File&, const Array<var>& library);           /* returns the number of devices added */                                    /* mic, guitar, hardware synth */
     void deleteTrack (te::AudioTrack*);
     static bool isInstrumentTrack (te::AudioTrack&);
     StringArray audioInputs() const;                                    /* names of the interface inputs */
@@ -42,6 +56,9 @@ public:
     void togglePlay();
     void stop();
     void toggleRecord();
+    /* R3W1ND: D4WN always keeps the last minutes of every input; this turns them into clips */
+    String catchLastMinutes();
+    static constexpr double rewindSeconds = 120.0;
     void setArmed (te::AudioTrack&, bool);
     bool isArmed (te::AudioTrack&) const;
     double bpm() const;
@@ -60,6 +77,12 @@ public:
     Mode mode() const;
     void setMode (Mode);
     bool pro() const { return mode() != Mode::beginner; }
+
+    /* what the song is about, chosen at the start (GarageBand style); D4WN shows only what belongs to it */
+    enum Focus { beats = 1, synths = 2, voice = 4, guitar = 8, hardware = 16 };
+    int focus() const;
+    void setupSong (int focus, Mode);
+    bool shows (Focus f) const { return pro() || (focus() & f) != 0; }
 
     /* the mastering chain on the master bus: STR34M1X is built in when it is installed */
     void ensureMastering();
@@ -83,6 +106,8 @@ public:
 private:
     te::EditItemID selTrack, selClip;
     void buildDefaultSong();
+    te::AudioTrack* addBeatTrack();
+    te::AudioTrack* addSynthWithChords();
     void setUpBeatTrack (te::AudioTrack&);
     void enableInputs();
     static Array<File> drumKit();
