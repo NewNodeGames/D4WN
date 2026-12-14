@@ -13,6 +13,9 @@ concurrency:
   group: build-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
@@ -48,10 +51,29 @@ jobs:
           for v in 0 1 2 3; do timeout 120 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --shot view$v.png $v 1600 960 select; done
           timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --render builtin render.wav
           ls -la
+      - name: Package
+        shell: bash
+        run: |
+          V=$(cat VERSION)
+          mkdir -p dist
+          A=build/SwtdDaw_artefacts/Release
+          case "${{ runner.os }}" in
+            Windows) (cd "$A" && 7z a -tzip "$GITHUB_WORKSPACE/dist/D4WN-$V-windows.zip" D4WN.exe >/dev/null) ;;
+            macOS)   pkgbuild --component "$A/D4WN.app" --install-location /Applications --identifier com.swtdr34mz.d4wn --version "$V" "dist/D4WN-$V-mac.pkg" ;;
+            Linux)   tar -czf "dist/D4WN-$V-linux.tar.gz" -C "$A" D4WN ;;
+          esac
+          ls -la dist
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/* --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: D4WN-${{ matrix.name }}
           path: |
             build/SwtdDaw_artefacts/Release/
             shots/
+            dist/
           if-no-files-found: warn
