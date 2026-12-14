@@ -12,9 +12,9 @@ Keys: **Space** play/stop, **R** record, **F1-F5** workspaces, **F6** CHORD MODE
 ## BEAT
 A step rack like FL Studio: narrow steps, lanes for STEPS, VELOCITY, CHANCE and LENGTH, a step panel on the right
 (click a step) with its knobs and **sound locks** (the instrument's knobs per step). KIT picks the sound: the
-built-in kit or one of our drum machines.
+built-in kit or one of the SWTD drum machines.
 
-**Our drum machines** (HERZRASEN, DRUMFRUIT, HEXENKESSEL, T000R!, HD-0815, PILSNER-23, COLLAPSE, MF FRANZBAER)
+**The SWTD drum machines** (HERZRASEN, DRUMFRUIT, HEXENKESSEL, T000R!, HD-0815, PILSNER-23, COLLAPSE, MF FRANZBAER)
 link up by themselves (SWTD Link): the rack's lanes get their voices' names and notes, the step panel shows each
 voice's own knobs. **PLAYS** on the top right decides who plays the beat: the machine's own sequencer (it opens in
 its SEQ view) or D4WN's rack.

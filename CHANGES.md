@@ -1,6 +1,14 @@
 # Changes
 
 ## Unreleased
+- PUMP on every track (mixer): ducks in time like a sidechained kick, no routing; rate 1/1-1/16, shapes SOFT/HARD/CLUB, one click for all synth tracks
+- Plugin shelf: INSTRUMENTS / EFFECTS, favourites and your own folders (drag a plugin onto a folder), hide plugins you never use; every plugin menu shows your folders first
+- Effects can be dragged from the shelf onto a track
+- Save As (Ctrl+Shift+S); the first save asks for a name instead of writing "Untitled"
+- Asks before closing, opening or starting a new song with unsaved changes
+- Autosave every two minutes; after a crash the song is offered back at the next start
+- The window remembers its size, place and maximised state on any screen
+- Graphics fallback: D4WN_NO_GL=1 for drivers that draw black
 - MOD (TRACK, lower zone): LFO, STEPS, RANDOM, FOLLOW and KEYS modulators that move any knob of a track by their own amount, like Bitwig; in the song and in the export
 - LIVE: REC SONG turns a performance into an arrangement with sections; CAPTURE keeps the last minutes you played; MUTATE makes a clip variation; a scene can switch the CHORD MODE set; PERFORM pads learn controller pads (right-click)
 - LIVE: PERFORM pads on the whole mix (FILTER, STUTTER, TAPE STOP, ECHO, WASH, RISER, hold to play, in time); scenes keep a mix, SCENE MORPH fades between two, a scene's mix glides in over bars; FLOW: a scene plays for its bars and hands over to the next, a random one, any scene or stop, drawn as arrows

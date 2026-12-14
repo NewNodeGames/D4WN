@@ -31,7 +31,7 @@ public:
         body.setMultiLine (true, true);
         body.setReturnKeyStartsNewLine (true);
         body.setTextToShowWhenEmpty ("What happened? What did you expect? Steps to make it happen again.", theme::DIM);
-        name.setTextToShowWhenEmpty ("Your Discord name (optional, so we can answer)", theme::DIM);
+        name.setTextToShowWhenEmpty ("Your Discord name (optional, so I can answer)", theme::DIM);
         title.setInputRestrictions (80);
         body.setInputRestrictions (1500);
         name.setInputRestrictions (40);
@@ -58,7 +58,7 @@ public:
         g.setColour (REC);
         g.setFont (mono (22.0f));
         g.drawText ("BUG REPORT", head, Justification::centredLeft);
-        print (g, "goes straight to the D4WN thread list in our Discord", head, Justification::centredRight, 12.0f, DIM);
+        print (g, "goes straight to the D4WN thread list in the SWTD Discord", head, Justification::centredRight, 12.0f, DIM);
         print (g, status, Rectangle<float> (c.getX() + 24, send.getY() - 2.0f, c.getWidth() * 0.55f, 40), Justification::centredLeft, 12.5f, statusColour, 2);
     }
 

@@ -100,7 +100,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     lockSearch.setColour (TextEditor::focusedOutlineColourId, GLOW);
     lockSearch.setIndents (6, 4);
     lockSearch.onTextChange = [this] { lockPage = 0; resized(); repaint(); };
-    kitBtn.setTooltip ("What plays the BEAT track: the built-in kit or one of our drum machines (then its knobs can be locked per step)");
+    kitBtn.setTooltip ("What plays the BEAT track: the built-in kit or one of the SWTD drum machines (then its knobs can be locked per step)");
     pagePrev.onClick = [this] { lockPage = jmax (0, lockPage - 1); resized(); repaint(); };
     pageNext.onClick = [this] { if ((lockPage + 1) * 9 < lockList().size()) ++lockPage; resized(); repaint(); };
     laneBtn[1].setTooltip ("Velocity per step: drag up and down on a step");
@@ -339,7 +339,7 @@ void ChannelRack::paintPanel (Graphics& g)
     print (g, "SOUND LOCKS", Rectangle<float> (locks.getX(), (float) lockSectionY() + 32, 140, 16), Justification::centredLeft, 10.5f, DIM);
     const int nParams = inst != nullptr ? inst->getNumAutomatableParameters() : 0;
     if (nParams == 0)
-        print (g, "Pick one of our drum machines as KIT: then every knob of it can be locked to a step, and the locks show as coloured dots.",
+        print (g, "Pick one of the SWTD drum machines as KIT: then every knob of it can be locked to a step, and the locks show as coloured dots.",
                locks.withTop ((float) lockSectionY() + 56).withHeight (80), Justification::topLeft, 12.0f, TEXT.withAlpha (0.6f), 4);
     else
     {
@@ -387,6 +387,7 @@ te::AutomatableParameter* ChannelRack::lockParam (int i) const
 
 void ChannelRack::timerCallback()
 {
+    if (! isShowing()) return;
     auto* c = s.stepClip();
     if (c == nullptr) return;
     const int n = c->getPattern (0).getNumNotes();

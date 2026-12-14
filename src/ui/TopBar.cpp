@@ -37,7 +37,7 @@ TopBar::TopBar (Session& se) : s (se)
     bug.icon = CapButton::bug;
     bug.light = theme::REC;
     bug.onClick = [this] { if (onBug) onBug(); };
-    bug.setTooltip ("Report a bug or an idea: goes straight to our Discord, no login");
+    bug.setTooltip ("Report a bug or an idea: goes straight to the SWTD Discord, no login");
     mode.isOn = [this] { return s.pro(); };
     mode.onClick = [this] { if (onMode) onMode(); };
     mode.setTooltip ("PRO shows everything; off: BEGINNER, as simple as it gets");

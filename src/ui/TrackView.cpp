@@ -1038,60 +1038,105 @@ void TrackView::resized()
 }
 
 /* ======================================================================== InstrumentZone === */
+/* The plugin shelf on the right, like Cubase's MediaBay/plugin collections but quicker: INSTRUMENTS or EFFECTS,
+   then a shelf (ALL, the stars, your own folders), then the icons. Click = new track (instrument) or onto the
+   selected track (effect); drag onto a track = swap the instrument / add the effect; drag onto a folder chip = file it. */
 InstrumentZone::InstrumentZone (Session& se) : s (se)
 {
     addAndMakeVisible (search);
-    search.setTextToShowWhenEmpty ("Search instruments", theme::DIM);
+    search.setTextToShowWhenEmpty ("Search", theme::DIM);
     search.setFont (theme::font (13.0f));
     search.setColour (TextEditor::backgroundColourId, Colour (0xff0b0c0f));
     search.setColour (TextEditor::outlineColourId, Colour (0x22ffffff));
     search.setColour (TextEditor::focusedOutlineColourId, theme::GLOW.withAlpha (0.6f));
     search.onTextChange = [this] { scrollY = 0; layoutTiles(); repaint(); };
+    search.onEscapeKey = [this] { search.clear(); layoutTiles(); repaint(); };
     s.addChangeListener (this);
+    PluginLibrary::get().addChangeListener (this);
     rebuild();
 }
 
-InstrumentZone::~InstrumentZone() { s.removeChangeListener (this); }
+InstrumentZone::~InstrumentZone() { s.removeChangeListener (this); PluginLibrary::get().removeChangeListener (this); }
 
 void InstrumentZone::rebuild()
 {
     Array<Item> now;
-    auto add = [&] (const PluginDescription& d, const String& group)
+    auto isDrum = [] (const PluginDescription& d) { return d.category.containsIgnoreCase ("drum") || icons::lookOf (d.name, false).kind == icons::drums; };
+    auto add = [&] (const PluginDescription& d, const String& group, bool fx)
     {
         Item it;
         it.name = d.name;
         it.group = group;
-        it.id = "inst:" + d.createIdentifierString();
-        it.drum = d.category.containsIgnoreCase ("drum") || icons::lookOf (d.name, false).kind == icons::drums;
+        it.key = d.createIdentifierString();
+        it.id = (fx ? "fx:" : "inst:") + it.key;
+        it.drum = ! fx && isDrum (d);
+        it.fx = fx;
         it.desc = d;
         now.add (it);
     };
-    auto swtd = s.swtdInstruments();
-    for (auto& d : swtd) if (! (d.category.containsIgnoreCase ("drum") || icons::lookOf (d.name, false).kind == icons::drums)) add (d, "SWTD SYNTHS");
-    for (auto& d : swtd) if (d.category.containsIgnoreCase ("drum") || icons::lookOf (d.name, false).kind == icons::drums) add (d, "SWTD DRUM MACHINES");
-    { Item it; it.name = "4OSC"; it.group = "BUILT IN"; it.id = "inst:builtin"; now.add (it); }
-    for (auto& d : s.otherInstruments()) add (d, "OTHER INSTRUMENTS");
-    bool same = now.size() == items.size();
-    for (int i = 0; same && i < now.size(); ++i) same = now[i].id == items[i].id;
-    if (same) return;
+    if (tab == 0)
+    {
+        auto swtd = s.swtdInstruments();
+        for (auto& d : swtd) if (! isDrum (d)) add (d, "SWTD SYNTHS", false);
+        for (auto& d : swtd) if (isDrum (d)) add (d, "SWTD DRUM MACHINES", false);
+        { Item it; it.name = "4OSC"; it.group = "BUILT IN"; it.id = "inst:builtin"; it.key = "builtin"; now.add (it); }
+        for (auto& d : s.otherInstruments()) add (d, "OTHER INSTRUMENTS", false);
+    }
+    else
+    {
+        for (auto& d : s.swtdEffects()) add (d, "SWTD EFFECTS", true);
+        for (auto& d : s.otherEffects()) add (d, "OTHER EFFECTS", true);
+    }
     items = now;
     layoutTiles();
     repaint();
 }
 
-void InstrumentZone::resized()
+void InstrumentZone::resized() { layoutTiles(); }
+
+/* is item i on the current shelf (and found by the search)? */
+bool InstrumentZone::shows (const Item& it) const
 {
-    search.setBounds (getLocalBounds().reduced (10, 8).removeFromTop (30));
-    layoutTiles();
+    auto& lib = PluginLibrary::get();
+    const String q = search.getText().trim();
+    if (q.isNotEmpty())   /* searching looks everywhere, hidden ones too */
+        return it.name.containsIgnoreCase (q) || it.group.containsIgnoreCase (q) || (it.desc && it.desc->manufacturerName.containsIgnoreCase (q));
+    if (shelf == -1) return lib.isFavourite (it.key);
+    if (shelf >= 0)  return lib.inFolder (shelf, it.key);
+    return ! lib.isHidden (it.key);
 }
 
 void InstrumentZone::layoutTiles()
 {
     placed.clear();
     headers.clear();
-    const String q = search.getText().trim();
-    auto area = getLocalBounds().reduced (10, 0).withTrimmedTop (48);
-    const int cols = area.getWidth() > 260 ? 2 : 2;
+    chips.clear();
+    auto& lib = PluginLibrary::get();
+    if (shelf >= lib.folders.size()) shelf = -2;
+    auto top = getLocalBounds().reduced (10, 8);
+    tabRects[0] = top.removeFromTop (24).toFloat();
+    tabRects[1] = tabRects[0].removeFromRight (tabRects[0].getWidth() / 2).reduced (2, 0);
+    tabRects[0] = tabRects[0].reduced (2, 0);
+    top.removeFromTop (6);
+    search.setBounds (top.removeFromTop (28));
+    top.removeFromTop (6);
+    /* the shelf chips, wrapping: ALL, the stars, the folders, + */
+    float cx = (float) top.getX(), cy = (float) top.getY();
+    auto chip = [&] (int id, const String& text)
+    {
+        const float w = jmax (30.0f, GlyphArrangement::getStringWidth (theme::font (11.0f), text) + 16.0f);
+        if (cx + w > (float) top.getRight() && cx > (float) top.getX()) { cx = (float) top.getX(); cy += 26; }
+        chips.add ({ id, text, { cx, cy, w, 22 } });
+        cx += w + 5;
+    };
+    chip (-2, "ALL");
+    chip (-1, String::fromUTF8 ("\xe2\x98\x85"));
+    for (int i = 0; i < lib.folders.size(); ++i) chip (i, lib.folders[i].name);
+    chip (-3, "+");
+    topH = (int) cy + 22 + 10;
+
+    auto area = getLocalBounds().reduced (10, 0).withTrimmedTop (topH);
+    const int cols = 2;
     const float gap = 8.0f, tw = ((float) area.getWidth() - gap * (float) (cols - 1)) / (float) cols, th = tw * 0.82f;
     float y = (float) area.getY() - (float) scrollY;
     String group;
@@ -1099,7 +1144,7 @@ void InstrumentZone::layoutTiles()
     for (int i = 0; i < items.size(); ++i)
     {
         auto& it = items.getReference (i);
-        if (q.isNotEmpty() && ! it.name.containsIgnoreCase (q) && ! it.group.containsIgnoreCase (q)) continue;
+        if (! shows (it)) continue;
         if (it.group != group)
         {
             if (col != 0) { y += th + gap; col = 0; }
@@ -1119,58 +1164,194 @@ void InstrumentZone::paint (Graphics& g)
     g.fillAll (Colour (0xff0c0d10));
     g.setColour (Colour (0x14ffffff));
     g.drawVerticalLine (0, 0, (float) getHeight());
+    static const char* tabNames[2] = { "INSTRUMENTS", "EFFECTS" };
+    for (int i = 0; i < 2; ++i)
+    {
+        g.setColour (i == tab ? theme::GLOW.withAlpha (0.16f) : Colour (0x0affffff));
+        g.fillRoundedRectangle (tabRects[i], 5.0f);
+        theme::print (g, tabNames[i], tabRects[i], Justification::centred, 11.0f, i == tab ? theme::GLOW : theme::DIM);
+    }
+    for (auto& c : chips)
+    {
+        const bool on = c.id == shelf && search.isEmpty(), drop = c.id == dropChip;
+        g.setColour (drop ? theme::GLOW.withAlpha (0.35f) : on ? theme::GLOW.withAlpha (0.2f) : Colour (0x10ffffff));
+        g.fillRoundedRectangle (c.r, 11.0f);
+        if (on || drop) { g.setColour (theme::GLOW.withAlpha (0.7f)); g.drawRoundedRectangle (c.r.reduced (0.5f), 11.0f, 1.0f); }
+        theme::print (g, c.text, c.r, Justification::centred, 11.0f, c.id == -1 ? Colour (0xffffc94a) : on ? theme::TEXT : theme::DIM);
+    }
     Graphics::ScopedSaveState ss (g);
-    g.reduceClipRegion (getLocalBounds().withTrimmedTop (46));
+    g.reduceClipRegion (getLocalBounds().withTrimmedTop (topH - 4));
+    auto& lib = PluginLibrary::get();
     for (auto& [name, y] : headers)
         theme::print (g, name, Rectangle<float> (12, y + 2, (float) getWidth() - 24, 18), Justification::centredLeft, 10.5f, theme::DIM);
     for (auto& p : placed)
-        icons::draw (g, p.r, items[p.item].name, items[p.item].drum, p.item == hover);
+    {
+        const auto& it = items.getReference (p.item);
+        icons::draw (g, p.r, it.name, it.drum, p.item == hover);
+        if (lib.isFavourite (it.key))
+            theme::print (g, String::fromUTF8 ("\xe2\x98\x85"), p.r.withSizeKeepingCentre (p.r.getWidth(), p.r.getHeight()).removeFromTop (18).removeFromRight (18), Justification::centred, 12.0f, Colour (0xffffc94a));
+        if (lib.isHidden (it.key))
+            { g.setColour (Colour (0x99000000)); g.fillRoundedRectangle (p.r, 6.0f); }
+    }
     if (placed.isEmpty())
-        theme::print (g, "Nothing found", getLocalBounds().toFloat().withTrimmedTop (60).withHeight (30), Justification::centred, 12.0f, theme::DIM);
+    {
+        const String msg = search.isEmpty() && shelf == -1 ? "Right-click a plugin: Favourite"
+                         : search.isEmpty() && shelf >= 0 ? "Drag plugins onto this folder, or right-click one: Add to folder"
+                         : "Nothing found";
+        theme::print (g, msg, getLocalBounds().toFloat().withTrimmedTop ((float) topH + 10).withHeight (40).reduced (12, 0), Justification::centred, 12.0f, theme::DIM);
+    }
 }
 
 int InstrumentZone::tileAt (Point<float> p) const
 {
-    if (p.y < 46) return -1;
+    if (p.y < (float) topH - 4) return -1;
     for (auto& t : placed) if (t.r.contains (p)) return t.item;
     return -1;
+}
+
+int InstrumentZone::chipAt (Point<float> p) const
+{
+    for (auto& c : chips) if (c.r.contains (p)) return c.id;
+    return -99;
 }
 
 void InstrumentZone::mouseMove (const MouseEvent& e)
 {
     const int h = tileAt (e.position);
     if (h != hover) { hover = h; repaint(); }
-    setMouseCursor (h >= 0 ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+    setMouseCursor (h >= 0 || chipAt (e.position) != -99 || tabRects[0].contains (e.position) || tabRects[1].contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }
 
-void InstrumentZone::mouseDown (const MouseEvent&) { dragging = false; }
+void InstrumentZone::newFolder (std::function<void (int)> then)
+{
+    auto* w = new AlertWindow ("New folder", "A name, like FAVOURITE SYNTHS, BASS or DRUM SYNTHS", MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", "MY FOLDER");
+    w->addButton ("Make it", 1, KeyPress (KeyPress::returnKey));
+    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->enterModalState (true, ModalCallbackFunction::create ([this, w, then] (int r) {
+        if (r == 1 && w->getTextEditorContents ("name").trim().isNotEmpty())
+        {
+            const int i = PluginLibrary::get().addFolder (w->getTextEditorContents ("name"));
+            if (then) then (i);
+        }
+    }), true);
+}
+
+void InstrumentZone::chipMenu (int id)
+{
+    auto& lib = PluginLibrary::get();
+    PopupMenu m;
+    m.addItem ("New folder...", [this] { newFolder ([this] (int i) { shelf = i; layoutTiles(); repaint(); }); });
+    if (id >= 0)
+    {
+        m.addItem ("Rename...", [this, id] {
+            auto* w = new AlertWindow ("Rename folder", {}, MessageBoxIconType::NoIcon);
+            w->addTextEditor ("name", PluginLibrary::get().folders[id].name);
+            w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
+            w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+            w->enterModalState (true, ModalCallbackFunction::create ([w, id] (int r) { if (r == 1) PluginLibrary::get().renameFolder (id, w->getTextEditorContents ("name")); }), true);
+        });
+        m.addItem ("Move left", id > 0, false, [id] { PluginLibrary::get().moveFolder (id, -1); });
+        m.addItem ("Move right", id < lib.folders.size() - 1, false, [id] { PluginLibrary::get().moveFolder (id, 1); });
+        m.addSeparator();
+        m.addItem ("Delete folder (the plugins stay)", [this, id] { PluginLibrary::get().deleteFolder (id); shelf = -2; });
+    }
+    if (id == -2)
+    {
+        m.addSeparator();
+        m.addItem ("Show hidden plugins again", ! lib.hidden.isEmpty(), false, [] { auto& l = PluginLibrary::get(); l.hidden.clear(); l.save(); });
+    }
+    m.showMenuAsync (PopupMenu::Options().withMousePosition());
+}
+
+void InstrumentZone::tileMenu (int i)
+{
+    auto& lib = PluginLibrary::get();
+    const auto it = items[i];
+    PopupMenu m, folders;
+    m.addItem (lib.isFavourite (it.key) ? "Remove from favourites" : String::fromUTF8 ("\xe2\x98\x85 Favourite"), [k = it.key] { PluginLibrary::get().toggleFavourite (k); });
+    for (int f = 0; f < lib.folders.size(); ++f)
+        folders.addItem (lib.folders[f].name, true, lib.inFolder (f, it.key), [f, k = it.key] {
+            auto& l = PluginLibrary::get();
+            if (l.inFolder (f, k)) l.removeFrom (f, k); else l.addTo (f, k);
+        });
+    if (lib.folders.size() > 0) folders.addSeparator();
+    folders.addItem ("New folder...", [this, k = it.key] { newFolder ([k] (int f) { PluginLibrary::get().addTo (f, k); }); });
+    m.addSubMenu ("Add to folder", folders);
+    if (shelf >= 0) m.addItem ("Remove from " + lib.folders[shelf].name, [f = shelf, k = it.key] { PluginLibrary::get().removeFrom (f, k); });
+    m.addSeparator();
+    if (it.key != "builtin")
+        m.addItem (lib.isHidden (it.key) ? "Show it again" : "Hide it (never used)", [k = it.key] { PluginLibrary::get().setHidden (k, ! PluginLibrary::get().isHidden (k)); });
+    m.showMenuAsync (PopupMenu::Options().withMousePosition());
+}
+
+void InstrumentZone::mouseDown (const MouseEvent& e)
+{
+    dragging = false;
+    for (int t = 0; t < 2; ++t)
+        if (tabRects[t].contains (e.position)) { if (tab != t) { tab = t; scrollY = 0; rebuild(); } return; }
+    const int c = chipAt (e.position);
+    if (c != -99)
+    {
+        if (e.mods.isPopupMenu()) { chipMenu (c); return; }
+        if (c == -3) { newFolder ([this] (int i) { shelf = i; layoutTiles(); repaint(); }); return; }
+        shelf = c; scrollY = 0; search.clear(); layoutTiles(); repaint();
+        return;
+    }
+    if (e.mods.isPopupMenu()) { const int i = tileAt (e.position); if (i >= 0) tileMenu (i); }
+}
 
 void InstrumentZone::mouseDrag (const MouseEvent& e)
 {
+    if (e.mods.isPopupMenu()) return;
     const int i = tileAt (e.mouseDownPosition);
-    if (i < 0 || dragging || e.getDistanceFromDragStart() < 6) return;
-    if (auto* c = DragAndDropContainer::findParentDragContainerFor (this))
+    if (i < 0 || e.getDistanceFromDragStart() < 6) return;
+    if (! dragging)
     {
-        dragging = true;
-        Image img (Image::ARGB, 120, 98, true);
-        { Graphics g (img); icons::draw (g, img.getBounds().toFloat(), items[i].name, items[i].drum, true); }
-        c->startDragging (items[i].id, this, ScaledImage (img));
+        if (auto* c = DragAndDropContainer::findParentDragContainerFor (this))
+        {
+            dragging = true;
+            Image img (Image::ARGB, 120, 98, true);
+            { Graphics g (img); icons::draw (g, img.getBounds().toFloat(), items[i].name, items[i].drum, true); }
+            c->startDragging (items[i].id, this, ScaledImage (img));
+        }
     }
+    /* over a folder chip: it lights up and takes the plugin on release */
+    const int over = chipAt (e.position);
+    const int d = over >= -1 ? over : -99;
+    if (d != dropChip) { dropChip = d; repaint(); }
 }
 
 void InstrumentZone::mouseUp (const MouseEvent& e)
 {
-    if (dragging || e.getDistanceFromDragStart() > 5) return;
+    if (dragging)
+    {
+        if (dropChip >= -1 && isPositiveAndBelow (tileAt (e.mouseDownPosition), items.size()))
+        {
+            const auto k = items[tileAt (e.mouseDownPosition)].key;
+            if (dropChip == -1) { if (! PluginLibrary::get().isFavourite (k)) PluginLibrary::get().toggleFavourite (k); }
+            else PluginLibrary::get().addTo (dropChip, k);
+        }
+        dropChip = -99;
+        repaint();
+        return;
+    }
+    if (e.mods.isPopupMenu() || e.getDistanceFromDragStart() > 5) return;
     const int i = tileAt (e.position);
     if (i < 0) return;
     auto& it = items.getReference (i);
+    if (it.fx)
+    {
+        if (auto* t = s.selectedTrack(); t != nullptr && it.desc) s.addEffect (*t, *it.desc);
+        return;
+    }
     s.addTrack (it.desc.has_value() ? &*it.desc : nullptr);
     s.changed();
 }
 
 void InstrumentZone::mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w)
 {
-    scrollY = jlimit (0, jmax (0, contentH - (getHeight() - 60)), scrollY - (int) (w.deltaY * 240));
+    scrollY = jlimit (0, jmax (0, contentH - (getHeight() - topH - 20)), scrollY - (int) (w.deltaY * 240));
     layoutTiles();
     repaint();
 }
@@ -1180,7 +1361,7 @@ const PluginDescription* InstrumentZone::fromDragId (te::Engine& e, const String
     builtin = id == "inst:builtin";
     if (builtin) return nullptr;
     static PluginDescription found;
-    if (auto d = e.getPluginManager().knownPluginList.getTypeForIdentifierString (id.fromFirstOccurrenceOf ("inst:", false, false)))
+    if (auto d = e.getPluginManager().knownPluginList.getTypeForIdentifierString (id.fromFirstOccurrenceOf (":", false, false)))
     {
         found = *d;
         return &found;
@@ -1196,6 +1377,12 @@ void Arrange::itemDropped (const SourceDetails& d)
     auto* desc = InstrumentZone::fromDragId (s.engine, d.description.toString(), builtin);
     if (desc == nullptr && ! builtin) return;
     auto* t = s.tracks()[row];
+    if (d.description.toString().startsWith ("fx:"))
+    {
+        if (t != nullptr && desc != nullptr) s.addEffect (*t, *desc);
+        repaint();
+        return;
+    }
     if (t != nullptr && (s.isInstrumentTrack (*t) || t == s.beatTrack())) s.setInstrument (*t, desc);
     else s.addTrack (desc);
     repaint();

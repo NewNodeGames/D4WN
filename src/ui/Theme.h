@@ -107,7 +107,8 @@ public:
     float textHeight = 13.0f;
     enum Icon { none, play, stop, rec, loop, bug, rewind } icon = none;
     void paint (Graphics&) override;
-    void mouseDown (const MouseEvent&) override { if (onClick) onClick(); repaint(); }
+    std::function<void()> onRightClick;   /* optional: a menu on right-click */
+    void mouseDown (const MouseEvent& e) override { if (e.mods.isPopupMenu() && onRightClick) onRightClick(); else if (onClick) onClick(); repaint(); }
 private:
     uint32 var;
 };

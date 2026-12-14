@@ -19,15 +19,16 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.onBug = [this] { reportBug(); };
     top.onChords = [this] { chordBarShown = ! chordBarShown; resized(); };
     top.chordsShown = [this] { return chordBarShown; };
-    top.onSave = [this] { session.save(); };
-    top.onOpen = [this] {
+    top.onSave = [this] { saveSong (false); };
+    top.onOpen = [this] { whenSaved ([this] {
         chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn");
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& f) {
             if (f.getResult().existsAsFile()) session.load (f.getResult());
         });
-    };
+    }); };
     top.onMode = [this] { session.setMode (session.pro() ? Session::Mode::beginner : Session::Mode::pro); applyMode(); };
-    top.onNew = [this] { session.newSong(); askMode(); };
+    top.onNew = [this] { whenSaved ([this] { session.newSong(); askMode(); }); };
+    autosaver = std::make_unique<Autosave> (session);
     setWantsKeyboardFocus (true);
     setView (0);
     applyMode();
@@ -233,6 +234,44 @@ void MainView::reportBug()
     c->setBounds (getLocalBounds());
 }
 
+void MainView::saveSong (bool askName, std::function<void()> then)
+{
+    if (! askName && ! session.isUntitled()) { session.save(); if (then) then(); return; }
+    chooser = std::make_unique<FileChooser> ("Save the song", session.file.getParentDirectory().getChildFile (session.isUntitled() ? "My song.d4wn" : session.file.getFileName()), "*.d4wn");
+    chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting,
+                          [this, then] (const FileChooser& f) {
+                              if (f.getResult() == File()) return;          /* cancelled: nothing closes */
+                              session.saveTo (f.getResult());
+                              if (then) then();
+                          });
+}
+
+void MainView::whenSaved (std::function<void()> then)
+{
+    if (! session.unsaved()) { then(); return; }
+    auto opts = MessageBoxOptions::makeOptionsYesNoCancel (MessageBoxIconType::QuestionIcon, "Save the song?",
+                                                           "\"" + session.file.getFileNameWithoutExtension() + "\" has changes that are not saved.",
+                                                           "Save", "Don't save", "Cancel", this);
+    AlertWindow::showAsync (opts, [this, then] (int r) {
+        if (r == 1) saveSong (false, then);
+        else if (r == 2) { session.clearAutosave(); then(); }
+    });
+}
+
+/* after a crash: the autosaved copy is offered once at start */
+void MainView::offerRestore()
+{
+    auto found = Session::autosaveFolder().findChildFiles (File::findFiles, false, "*.d4wn");
+    if (found.isEmpty()) return;
+    std::sort (found.begin(), found.end(), [] (const File& a, const File& b) { return a.getLastModificationTime() > b.getLastModificationTime(); });
+    const auto f = found[0];
+    auto opts = MessageBoxOptions::makeOptionsOkCancel (MessageBoxIconType::InfoIcon, "Bring your song back?",
+                                                        "D4WN did not close properly last time. There is an autosaved copy of \""
+                                                        + f.getFileNameWithoutExtension() + "\" from " + f.getLastModificationTime().toString (true, true, false) + ".",
+                                                        "Restore", "Throw away", this);
+    AlertWindow::showAsync (opts, [this, f] (int r) { if (r == 1) session.restoreAutosave (f); else f.deleteFile(); });
+}
+
 void MainView::askMode()
 {
     startCard = std::make_unique<StartCard> (*this);
@@ -288,7 +327,8 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress::F5Key) { setView (4); return true; }
     if (k == KeyPress::F6Key) { chordBarShown = ! chordBarShown; resized(); top.repaint(); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
-    if (k == KeyPress ('s', ModifierKeys::commandModifier, 0)) { session.save(); return true; }
+    if (k == KeyPress ('s', ModifierKeys::commandModifier, 0)) { saveSong (false); return true; }
+    if (k == KeyPress ('s', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { saveSong (true); return true; }
     if (k == KeyPress ('z', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().undo(); return true; }
     if (k == KeyPress ('z', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)
         || k == KeyPress ('y', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().redo(); return true; }
@@ -296,10 +336,13 @@ bool MainView::keyPressed (const KeyPress& k)
 }
 
 /* our own plugins first, then the built-in synth, then everything else */
+static void addShelves (PopupMenu&, const Array<PluginDescription>&, std::function<void (const PluginDescription&)>);
+
 void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)> picked)
 {
     auto swtd = session.swtdInstruments(), other = session.otherInstruments();
     PopupMenu m;
+    { Array<PluginDescription> all (swtd); all.addArray (other); addShelves (m, all, [picked] (const PluginDescription& d) { picked (&d); }); }
     m.addSectionHeader ("SWTD INSTRUMENTS");
     if (swtd.isEmpty()) m.addItem ("Find plugins...", [this] { scanPlugins(); });
     for (auto& d : swtd) m.addItem (d.name, [picked, d] { picked (&d); });
@@ -309,23 +352,41 @@ void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)
     if (! other.isEmpty())
     {
         PopupMenu sub;
-        for (auto& d : other) sub.addItem (d.name + "  (" + d.manufacturerName + ")", [picked, d] { picked (&d); });
+        for (auto& d : other) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) sub.addItem (d.name + "  (" + d.manufacturerName + ")", [picked, d] { picked (&d); });
         m.addSubMenu ("Other instruments", sub);
     }
     m.showMenuAsync ({});
+}
+
+/* the user's shelves first in every plugin menu: the stars, then each folder (only what fits: instruments or effects) */
+static void addShelves (PopupMenu& m, const Array<PluginDescription>& all, std::function<void (const PluginDescription&)> pick)
+{
+    auto& lib = PluginLibrary::get();
+    auto find = [&] (const String& id) -> const PluginDescription* { for (auto& d : all) if (d.createIdentifierString() == id) return &d; return nullptr; };
+    bool any = false;
+    for (auto& id : lib.favourites)
+        if (auto* d = find (id)) { if (! any) m.addSectionHeader (String::fromUTF8 ("\xe2\x98\x85 FAVOURITES")); any = true; m.addItem (d->name, [pick, dd = *d] { pick (dd); }); }
+    for (auto& f : lib.folders)
+    {
+        PopupMenu sub;
+        for (auto& id : f.ids) if (auto* d = find (id)) sub.addItem (d->name, [pick, dd = *d] { pick (dd); });
+        if (sub.getNumItems() > 0) m.addSubMenu (f.name, sub);
+    }
+    if (any || ! lib.folders.isEmpty()) m.addSeparator();
 }
 
 void MainView::showEffectMenu (std::function<void (const PluginDescription&)> picked)
 {
     auto swtd = session.swtdEffects(), other = session.otherEffects();
     PopupMenu m;
+    { Array<PluginDescription> all (swtd); all.addArray (other); addShelves (m, all, picked); }
     m.addSectionHeader ("SWTD EFFECTS");
     if (swtd.isEmpty()) m.addItem ("Find plugins...", [this] { scanPlugins(); });
     for (auto& d : swtd) m.addItem (d.name, [picked, d] { picked (d); });
     if (! other.isEmpty())
     {
         PopupMenu sub;
-        for (auto& d : other) sub.addItem (d.name + "  (" + d.manufacturerName + ")", [picked, d] { picked (d); });
+        for (auto& d : other) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) sub.addItem (d.name + "  (" + d.manufacturerName + ")", [picked, d] { picked (d); });
         m.addSubMenu ("Other effects", sub);
     }
     m.showMenuAsync ({});
@@ -375,6 +436,6 @@ void MainView::HelpLine::paint (Graphics& g)
     g.drawHorizontalLine (0, 0, (float) getWidth());
     g.setColour (theme::GLOW);
     g.fillRect (10, 8, 5, 5);
-    theme::print (g, text.isNotEmpty() ? text : String ("Space: play  |  R: record  |  F1-F4: workspaces  |  the bug button sends a report straight to us"),
+    theme::print (g, text.isNotEmpty() ? text : String ("Space: play  |  R: record  |  F1-F5: workspaces  |  Ctrl+K: find anything  |  the bug button goes straight to the Discord"),
                   getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (10), Justification::centredLeft, 11.5f, text.isNotEmpty() ? theme::TEXT.withAlpha (0.85f) : theme::DIM);
 }

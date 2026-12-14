@@ -130,6 +130,7 @@ void Session::newSong()
     buildDefaultSong();
     ensureMastering();
     enableInputs();
+    edit->resetChangedStatus();
     changed();
 }
 
@@ -147,6 +148,7 @@ bool Session::load (const File& f)
     connectLink (false);
     for (auto& v : vcas()) setVcaDb (v.id, v.db);   /* the VCA gains pick their level up again */
     enableInputs();
+    edit->resetChangedStatus();
     changed();
     return true;
 }
@@ -154,6 +156,52 @@ bool Session::load (const File& f)
 void Session::save()
 {
     te::EditFileOperations (*edit).writeToFile (file, false);
+    edit->resetChangedStatus();
+    clearAutosave();
+}
+
+void Session::saveTo (const File& f)
+{
+    file = f.withFileExtension ("d4wn");
+    const auto target = file;
+    edit->editFileRetriever = [target] { return target; };
+    save();
+}
+
+void Session::autosave()
+{
+    if (edit == nullptr || ! edit->hasChangedSinceSaved()) return;
+    edit->flushState();
+    auto dir = autosaveFolder();
+    dir.createDirectory();
+    if (auto xml = edit->state.createXml())
+    {
+        auto out = dir.getChildFile (file.getFileNameWithoutExtension() + ".d4wn");
+        xml->setAttribute ("d4wnOriginal", file.getFullPathName());
+        xml->writeTo (out);
+    }
+}
+
+void Session::clearAutosave()
+{
+    autosaveFolder().getChildFile (file.getFileNameWithoutExtension() + ".d4wn").deleteFile();
+}
+
+/* opens the autosaved copy, but it belongs to the original file again (saving goes there) */
+bool Session::restoreAutosave (const File& a)
+{
+    auto xml = XmlDocument::parse (a);
+    const File original = xml != nullptr ? File (xml->getStringAttribute ("d4wnOriginal")) : File();
+    if (! load (a)) return false;
+    if (original != File())
+    {
+        file = original;
+        const auto target = file;
+        edit->editFileRetriever = [target] { return target; };
+    }
+    edit->markAsChanged();
+    a.deleteFile();
+    return true;
 }
 
 static const Identifier beatID ("d4wnBeat"), focusID ("d4wnFocus");
@@ -582,7 +630,7 @@ void Session::ensureMastering()
     changed();
 }
 
-bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const ReferencePlugin*> (&p) != nullptr || dynamic_cast<const GatePlugin*> (&p) != nullptr || dynamic_cast<const PerformPlugin*> (&p) != nullptr || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
+bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const ReferencePlugin*> (&p) != nullptr || dynamic_cast<const GatePlugin*> (&p) != nullptr || dynamic_cast<const PumpPlugin*> (&p) != nullptr || dynamic_cast<const PerformPlugin*> (&p) != nullptr || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
 
 /* ---------------------------------------------------------------------------- channel strip --- */
 static const Identifier stripID ("d4wnStrip"), compTypeID ("d4wnComp"), amountID ("d4wnAmount");
@@ -1927,6 +1975,50 @@ GatePlugin* Session::ensureGate (te::AudioTrack& t)
         return dynamic_cast<GatePlugin*> (p.get());
     }
     return nullptr;
+}
+
+PumpPlugin* Session::pumpOf (te::AudioTrack* t) const
+{
+    if (t == nullptr) return nullptr;
+    for (auto* p : t->pluginList.getPlugins()) if (auto* g = dynamic_cast<PumpPlugin*> (p)) return g;
+    return nullptr;
+}
+
+/* after the instrument and the strip effects, right before volume/pan, so a reverb tail pumps too */
+PumpPlugin* Session::ensurePump (te::AudioTrack& t)
+{
+    if (auto* g = pumpOf (&t)) return g;
+    if (auto p = edit->getPluginCache().createNewPlugin (PumpPlugin::xmlTypeName, {}))
+    {
+        p->setEnabled (false);
+        int at = t.pluginList.size();
+        for (int i = 0; i < t.pluginList.size(); ++i)
+            if (dynamic_cast<te::VolumeAndPanPlugin*> (t.pluginList[i]) != nullptr || dynamic_cast<VcaGainPlugin*> (t.pluginList[i]) != nullptr) { at = i; break; }
+        t.pluginList.insertPlugin (p, at, nullptr);
+        return dynamic_cast<PumpPlugin*> (p.get());
+    }
+    return nullptr;
+}
+
+void Session::pumpAllLike (te::AudioTrack& from)
+{
+    auto* src = ensurePump (from);
+    if (src == nullptr) return;
+    src->setEnabled (true);
+    for (auto* t : te::getAudioTracks (*edit))
+        if (t != &from && isInstrumentTrack (*t) && t != beatTrack())
+            if (auto* p = ensurePump (*t))
+            {
+                p->depth->setParameter (src->depth->getCurrentValue(), sendNotification);
+                p->setRate (src->getRate()); p->setShape (src->getShape()); p->setEnabled (true);
+            }
+    changed();
+}
+
+void Session::pumpAllOff()
+{
+    for (auto* t : te::getAudioTracks (*edit)) if (auto* p = pumpOf (t)) p->setEnabled (false);
+    changed();
 }
 
 ReferencePlugin* Session::reference()

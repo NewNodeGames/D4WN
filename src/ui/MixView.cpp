@@ -212,6 +212,22 @@ public:
             gateThr.resetTo = 0.5f;
             gateThr.setTooltip ("Gate threshold: higher = more is cut");
         }
+        /* PUMP: the sidechain feel in one click, on everything but the drums */
+        if (! compact && t != nullptr && t != s.beatTrack())
+        {
+            addAndMakeVisible (pumpOn);
+            addAndMakeVisible (pumpDepth);
+            pumpOn.textHeight = 10.0f;
+            pumpOn.isOn = [this] { auto* g = s.pumpOf (t); return g != nullptr && g->isEnabled(); };
+            pumpOn.onClick = [this] { if (auto* g = s.ensurePump (*t)) g->setEnabled (! g->isEnabled()); repaint(); };
+            pumpOn.onRightClick = [this] { pumpMenu(); };
+            pumpOn.setTooltip ("PUMP: ducks in time like a sidechained kick - no routing. Right-click: rate and shape");
+            pumpDepth.get = [this] { auto* g = s.pumpOf (t); return g != nullptr ? g->depth->getCurrentNormalisedValue() : 0.7f; };
+            pumpDepth.set = [this] (float v) { if (auto* g = s.ensurePump (*t)) { g->depth->setNormalisedParameter (v, sendNotification); if (! g->isEnabled()) g->setEnabled (true); } };
+            pumpDepth.text = [this] { auto* g = s.pumpOf (t); return g != nullptr ? String (roundToInt (g->depth->getCurrentValue() * 100)) : String ("70"); };
+            pumpDepth.resetTo = 0.7f;
+            pumpDepth.setTooltip ("Pump depth: how far it ducks");
+        }
         compType.setTooltip ("Compressor character: GLUE (bus), DRUMS, SYNTH, VOX/GTR - or duck under another track (drag its name here)");
         compType.light = WARN;
         compType.isOn = [this] { return t != nullptr && s.sidechainOf (*t) != nullptr; };
@@ -279,7 +295,8 @@ public:
         }
         if (! compact)
         {
-            const int eqH = jlimit (62, 130, r.getHeight() - (5 + 44 + 6 + 8 * slotH));
+            const int extra = (gateOn.isVisible() ? 36 : 0) + (pumpOn.isVisible() ? 36 : 0);
+            const int eqH = jlimit (62, 130, r.getHeight() - (5 + 44 + 6 + extra + 4 * slotH));
             eq.setBounds (r.removeFromTop (eqH));
             r.removeFromTop (5);
             auto row = r.removeFromTop (44);
@@ -294,6 +311,14 @@ public:
                 gateThr.setBounds (grow.removeFromRight (44));
                 grow.removeFromRight (3);
                 gateOn.setBounds (grow.reduced (0, 5));
+            }
+            if (pumpOn.isVisible())
+            {
+                r.removeFromTop (4);
+                auto prow = r.removeFromTop (32);
+                pumpDepth.setBounds (prow.removeFromRight (44));
+                prow.removeFromRight (3);
+                pumpOn.setBounds (prow.reduced (0, 5));
             }
             r.removeFromTop (6);
             numSlots = jlimit (1, 8, r.getHeight() / slotH);
@@ -487,10 +512,24 @@ private:
     te::AudioTrack* t;
     int idx;
     bool compact;
-    ArtKnob pan, amount, gateThr { 30.0f, 900u };
+    void pumpMenu()
+    {
+        auto* g = s.ensurePump (*t);
+        if (g == nullptr) return;
+        PopupMenu m, rate, shape;
+        for (int i = 0; i < PumpDsp::numRates; ++i) rate.addItem (PumpDsp::rateName (i), true, g->getRate() == i, [this, i] { if (auto* p = s.pumpOf (t)) { p->setRate (i); p->setEnabled (true); } repaint(); });
+        for (int i = 0; i < PumpDsp::numShapes; ++i) shape.addItem (PumpDsp::shapeName (i), true, g->getShape() == i, [this, i] { if (auto* p = s.pumpOf (t)) { p->setShape (i); p->setEnabled (true); } repaint(); });
+        m.addSubMenu (String ("Rate: ") + PumpDsp::rateName (g->getRate()), rate);
+        m.addSubMenu (String ("Shape: ") + PumpDsp::shapeName (g->getShape()), shape);
+        m.addSeparator();
+        m.addItem ("PUMP all synth tracks like this", [this] { s.pumpAllLike (*t); });
+        m.addItem ("PUMP off everywhere", [this] { s.pumpAllOff(); });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (pumpOn));
+    }
+    ArtKnob pan, amount, gateThr { 30.0f, 900u }, pumpDepth { 30.0f, 902u };
     ArtFader fader;
     EqDisplay eq;
-    CapButton mute, solo, compOn, compType, gateOn { "GATE", 901u };
+    CapButton mute, solo, compOn, compType, gateOn { "GATE", 901u }, pumpOn { "PUMP", 903u };
     OwnedArray<ArtKnob> sends;
     Rectangle<int> sendRow;
     bool dragHover = false;

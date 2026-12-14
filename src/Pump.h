@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* PUMP on a track: ducks in time with the song like a sidechained kick. Instant EDM, no routing. */
+#pragma once
+#include "Common.h"
+#include "PumpDsp.h"
+
+class PumpPlugin : public te::Plugin
+{
+public:
+    explicit PumpPlugin (te::PluginCreationInfo info) : te::Plugin (info)
+    {
+        depthValue.referTo (state, "depth", getUndoManager(), 0.7f);
+        rateValue.referTo (state, "rate", getUndoManager(), 2);
+        shapeValue.referTo (state, "shape", getUndoManager(), 0);
+        depth = addParam ("depth", "Pump depth", { 0.0f, 1.0f },
+                          [] (float v) { return String (roundToInt (v * 100)) + " %"; }, [] (const String& s) { return s.getFloatValue() / 100.0f; });
+        depth->attachToCurrentValue (depthValue);
+    }
+    ~PumpPlugin() override { notifyListenersOfDeletion(); depth->detachFromCurrentValue(); }
+    static const char* getPluginName() { return "D4WN Pump"; }
+    static inline const char* xmlTypeName = "d4wnPump";
+    String getName() const override { return "PUMP"; }
+    String getPluginType() override { return xmlTypeName; }
+    String getShortName (int) override { return "PUMP"; }
+    String getSelectableDescription() override { return "D4WN pump"; }
+    int getNumOutputChannelsGivenInputs (int n) override { return jmin (n, 2); }
+    te::Plugin::BusLayout getBusses() const override { return te::Plugin::BusLayout::singleStereoInOut(); }
+    void initialise (const te::PluginInitialisationInfo& info) override { dsp.prepare (info.sampleRate); freeBeat = 0; }
+    void deinitialise() override {}
+    void reset() override { dsp.prepare (dsp.sr); }
+    void restorePluginStateFromValueTree (const ValueTree& v) override { te::copyValueTree (state, v, nullptr); depth->updateFromAttachedValue(); }
+
+    int getRate() const  { return jlimit (0, PumpDsp::numRates - 1, rateValue.get()); }
+    int getShape() const { return jlimit (0, PumpDsp::numShapes - 1, shapeValue.get()); }
+    void setRate (int r)  { rateValue = jlimit (0, PumpDsp::numRates - 1, r); }
+    void setShape (int s) { shapeValue = jlimit (0, PumpDsp::numShapes - 1, s); }
+
+    void applyToBuffer (const te::PluginRenderContext& fc) override
+    {
+        if (fc.destBuffer == nullptr || fc.bufferNumSamples <= 0) return;
+        const double bpm = edit.tempoSequence.getTempos()[0]->getBpm();
+        const double bpb = bpm / 60.0 / dsp.sr;
+        double beat;
+        if (fc.isPlaying)
+            beat = edit.tempoSequence.toBeats (fc.editTime.getStart()).inBeats();
+        else
+            beat = freeBeat;                       /* stopped: it keeps pumping for live playing */
+        freeBeat = beat + bpb * fc.bufferNumSamples;
+        float* ch[2] = { fc.destBuffer->getWritePointer (0, fc.bufferStartSample),
+                         fc.destBuffer->getWritePointer (jmin (1, fc.destBuffer->getNumChannels() - 1), fc.bufferStartSample) };
+        dsp.process (ch, jmin (2, fc.destBuffer->getNumChannels()), fc.bufferNumSamples, beat, bpb,
+                     depth->getCurrentValue(), getRate(), getShape());
+    }
+    te::AutomatableParameter::Ptr depth;
+private:
+    CachedValue<float> depthValue;
+    CachedValue<int> rateValue, shapeValue;
+    PumpDsp dsp;
+    double freeBeat = 0;
+};

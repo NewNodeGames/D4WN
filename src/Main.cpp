@@ -34,6 +34,7 @@ public:
         engine->getPluginManager().createBuiltInType<ChordModePlugin>();
         engine->getPluginManager().createBuiltInType<PerformPlugin>();
         engine->getPluginManager().createBuiltInType<GatePlugin>();
+        engine->getPluginManager().createBuiltInType<PumpPlugin>();
         engine->getPluginManager().createBuiltInType<ReferencePlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--icons")
@@ -66,7 +67,19 @@ public:
         logger.reset();
     }
 
-    void systemRequestedQuit() override { quit(); }
+    void systemRequestedQuit() override
+    {
+        if (window != nullptr)
+            if (auto* mv = dynamic_cast<MainView*> (window->getContentComponent()))
+            {
+                mv->whenSaved ([this] {
+                    if (auto* m = dynamic_cast<MainView*> (window->getContentComponent())) m->session.clearAutosave();
+                    quit();
+                });
+                return;
+            }
+        quit();
+    }
 
 private:
     struct Window : public DocumentWindow
@@ -76,23 +89,38 @@ private:
             setUsingNativeTitleBar (true);
             setContentOwned (new MainView (e), false);
             /* draw on the graphics card: smooth meters, playheads and scrolling (falls back to software by itself) */
-            gl.setComponentPaintingEnabled (true);
-            gl.attachTo (*getContentComponent());
+            /* off with D4WN_NO_GL=1 or "gl"=0 in the settings, for graphics drivers that draw black */
+            useGl = settings().getBoolValue ("gl", true) && SystemStats::getEnvironmentVariable ("D4WN_NO_GL", {}).isEmpty();
+            if (useGl)
+            {
+                gl.setComponentPaintingEnabled (true);
+                gl.attachTo (*getContentComponent());
+            }
             setResizable (true, false);
             setResizeLimits (1100, 680, 10000, 10000);
             /* a pleasant first size: at most 1600 x 960 and 85 % of the screen */
             auto area = Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
             centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
-            if (auto saved = settings().getValue ("window"); saved.isNotEmpty())
-                if (auto r = Rectangle<int>::fromString (saved); ! r.isEmpty())
-                    setBounds (r.getIntersection (area));
+            /* the last size and place, maximised included - on whichever screen it was, never off-screen
+               (JUCE's window state knows about several displays and their scaling) */
+            if (auto saved = settings().getValue ("windowState"); saved.isNotEmpty())
+            {
+                restoreWindowStateFromString (saved);
+                const auto all = Desktop::getInstance().getDisplays().getTotalBounds (true);
+                if (getBounds().getIntersection (all).getWidth() < 300 || getWidth() < 1100 || getHeight() < 680)
+                    centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
+            }
             setVisible (true);
             getContentComponent()->grabKeyboardFocus();
             if (auto* mv = dynamic_cast<MainView*> (getContentComponent()))
-                if (mv->session.mode() == Session::Mode::unset) mv->askMode();
+                {
+                    if (mv->session.mode() == Session::Mode::unset) mv->askMode();
+                    mv->offerRestore();
+                }
         }
-        ~Window() override { settings().setValue ("window", getBounds().toString()); gl.detach(); clearContentComponent(); }
+        ~Window() override { settings().setValue ("windowState", getWindowStateAsString()); if (useGl) gl.detach(); clearContentComponent(); }
         OpenGLContext gl;
+        bool useGl = true;
         void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
 
         static PropertiesFile& settings()

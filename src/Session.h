@@ -11,6 +11,7 @@
 #include "ChordModePlugin.h"
 #include "PerformPlugin.h"
 #include "Gate.h"
+#include "Pump.h"
 #include "Reference.h"
 class MasterPlugin;
 
@@ -35,7 +36,11 @@ public:
     te::AudioTrack* addTrack (const PluginDescription* instrument);   /* null: the built-in 4OSC synth */
     void setInstrument (te::AudioTrack&, const PluginDescription*);
     GatePlugin* gateOf (te::AudioTrack*) const;                        /* audio tracks only (voice, guitar): made when first needed */
-    GatePlugin* ensureGate (te::AudioTrack&);  /* swap the track's instrument (null: 4OSC) */
+    GatePlugin* ensureGate (te::AudioTrack&);
+    PumpPlugin* pumpOf (te::AudioTrack*) const;
+    PumpPlugin* ensurePump (te::AudioTrack&);
+    void pumpAllLike (te::AudioTrack& from);    /* same pump on every instrument track */
+    void pumpAllOff();   /* PUMP: ducks in time, last before the fader */  /* swap the track's instrument (null: 4OSC) */
     te::AudioTrack* addAudioTrack();
     /* DAWless: a hardware instrument is a track whose notes go out to a MIDI port and whose sound comes back in
        through an interface input (one insert does both, latency compensated) */
@@ -80,6 +85,14 @@ public:
 
     /* files */
     void save();
+    void saveTo (const File&);                    /* save as: the song lives there from now on */
+    bool isUntitled() const { return file.getFileNameWithoutExtension() == "Untitled"; }
+    bool unsaved() const { return edit != nullptr && edit->hasChangedSinceSaved(); }
+    /* crash safety: a copy every two minutes in Songs/Autosave, gone again after a clean quit */
+    static File autosaveFolder() { return songsFolder().getChildFile ("Autosave"); }
+    void autosave();
+    void clearAutosave();
+    bool restoreAutosave (const File&);
     bool load (const File&);
     void newSong();
     static File songsFolder();

@@ -7,6 +7,7 @@
 #pragma once
 #include "../Session.h"
 #include "Theme.h"
+#include "../PluginLibrary.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -69,7 +70,7 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     bool keyPressed (const KeyPress&) override;
-    bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.toString().startsWith ("inst:"); }
+    bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.toString().startsWith ("inst:") || d.description.toString().startsWith ("fx:"); }
     void itemDropped (const SourceDetails&) override;
     void itemDragMove (const SourceDetails& d) override { dropRow = rowAt (d.localPosition.y); repaint(); }
     void itemDragExit (const SourceDetails&) override { dropRow = -2; repaint(); }
@@ -447,16 +448,25 @@ public:
 private:
     Session& s;
     TextEditor search;
-    struct Item { String name, group, id; bool drum = false; std::optional<PluginDescription> desc; };
+    struct Item { String name, group, id, key; bool drum = false, fx = false; std::optional<PluginDescription> desc; };
     Array<Item> items;
     struct Placed { int item; Rectangle<float> r; };
     Array<Placed> placed;
     Array<std::pair<String, float>> headers;
+    struct Chip { int id; String text; Rectangle<float> r; };   /* -2 ALL, -1 stars, >= 0 a folder, -3 new */
+    Array<Chip> chips;
+    Rectangle<float> tabRects[2];
+    int tab = 0, shelf = -2, dropChip = -99, topH = 120;
     int hover = -1, scrollY = 0, contentH = 0;
     bool dragging = false;
     void rebuild();
     void layoutTiles();
+    bool shows (const Item&) const;
     int tileAt (Point<float>) const;
+    int chipAt (Point<float>) const;
+    void tileMenu (int);
+    void chipMenu (int);
+    void newFolder (std::function<void (int)>);
     void changeListenerCallback (ChangeBroadcaster*) override { rebuild(); }
 };
 
@@ -596,4 +606,11 @@ public:
     void lowerZone (int w) { track.setLower (w); }
     void askMode();
     void applyMode();
+    /* save, ask for a name the first time; whenSaved asks "save changes?" before the song is closed */
+    void saveSong (bool askName, std::function<void()> then = {});
+    void whenSaved (std::function<void()> then);
+    void offerRestore();
+private:
+    struct Autosave : Timer { Session& s; explicit Autosave (Session& x) : s (x) { startTimer (120000); } void timerCallback() override { s.autosave(); } };
+    std::unique_ptr<Autosave> autosaver;
 };
