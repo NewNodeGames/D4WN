@@ -127,6 +127,14 @@ public:
     void setSidechain (te::AudioTrack& target, te::AudioTrack* source);   /* null: off */
     te::AudioTrack* sidechainOf (te::AudioTrack&) const;
 
+    /* ARRANGER: named song sections (INTRO, VERSE, DROP ...) that move, duplicate and delete with everything in them */
+    Array<te::Clip*> sections() const;
+    te::Clip* addSection (double startBeat, double lengthBeats);
+    void duplicateSection (te::Clip&);
+    void deleteSection (te::Clip&);
+    void moveSection (te::Clip&, bool later);        /* swaps it with its neighbour */
+    void loopSection (te::Clip&);
+
     void changed() { sendChangeMessage(); }
 
 private:

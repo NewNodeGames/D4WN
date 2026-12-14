@@ -93,6 +93,17 @@ private:
             if (args[5] == "voice") { v.session.setupSong (Session::voice | Session::synths, Session::Mode::beginner); v.applyMode(); v.setView (args[2].getIntValue()); }
             if (args[5] == "bug") v.reportBug();
             if (args[5] == "master") v.openMastering();
+            if (args.contains ("arranger"))
+            {
+                v.session.addSection (0, 16); v.session.addSection (16, 16); v.session.addSection (32, 32);
+                if (auto secs = v.session.sections(); secs.size() == 3)
+                {
+                    v.session.duplicateSection (*secs[1]);
+                    v.session.moveSection (*v.session.sections()[0], true);
+                    Logger::writeToLog ("arranger: " + String (v.session.sections().size()) + " sections");
+                    for (auto* c : v.session.sections()) Logger::writeToLog ("  " + c->getName() + " @" + String (c->getPosition().getStart().inSeconds(), 2));
+                }
+            }
             if (args.contains ("sends"))
                 if (auto* synth = v.session.tracks()[1]) { v.session.setSendLevel (*synth, 0, 0.7f); v.session.setSendLevel (*synth, 1, 0.5f); if (auto* b = v.session.beatTrack()) v.session.setSidechain (*synth, b); }
             if (auto kit = SystemStats::getEnvironmentVariable ("D4WN_KIT", {}); kit.isNotEmpty())

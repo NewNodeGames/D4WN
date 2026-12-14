@@ -73,7 +73,9 @@ private:
     Host& host;
     float pxPerBeat = 22.0f, scrollBeats = 0;
     int scrollY = 0;
-    static constexpr int headerW = 210, rulerH = 26;
+    static constexpr int headerW = 210, timeH = 26, rulerH = 48;   /* ruler (time) + arranger lane */
+    Rectangle<float> sectionRect (te::Clip&) const;
+    te::Clip* sectionAt (Point<float>) const;
     int rowH() const { return compact ? 40 : 58; }
     Rectangle<int> lanes() const { return getLocalBounds().withTrimmedLeft (headerW).withTrimmedTop (rulerH); }
     Rectangle<int> rowOf (int i) const { return { 0, rulerH + i * rowH() - scrollY, getWidth(), rowH() }; }

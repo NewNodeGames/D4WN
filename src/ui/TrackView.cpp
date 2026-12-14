@@ -98,7 +98,7 @@ void Arrange::paint (Graphics& g)
     }
 
     /* the ruler */
-    auto ruler = getLocalBounds().withTrimmedLeft (headerW).withHeight (rulerH);
+    auto ruler = getLocalBounds().withTrimmedLeft (headerW).withHeight (timeH);
     coat (g, ruler, window, 17, Colour (0xff1d2025));
     auto& tr = s.edit->getTransport();
     if (tr.looping)
@@ -120,9 +120,28 @@ void Arrange::paint (Graphics& g)
         g.drawText (String (bar + 1), (int) x + 4, ruler.getY() + 2, 40, 14, Justification::centredLeft);
     }
 
+    /* the arranger lane: the song's sections */
+    {
+        auto lane = getLocalBounds().withTrimmedLeft (headerW).withTop (timeH).withHeight (rulerH - timeH);
+        g.setColour (Colour (0xff0b0c0f));
+        g.fillRect (lane);
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (lane);
+        for (auto* sec : s.sections())
+        {
+            auto r = sectionRect (*sec).reduced (1, 2);
+            g.setColour (sec->getColour().withAlpha (0.85f));
+            g.fillRoundedRectangle (r, 3);
+            print (g, sec->getName(), r.reduced (6, 0), Justification::centredLeft, 10.5f, Colour (0xff050607));
+        }
+        if (s.sections().isEmpty())
+            print (g, "double-click: add a section (INTRO, VERSE, DROP ...)", lane.toFloat().reduced (8, 0), Justification::centredLeft, 10.5f, DIM);
+    }
+
     /* the headers */
     auto head = getLocalBounds().withWidth (headerW);
     coat (g, head, window, 18);
+    print (g, "ARRANGER", Rectangle<float> (12, (float) timeH, (float) headerW - 24, (float) (rulerH - timeH)), Justification::centredLeft, 10.5f, DIM);
     {
         Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (head.withTrimmedTop (rulerH));
@@ -235,7 +254,33 @@ void Arrange::mouseDown (const MouseEvent& e)
     auto ts = s.tracks();
     const int row = rowAt (e.y);
 
-    if (e.y < rulerH && e.x >= headerW)
+    if (e.y >= timeH && e.y < rulerH && e.x >= headerW)
+    {
+        if (auto* sec = sectionAt (e.position))
+        {
+            if (e.mods.isPopupMenu())
+            {
+                PopupMenu m;
+                m.addItem ("Loop this section", [this, sec] { s.loopSection (*sec); });
+                m.addItem ("Duplicate", [this, sec] { s.duplicateSection (*sec); });
+                m.addItem ("Move earlier", [this, sec] { s.moveSection (*sec, false); });
+                m.addItem ("Move later", [this, sec] { s.moveSection (*sec, true); });
+                m.addItem ("Rename ...", [this, sec] {
+                    auto* w = new AlertWindow ("Rename section", {}, MessageBoxIconType::NoIcon);
+                    w->addTextEditor ("n", sec->getName());
+                    w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
+                    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+                    w->enterModalState (true, ModalCallbackFunction::create ([this, sec, w] (int r) { if (r == 1) { sec->setName (w->getTextEditorContents ("n").toUpperCase()); s.changed(); } }), true);
+                });
+                m.addSeparator();
+                m.addItem ("Delete with everything in it", [this, sec] { s.deleteSection (*sec); });
+                m.showMenuAsync ({});
+            }
+            else s.loopSection (*sec);
+        }
+        return;
+    }
+    if (e.y < timeH && e.x >= headerW)
     {
         draggingRuler = true;
         s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, xToBeat ((float) e.x)))));
@@ -323,8 +368,34 @@ void Arrange::mouseDrag (const MouseEvent& e)
 
 void Arrange::mouseUp (const MouseEvent&) { dragClip = nullptr; draggingRuler = false; }
 
+Rectangle<float> Arrange::sectionRect (te::Clip& c) const
+{
+    auto r = c.getEditTimeRange();
+    const float x0 = beatToX (beatOf (*s.edit, r.getStart())), x1 = beatToX (beatOf (*s.edit, r.getEnd()));
+    return { x0, (float) timeH, x1 - x0, (float) (rulerH - timeH) };
+}
+
+te::Clip* Arrange::sectionAt (Point<float> p) const
+{
+    for (auto* c : s.sections()) if (sectionRect (*c).contains (p)) return c;
+    return nullptr;
+}
+
 void Arrange::mouseDoubleClick (const MouseEvent& e)
 {
+    if (e.x >= headerW && e.y >= timeH && e.y < rulerH && sectionAt (e.position) == nullptr)
+    {
+        /* a new section from the bar under the mouse up to the next section (at most 8 bars) */
+        double start = std::floor (xToBeat ((float) e.x) / 4) * 4, len = 32;
+        for (auto* c : s.sections())
+        {
+            const double cs = beatOf (*s.edit, c->getEditTimeRange().getStart()), ce = beatOf (*s.edit, c->getEditTimeRange().getEnd());
+            if (cs > start) len = jmin (len, cs - start);
+            if (start >= cs && start < ce) return;
+        }
+        if (len >= 1) s.addSection (start, len);
+        return;
+    }
     if (e.x < headerW || e.y < rulerH) return;
     auto* t = s.tracks()[rowAt (e.y)];
     if (t == nullptr || t == s.beatTrack() || clipAt (e.getPosition(), t) != nullptr) return;

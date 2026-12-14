@@ -996,3 +996,90 @@ te::AudioTrack* Session::sidechainOf (te::AudioTrack& t) const
     if (c == nullptr || ! c->useSidechainTrigger.get()) return nullptr;
     return dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, c->getSidechainSourceID()));
 }
+
+/* -------------------------------------------------------------------------------------- arranger --- */
+Array<te::Clip*> Session::sections() const
+{
+    Array<te::Clip*> out;
+    if (auto* a = edit->getArrangerTrack())
+        for (auto* c : a->getClips()) out.add (c);
+    std::sort (out.begin(), out.end(), [] (auto* x, auto* y) { return x->getPosition().getStart() < y->getPosition().getStart(); });
+    return out;
+}
+
+te::Clip* Session::addSection (double startBeat, double lengthBeats)
+{
+    edit->ensureArrangerTrack();
+    auto* a = edit->getArrangerTrack();
+    if (a == nullptr) return nullptr;
+    static const char* names[] = { "INTRO", "VERSE", "BUILD", "DROP", "BREAK", "OUTRO" };
+    const String name = names[sections().size() % 6];
+    auto& ts = edit->tempoSequence;
+    auto* c = a->insertNewClip (te::TrackItem::Type::arranger, name,
+                                te::TimeRange (ts.toTime (te::BeatPosition::fromBeats (startBeat)), ts.toTime (te::BeatPosition::fromBeats (startBeat + lengthBeats))), nullptr);
+    if (c != nullptr) c->setColour (theme::trackColour (sections().size() + 3));
+    changed();
+    return c;
+}
+
+/* copy of a section right after it: everything later moves back by its length */
+void Session::duplicateSection (te::Clip& sec)
+{
+    const auto range = sec.getEditTimeRange();
+    const auto len = range.getLength();
+    for (auto* t : tracks()) { t->splitAt (range.getStart()); t->splitAt (range.getEnd()); }
+    Array<te::Clip*> inside;
+    for (auto* t : tracks())
+        for (auto* c : t->getClips())
+            if (c->getPosition().getStart() >= range.getStart() && c->getPosition().getEnd() <= range.getEnd() + te::TimeDuration::fromSeconds (1e-6))
+                inside.add (c);
+    te::insertSpaceIntoEdit (*edit, te::TimeRange (range.getEnd(), len));
+    for (auto* c : inside)
+        if (auto copy = te::duplicateClip (*c)) copy->setStart (c->getPosition().getStart() + len, false, true);
+    if (auto copy = te::duplicateClip (sec)) copy->setStart (range.getEnd(), false, true);
+    changed();
+}
+
+void Session::deleteSection (te::Clip& sec)
+{
+    const auto range = sec.getEditTimeRange();
+    te::deleteRegionOfTracks (*edit, range, false, te::CloseGap::yes, nullptr);
+    changed();
+}
+
+/* swap with the neighbour: copy this section past the neighbour, then take the original out */
+void Session::moveSection (te::Clip& sec, bool later)
+{
+    auto all = sections();
+    const int i = all.indexOf (&sec);
+    const int j = later ? i + 1 : i - 1;
+    if (i < 0 || ! isPositiveAndBelow (j, all.size())) return;
+    auto* first = later ? &sec : all[j];
+    auto* second = later ? all[j] : &sec;
+    /* move 'first' behind 'second' */
+    const auto r1 = first->getEditTimeRange(), r2 = second->getEditTimeRange();
+    if (std::abs ((r1.getEnd() - r2.getStart()).inSeconds()) > 1e-3) return;   /* only neighbours that touch */
+    for (auto* t : tracks()) { t->splitAt (r1.getStart()); t->splitAt (r1.getEnd()); t->splitAt (r2.getEnd()); }
+    Array<te::Clip*> inside;
+    for (auto* t : tracks())
+        for (auto* c : t->getClips())
+            if (c->getPosition().getStart() >= r1.getStart() && c->getPosition().getEnd() <= r1.getEnd() + te::TimeDuration::fromSeconds (1e-6))
+                inside.add (c);
+    const auto len = r1.getLength();
+    te::insertSpaceIntoEdit (*edit, te::TimeRange (r2.getEnd(), len));
+    const auto shift = r2.getEnd() - r1.getStart();
+    for (auto* c : inside)
+        if (auto copy = te::duplicateClip (*c)) copy->setStart (c->getPosition().getStart() + shift, false, true);
+    if (auto copy = te::duplicateClip (*first)) copy->setStart (r2.getEnd(), false, true);
+    te::deleteRegionOfTracks (*edit, r1, false, te::CloseGap::yes, nullptr);
+    changed();
+}
+
+void Session::loopSection (te::Clip& sec)
+{
+    auto& tr = edit->getTransport();
+    tr.setLoopRange (sec.getEditTimeRange());
+    tr.looping = true;
+    tr.setPosition (sec.getPosition().getStart());
+    changed();
+}
