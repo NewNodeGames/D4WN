@@ -1,0 +1,69 @@
+# D4WN - the manual
+
+D4WN is a DAW for making music until the sun comes up. Every SWTD plugin is in it and found by itself.
+This page is the short tour; the help line at the bottom of the window always says what is under the mouse.
+
+## First start
+**WHAT DO YOU WANT TO MAKE?** Pick BEATS, SYNTHS, VOICE and/or GUITAR / BASS and BEGINNER or PRO. D4WN sets up
+the tracks and shows only what you need. Everything else can be added later.
+
+Keys: **Space** play/stop, **R** record, **F1-F5** workspaces, **F6** CHORD MODE, **Ctrl+S** save, **Ctrl+Z / Y** undo / redo.
+
+## BEAT
+A step rack like FL Studio: narrow steps, lanes for STEPS, VELOCITY, CHANCE and LENGTH, a step panel on the right
+(click a step) with its knobs and **sound locks** (the instrument's knobs per step). KIT picks the sound: the
+built-in kit or one of our drum machines.
+
+**Our drum machines** (HERZRASEN, DRUMFRUIT, HEXENKESSEL, T000R!, HD-0815, PILSNER-23, COLLAPSE, MF FRANZBAER)
+link up by themselves (SWTD Link): the rack's lanes get their voices' names and notes, the step panel shows each
+voice's own knobs. **PLAYS** on the top right decides who plays the beat: the machine's own sequencer (it opens in
+its SEQ view) or D4WN's rack.
+
+## TRACK
+The arrangement with the **ARRANGER** lane (double-click: INTRO, VERSE, DROP ...; click: loop it; right-click:
+duplicate, move, rename, delete with everything in it) and the **CHORDS** lane (double-click: a chord; right-click:
+make a chord clip with smooth voicings, or fit MIDI clips to the chords).
+
+Editing like Cubase: Ctrl+click or drag a frame to select more, Alt+drag copies, right-click a clip for cut / copy /
+paste / duplicate / repeat / split / glue / mute / quantize / transpose / legato / rename / colour.
+Ctrl+C, X, V, **D**, Del, Alt+X (split), Shift+M (mute), G (glue).
+
+Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,
+right-click for the menu), **MIXER**, **MOD**. Right: **INSTRUMENTS** as icons - click for a new track, drag onto a
+track to swap its instrument.
+
+## MOD
+Modulators per track, like Bitwig: **LFO**, **STEPS** (draw them), **RANDOM**, **FOLLOW** (the track's loudness),
+**KEYS** (the note played). **+ TARGET** picks any knob on the track - synth, effects, EQ, compressor, volume - each
+with its own amount (left of the middle: the other way). In the song and in the export.
+
+## CHORD MODE (F6)
+Eight chords that belong together (a SET: EMOTIONAL, DARK, SYNTHWAVE, HOUSE, TRAP, LO-FI, CINEMATIC, TRANCE, SOUL,
+TECHNO) on the white keys under the split (C3). Above the split the melody always fits: **FOLLOW SCALE** or
+**FOLLOW CHORD** (only chord tones). CLOSE / WIDE voicing, BASS on or off. Pads can be clicked; right-click changes
+a chord. What you record is what you heard, and the chords land in the chord track. **SETS / CODE**: save your set
+as a file, copy it as text for Discord - and somewhere there are codes for hidden sets.
+
+## LIVE
+The clip launcher. Right-click a **scene**: store its **mix** (faders, pans, sends), its **chord set**, and its
+**FLOW** (plays for N bars, then the next / a random / any scene / stop - drawn as arrows).
+**SCENE MORPH**: pick A and B, the fader blends their mixes; **GLIDE** lets a scene's mix arrive over bars.
+**PERFORM** pads (hold): FILTER, STUTTER, TAPE STOP, ECHO, WASH, RISER - right-click to learn a pad of your controller.
+**REC SONG** writes what you play into the arrangement, sections included. **CAPTURE** keeps the last minutes you
+played. Right-click a clip: **MUTATE** makes a variation.
+
+## MIX
+Strips like Cubase's MixConsole: the EQ is grabbed on its curve, COMP with characters (GLUE, DRUMS, SYNTH, VOX/GTR),
+drag a track's name onto a COMP to duck under it, REVERB and DELAY sends, **GATE** on voice and guitar tracks.
+Right-click a track name: **VCA** faders. **OPEN MASTERING** on the master.
+
+## MASTERING
+EQ, 3-band DYNAMICS, GLUE, EXCITER, WIDTH (bass stays mono), MAXIMIZER. **LISTEN AND MASTER** listens to your mix
+and sets everything; targets -14 / -10 / -8 LUFS. **REFERENCE**: load a song you like and switch A/B at the same
+loudness. **PHONE**: hear the mix on your phone (STR34M1X).
+
+## Ear protection
+Whatever happens, D4WN never plays louder than -3 dBFS, and broken numbers become silence. Exports go up to -1 dBFS.
+
+## Bugs and ideas
+The bug button on the top right sends a report straight into the Discord forum - no login.
