@@ -41,3 +41,10 @@ tools/get_engine.sh deps/tracktion_engine
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDAW_TE_DIR=$PWD/deps/tracktion_engine
 cmake --build build -j
 ```
+
+## 14.12. evening (late)
+- Ruler like Cubase (drag up/down zoom, left/right move, wheel over ruler scrolls, Ctrl+drag loop, Home = bar 1); tile names one size (long ones on two lines).
+- SWTD Link now also in HERZRASEN (merged), DAUERWELLE (merged), DAMPF (PR #40, waiting for Mac build). Machines with link: COLLAPSE, DRUMFRUIT, HD-0815, HEXENKESSEL, MF FRANZBAER, PILSNER-23, T000R!, HERZRASEN, DAUERWELLE, DAMPF.
+- Vendor folder: P0RT4L already installs into VST3/SWTDR34MZ, all checked plugins report manufacturer "swtdr34mz" - nothing to do.
+- Next: test the rack with DAUERWELLE once its release is out; Wochenplan 16.12 Drum Racks.
+
