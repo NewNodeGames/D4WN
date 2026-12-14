@@ -7,6 +7,10 @@ TopBar::TopBar (Session& se) : s (se)
     for (auto* b : { &play, &stop, &rec, &loop, &beat, &track, &mix, &mode, &plugins, &fileNew, &open, &save, &audio })
         addAndMakeVisible (b);
 
+    play.icon = CapButton::play; play.text = {};
+    stop.icon = CapButton::stop; stop.text = {};
+    rec.icon = CapButton::rec; rec.text = {};
+    loop.icon = CapButton::loop; loop.text = {};
     play.isOn = [this] { return s.edit->getTransport().isPlaying(); };
     play.onClick = [this] { s.togglePlay(); };
     stop.onClick = [this] { s.stop(); };
@@ -60,13 +64,16 @@ void TopBar::resized()
 void TopBar::paint (Graphics& g)
 {
     theme::coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 7);
-    g.setColour (Colour (0x90000000));
-    g.fillRect (getLocalBounds().removeFromBottom (2));
+    theme::dawnLine (g, getLocalBounds().removeFromBottom (2).toFloat());
 
-    /* the name plate, printed on the coat */
-    auto plate = getLocalBounds().reduced (14, 10).removeFromLeft (160).toFloat();
-    theme::print (g, "D4WN", plate.removeFromTop (plate.getHeight() * 0.68f), Justification::centredLeft, 30.0f);
-    theme::print (g, "SWTDR34MZ  DAW", plate, Justification::centredLeft, 11.0f, theme::DIM);
+    /* the name plate: the rising sun and the name */
+    auto plate = getLocalBounds().reduced (14, 10).removeFromLeft (165).toFloat();
+    theme::sun (g, plate.removeFromLeft (34).withSizeKeepingCentre (34, 28).translated (0, -4));
+    plate.removeFromLeft (8);
+    g.setColour (theme::TEXT);
+    g.setFont (theme::mono (30.0f));
+    g.drawText ("D4WN", plate.removeFromTop (plate.getHeight() * 0.7f), Justification::bottomLeft);
+    theme::print (g, "SWTDR34MZ", plate, Justification::topLeft, 10.0f, theme::DIM);
 
     /* the display behind glass: position and tempo */
     theme::well (g, display.expanded (3));

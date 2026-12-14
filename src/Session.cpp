@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Session.h"
+#include "ui/Theme.h"
 
 /* ------------------------------------------------------------------------------ the drum kit --- */
 /* the BEAT track's eight sounds, made here (no samples from anyone else): GM notes, so a SWTD drum machine on the
@@ -138,6 +139,8 @@ bool Session::load (const File& f)
     edit = std::move (loaded);
     file = f;
     selTrack = selClip = {};
+    for (auto* t : tracks()) ensureChannelStrip (t->pluginList);
+    ensureChannelStrip (edit->getMasterPluginList());
     ensureMastering();
     enableInputs();
     changed();
@@ -157,6 +160,8 @@ void Session::buildDefaultSong()
 
     ts[0]->setName ("BEAT");
     setUpBeatTrack (*ts[0]);
+    ts[0]->setColour (theme::trackColour (1));
+    ts[1]->setColour (theme::trackColour (0));
 
     ts[1]->setName ("SYNTH");
     if (auto p = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {}))
@@ -171,6 +176,8 @@ void Session::buildDefaultSong()
                 c->getSequence().addNote (k, te::BeatPosition::fromBeats (bar * 4), te::BeatDuration::fromBeats (3.5), 90, 0, nullptr);
     }
 
+    for (auto* t : ts) ensureChannelStrip (t->pluginList);
+    ensureChannelStrip (edit->getMasterPluginList());
     auto& tr = edit->getTransport();
     tr.setLoopRange ({ 0s, edit->tempoSequence.toTime (te::BeatPosition::fromBeats (16)) });
     tr.looping = true;
@@ -273,6 +280,8 @@ te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
         : edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
     if (p != nullptr) t->pluginList.insertPlugin (p, 0, nullptr);
     t->setName (instrument != nullptr ? instrument->name.toUpperCase() : "SYNTH " + String (ts.size()));
+    t->setColour (theme::trackColour (ts.size() + 1));
+    ensureChannelStrip (t->pluginList);
     selectTrack (t.get());
     return t.get();
 }
@@ -412,4 +421,90 @@ void Session::ensureMastering()
             changed();
             return;
         }
+}
+
+/* ---------------------------------------------------------------------------- channel strip --- */
+static const Identifier stripID ("d4wnStrip"), compTypeID ("d4wnComp"), amountID ("d4wnAmount");
+
+const char* Session::compTypeName (int t)
+{
+    static const char* n[] = { "GLUE", "DRUMS", "SYNTH", "VOX/GTR" };
+    return n[jlimit (0, 3, t)];
+}
+
+bool Session::isStripPlugin (const te::Plugin& p) { return p.state.getProperty (stripID); }
+
+void Session::ensureChannelStrip (te::PluginList& list)
+{
+    bool hasEq = false, hasComp = false;
+    for (auto* p : list)
+        if (isStripPlugin (*p))
+        {
+            hasEq |= dynamic_cast<te::EqualiserPlugin*> (p) != nullptr;
+            hasComp |= dynamic_cast<te::CompressorPlugin*> (p) != nullptr;
+        }
+    /* before the volume fader (or at the start of the master chain) */
+    int at = 0;
+    for (int i = 0; i < list.size(); ++i)
+        if (dynamic_cast<te::VolumeAndPanPlugin*> (list[i]) != nullptr) { at = i; break; }
+        else if (list[i]->isSynth() || dynamic_cast<te::SamplerPlugin*> (list[i]) != nullptr) at = i + 1;
+
+    if (! hasEq)
+        if (auto p = edit->getPluginCache().createNewPlugin (te::EqualiserPlugin::xmlTypeName, {}))
+        {
+            p->state.setProperty (stripID, true, nullptr);
+            p->setEnabled (false);
+            list.insertPlugin (p, at++, nullptr);
+        }
+    if (! hasComp)
+        if (auto p = edit->getPluginCache().createNewPlugin (te::CompressorPlugin::xmlTypeName, {}))
+        {
+            p->state.setProperty (stripID, true, nullptr);
+            p->setEnabled (false);
+            list.insertPlugin (p, at, nullptr);
+            if (auto* c = dynamic_cast<te::CompressorPlugin*> (p.get())) setComp (*c, glue, 0.3f);
+        }
+}
+
+template <typename T> static T* findStrip (te::PluginList& l)
+{
+    for (auto* p : l) if (Session::isStripPlugin (*p)) if (auto* x = dynamic_cast<T*> (p)) return x;
+    return nullptr;
+}
+
+te::EqualiserPlugin* Session::eqOf (te::AudioTrack* t) const { return findStrip<te::EqualiserPlugin> (t != nullptr ? t->pluginList : edit->getMasterPluginList()); }
+te::CompressorPlugin* Session::compOf (te::AudioTrack* t) const { return findStrip<te::CompressorPlugin> (t != nullptr ? t->pluginList : edit->getMasterPluginList()); }
+
+int Session::compType (te::CompressorPlugin& c) { return (int) c.state.getProperty (compTypeID, 0); }
+float Session::compAmount (te::CompressorPlugin& c) { return (float) c.state.getProperty (amountID, 0.3f); }
+
+/* one knob, four characters (ratio as 1/ratio, as the engine stores it):
+   GLUE  - bus glue in the SSL manner: 4:1, slow-ish attack lets transients through, auto-ish release
+   DRUMS - punch: 6:1, fast attack, short release
+   SYNTH - gentle levelling: 2:1, slow attack and release
+   VOX/GTR - smooth and present: 3:1, medium attack, medium release
+   AMOUNT lowers the threshold and adds make-up so the level stays about the same */
+void Session::setComp (te::CompressorPlugin& c, int type, float amount)
+{
+    struct Ch { float ratio, attack, release, maxDepthDb; };
+    static const Ch ch[] = { { 1.0f / 4, 30.0f, 120.0f, 24.0f }, { 1.0f / 6, 3.0f, 60.0f, 30.0f },
+                             { 1.0f / 2, 40.0f, 250.0f, 24.0f }, { 1.0f / 3, 10.0f, 100.0f, 28.0f } };
+    type = jlimit (0, 3, type);
+    amount = jlimit (0.0f, 1.0f, amount);
+    c.state.setProperty (compTypeID, type, nullptr);
+    c.state.setProperty (amountID, amount, nullptr);
+    const auto& k = ch[type];
+    const float threshDb = -amount * k.maxDepthDb;
+    c.ratio.getParameter().setParameter (k.ratio, sendNotification);
+    c.attackMs.getParameter().setParameter (k.attack, sendNotification);
+    c.releaseMs.getParameter().setParameter (k.release, sendNotification);
+    c.thresholdGain.getParameter().setParameter (Decibels::decibelsToGain (threshDb), sendNotification);
+    c.outputDb.getParameter().setParameter (-threshDb * (1.0f - k.ratio) * 0.5f, sendNotification);
+}
+
+Colour Session::colourOf (te::AudioTrack& t) const
+{
+    auto c = t.getColour();
+    if (c.isTransparent() || c == Colour()) return theme::trackColour (tracks().indexOf (&t));
+    return c;
 }

@@ -123,13 +123,10 @@ void Arrange::paint (Graphics& g)
         {
             auto* t = ts[i];
             auto r = rowOf (i).withWidth (headerW).toFloat();
-            if (t == sel)
-            {
-                g.setColour (Colour (0x10ffffff));
-                g.fillRect (r);
-                g.setColour (GLOW);
-                g.fillRect (r.withWidth (3.0f).reduced (0, 4));
-            }
+            const Colour tc = s.colourOf (*t);
+            if (t == sel) { g.setColour (tc.withAlpha (0.10f)); g.fillRect (r); }
+            g.setColour (tc.withAlpha (t == sel ? 1.0f : 0.75f));
+            g.fillRect (r.withWidth (t == sel ? 5.0f : 3.0f).reduced (0, 1));
             g.setColour (Colour (0x50000000));
             g.drawHorizontalLine ((int) r.getBottom() - 1, 0, (float) headerW);
 
@@ -146,7 +143,7 @@ void Arrange::paint (Graphics& g)
             for (int b = 0; b < ((compact || ! s.pro()) ? 2 : 3); ++b)
             {
                 auto br = headerButton (i, b);
-                cap (g, br, states[b] ? 0.85f : 0.0f, (uint32) (i * 7 + b), b == 2 ? REC : GLOW);
+                cap (g, br, states[b] ? 0.85f : 0.0f, (uint32) (i * 7 + b), b == 2 ? REC : b == 0 ? WARN : GLOW);
                 print (g, names[b], br, Justification::centred, 11.0f, states[b] ? Colour (0xff0b1215) : TEXT);
             }
         }
@@ -172,15 +169,16 @@ void Arrange::paint (Graphics& g)
 void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool selected)
 {
     using namespace theme;
-    const bool steps = dynamic_cast<te::StepClip*> (&c) != nullptr;
-    Colour base = steps ? Colour (0xff3a3f2a) : CLIP;
-    g.setColour (base.withAlpha (selected ? 0.95f : 0.75f));
-    g.fillRoundedRectangle (r, 4);
-    g.setColour (Colour (0x20ffffff));
-    g.fillRoundedRectangle (r.withHeight (14), 4);
-    g.setColour (selected ? GLOW : Colour (0x80000000));
-    g.drawRoundedRectangle (r.reduced (0.5f), 4, selected ? 1.5f : 1.0f);
-    print (g, c.getName(), r.withHeight (14).reduced (5, 0), Justification::centredLeft, 10.5f, TEXT);
+    auto* at = dynamic_cast<te::AudioTrack*> (c.getTrack());
+    const Colour col = at != nullptr ? s.colourOf (*at) : GLOW;
+    auto shape = chamfer (r, 5);
+    g.setColour (col.withAlpha (selected ? 0.42f : 0.26f));
+    g.fillPath (shape);
+    g.setColour (col.withAlpha (selected ? 1.0f : 0.85f));
+    g.fillRect (r.withHeight (14).withTrimmedRight (5));
+    g.setColour (selected ? Colours::white : col.withAlpha (0.9f));
+    g.strokePath (shape, PathStrokeType (selected ? 1.5f : 1.0f));
+    print (g, c.getName(), r.withHeight (14).reduced (5, 0), Justification::centredLeft, 10.5f, Colour (0xff050607));
 
     auto body = r.withTrimmedTop (15).reduced (3, 2);
     if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
@@ -544,20 +542,49 @@ void PianoRoll::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 }
 
 /* ============================================================================ TrackView === */
-TrackView::TrackView (Session& s, Host& h) : arrange (s, h), keys (s)
+TrackView::TrackView (Session& s, Host& h) : arrange (s, h), keys (s), mixer (s, h, true)
 {
     addAndMakeVisible (arrange);
     addAndMakeVisible (keys);
+    addChildComponent (mixer);
     addAndMakeVisible (bar);
+    for (auto* b : { &editorTab, &mixerTab }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+    editorTab.isOn = [this] { return lower == 0; };
+    mixerTab.isOn  = [this] { return lower == 1; };
+    editorTab.onClick = [this] { setLower (lower == 0 ? -1 : 0); };
+    mixerTab.onClick  = [this] { setLower (lower == 1 ? -1 : 1); };
+    editorTab.setTooltip ("Key editor in the lower zone (click again: close)");
+    mixerTab.setTooltip ("Mixer in the lower zone, while you keep the arrangement in view (click again: close)");
     layout.setItemLayout (0, 120, -1.0, -0.55);
     layout.setItemLayout (1, 6, 6, 6);
     layout.setItemLayout (2, 120, -1.0, -0.45);
 }
 
-void TrackView::paint (Graphics& g) { g.fillAll (theme::BG); }
+void TrackView::setLower (int which)
+{
+    lower = which;
+    keys.setVisible (which == 0);
+    mixer.setVisible (which == 1);
+    bar.setVisible (which >= 0);
+    editorTab.repaint(); mixerTab.repaint();
+    resized();
+}
+
+void TrackView::paint (Graphics& g)
+{
+    g.fillAll (theme::BG);
+    theme::coat (g, getLocalBounds().removeFromBottom (30), getTopLevelComponent()->getLocalBounds(), 83);
+}
 
 void TrackView::resized()
 {
-    Component* comps[] = { &arrange, &bar, &keys };
-    layout.layOutComponents (comps, 3, 0, 0, getWidth(), getHeight(), true, true);
+    auto r = getLocalBounds();
+    auto tabs = r.removeFromBottom (30).reduced (8, 4);
+    editorTab.setBounds (tabs.removeFromLeft (84));
+    tabs.removeFromLeft (6);
+    mixerTab.setBounds (tabs.removeFromLeft (84));
+    if (lower < 0) { arrange.setBounds (r); return; }
+    Component* lowerComp = lower == 0 ? (Component*) &keys : (Component*) &mixer;
+    Component* comps[] = { &arrange, &bar, lowerComp };
+    layout.layOutComponents (comps, 3, r.getX(), r.getY(), r.getWidth(), r.getHeight(), true, true);
 }

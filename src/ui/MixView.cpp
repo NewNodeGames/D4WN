@@ -1,41 +1,197 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+/* The mixer. One strip per track: track colour, the built-in channel (parametric EQ you grab right on the curve,
+ * a compressor with four characters on one knob), inserts with our plugins first, pan, mute/solo, a long-throw fader
+ * beside the meter, level and peak readouts, the name in the track colour. The master carries the MASTERING chain
+ * (EQ, GLUE, STR34M1X). Compact strips for the lower zone of the TRACK view. */
 #include "Views.h"
 
-/* one channel strip: name, inserts (SWTD plugins first in the + menu), pan, mute/solo, fader with meter, level */
+using namespace theme;
+
+/* ----------------------------------------------------------------------------- EQ display --- */
+class EqDisplay : public Component, public SettableTooltipClient
+{
+public:
+    EqDisplay (Session& se, te::AudioTrack* tr) : s (se), t (tr)
+    {
+        setTooltip ("EQ: drag a point (left/right: frequency, up/down: gain), wheel: width, double-click: flat");
+    }
+    Colour light = GLOW;
+
+    void paint (Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat();
+        g.setColour (Colour (0xff050607));
+        g.fillPath (chamfer (r, 6));
+        auto* eq = s.eqOf (t);
+        const bool on = eq != nullptr && eq->isEnabled();
+        g.setColour (Colour (0x10ffffff));
+        for (float f : { 100.0f, 1000.0f, 10000.0f }) g.drawVerticalLine ((int) fToX (f), r.getY() + 2, r.getBottom() - 2);
+        g.setColour (Colour (0x22ffffff));
+        g.drawHorizontalLine ((int) dbToY (0), r.getX() + 2, r.getRight() - 2);
+        if (eq != nullptr)
+        {
+            Path curve, fill;
+            bool first = true;
+            for (float x = 1; x < r.getWidth() - 1; x += 1.5f)
+            {
+                const float y = dbToY (eq->getDBGainAtFrequency (xToF (x)));
+                if (first) { curve.startNewSubPath (x, y); fill.startNewSubPath (x, dbToY (0)); first = false; }
+                else curve.lineTo (x, y);
+                fill.lineTo (x, y);
+            }
+            fill.lineTo (r.getWidth() - 1, dbToY (0));
+            fill.closeSubPath();
+            const Colour c = on ? light : DIM;
+            g.setColour (c.withAlpha (on ? 0.16f : 0.06f));
+            g.fillPath (fill);
+            g.setColour (c.withAlpha (on ? 0.95f : 0.5f));
+            g.strokePath (curve, PathStrokeType (1.5f));
+            for (int i = 0; i < 4; ++i)
+            {
+                auto p = node (i);
+                g.setColour (i == hover || i == dragging ? Colours::white : c);
+                g.fillEllipse (p.x - 3.0f, p.y - 3.0f, 6.0f, 6.0f);
+            }
+        }
+        g.setColour (on ? light : Colour (0xff2a2f36));
+        g.fillRect (5.0f, 5.0f, 5.0f, 5.0f);
+        g.setColour (on ? TEXT : DIM);
+        g.setFont (font (10.0f));
+        g.drawText ("EQ", 13, 1, 30, 13, Justification::centredLeft);
+        g.setColour (LINE_HI);
+        g.strokePath (chamfer (r.reduced (0.5f), 6), PathStrokeType (1.0f));
+    }
+
+    void mouseMove (const MouseEvent& e) override { int h = nearest (e.position); if (h != hover) { hover = h; repaint(); } }
+    void mouseExit (const MouseEvent&) override { hover = -1; repaint(); }
+
+    void mouseDown (const MouseEvent& e) override
+    {
+        auto* eq = s.eqOf (t);
+        if (eq == nullptr) return;
+        if (e.x < 34 && e.y < 14) { eq->setEnabled (! eq->isEnabled()); repaint(); return; }
+        dragging = nearest (e.position);
+    }
+    void mouseDrag (const MouseEvent& e) override
+    {
+        auto* eq = s.eqOf (t);
+        if (eq == nullptr || dragging < 0) return;
+        if (! eq->isEnabled()) eq->setEnabled (true);
+        auto [f, gn, q] = params (*eq, dragging);
+        f->setParameter (jlimit (20.0f, 20000.0f, xToF (e.position.x)), sendNotification);
+        gn->setParameter (jlimit (-20.0f, 20.0f, yToDb (e.position.y)), sendNotification);
+        repaint();
+    }
+    void mouseUp (const MouseEvent&) override { dragging = -1; repaint(); }
+    void mouseDoubleClick (const MouseEvent& e) override
+    {
+        if (auto* eq = s.eqOf (t)) { int i = nearest (e.position); if (i >= 0) { std::get<1> (params (*eq, i))->setParameter (0.0f, sendNotification); repaint(); } }
+    }
+    void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
+    {
+        auto* eq = s.eqOf (t);
+        int i = nearest (e.position);
+        if (eq == nullptr || i < 0) return;
+        auto* q = std::get<2> (params (*eq, i));
+        q->setParameter (jlimit (0.1f, 4.0f, q->getCurrentValue() * (w.deltaY > 0 ? 1.15f : 1 / 1.15f)), sendNotification);
+        repaint();
+    }
+
+private:
+    Session& s;
+    te::AudioTrack* t;
+    int hover = -1, dragging = -1;
+    static constexpr float range = 18.0f;
+
+    float fToX (float f) const { return 1.0f + (float) (getWidth() - 2) * std::log (f / 20.0f) / std::log (1000.0f); }
+    float xToF (float x) const { return 20.0f * std::pow (1000.0f, jlimit (0.0f, 1.0f, (x - 1.0f) / (float) (getWidth() - 2))); }
+    float dbToY (float db) const { return (float) getHeight() * 0.5f - db / range * ((float) getHeight() * 0.5f - 6); }
+    float yToDb (float y) const { return ((float) getHeight() * 0.5f - y) / ((float) getHeight() * 0.5f - 6) * range; }
+
+    static std::tuple<te::AutomatableParameter*, te::AutomatableParameter*, te::AutomatableParameter*> params (te::EqualiserPlugin& eq, int i)
+    {
+        switch (i)
+        {
+            case 0:  return { eq.loFreq.get(), eq.loGain.get(), eq.loQ.get() };
+            case 1:  return { eq.midFreq1.get(), eq.midGain1.get(), eq.midQ1.get() };
+            case 2:  return { eq.midFreq2.get(), eq.midGain2.get(), eq.midQ2.get() };
+            default: return { eq.hiFreq.get(), eq.hiGain.get(), eq.hiQ.get() };
+        }
+    }
+    Point<float> node (int i) const
+    {
+        auto* eq = s.eqOf (t);
+        if (eq == nullptr) return {};
+        auto [f, gn, q] = params (*eq, i);
+        return { fToX (f->getCurrentValue()), dbToY (gn->getCurrentValue()) };
+    }
+    int nearest (Point<float> p) const
+    {
+        int best = -1; float bd = 1e9f;
+        for (int i = 0; i < 4; ++i) { float d = node (i).getDistanceFrom (p); if (d < bd) { bd = d; best = i; } }
+        return bd < 40 ? best : -1;
+    }
+};
+
+/* --------------------------------------------------------------------------------- strip --- */
 class MixStrip : public Component
 {
 public:
-    MixStrip (Session& se, Host& h, te::AudioTrack* track, int index)
-        : s (se), host (h), t (track), idx (index),
-          pan (34.0f, (uint32) (500 + index * 31)), fader ((uint32) (700 + index * 17)),
-          mute ("M", (uint32) (40 + index)), solo ("S", (uint32) (80 + index))
+    MixStrip (Session& se, Host& h, te::AudioTrack* track, int index, bool compactStrip)
+        : s (se), host (h), t (track), idx (index), compact (compactStrip),
+          pan (compactStrip ? 28.0f : 36.0f, (uint32) (500 + index * 31)), amount (36.0f, (uint32) (600 + index)),
+          fader ((uint32) (700 + index * 17)), eq (se, track),
+          mute ("M", (uint32) (40 + index)), solo ("S", (uint32) (80 + index)), compOn ("COMP", (uint32) (120 + index)), compType ("", (uint32) (160 + index))
     {
-        for (Component* c : { (Component*) &pan, (Component*) &fader }) addAndMakeVisible (c);
+        addAndMakeVisible (pan);
+        addAndMakeVisible (fader);
         if (t != nullptr) { addAndMakeVisible (mute); addAndMakeVisible (solo); }
+        if (! compact) { addAndMakeVisible (eq); addAndMakeVisible (amount); addAndMakeVisible (compOn); addAndMakeVisible (compType); }
+
         fader.get = [this] { auto* v = vol(); return v != nullptr ? te::decibelsToVolumeFaderPosition (v->getVolumeDb()) : 0.0f; };
         fader.set = [this] (float x) { if (auto* v = vol()) v->setVolumeDb (te::volumeFaderPositionToDB (x)); };
+        fader.scaleToPos = [] (float db) { return te::decibelsToVolumeFaderPosition (db); };
         fader.resetTo = te::decibelsToVolumeFaderPosition (0.0f);
-        fader.setTooltip ("Volume (double-click: 0 dB, shift: fine)");
+        fader.setTooltip ("Volume (double-click: 0 dB, shift: fine, wheel)");
+        pan.bipolar = true;
         pan.get = [this] { auto* v = vol(); return v != nullptr ? (v->getPan() + 1.0f) * 0.5f : 0.5f; };
         pan.set = [this] (float x) { if (auto* v = vol()) v->setPan (x * 2.0f - 1.0f); };
         pan.resetTo = 0.5f;
         pan.setTooltip ("Pan (double-click: centre)");
         mute.isOn = [this] { return t->isMuted (false); };
         mute.onClick = [this] { t->setMute (! t->isMuted (false)); };
+        mute.light = WARN;
         solo.isOn = [this] { return t->isSolo (false); };
         solo.onClick = [this] { t->setSolo (! t->isSolo (false)); };
+
+        compOn.textHeight = 10.0f;
+        compOn.isOn = [this] { auto* c = s.compOf (t); return c != nullptr && c->isEnabled(); };
+        compOn.onClick = [this] { if (auto* c = s.compOf (t)) c->setEnabled (! c->isEnabled()); };
+        compOn.setTooltip ("Compressor on/off");
+        compType.textHeight = 10.0f;
+        compType.onClick = [this] {
+            PopupMenu m;
+            for (int i = 0; i < Session::numCompTypes; ++i)
+                m.addItem (Session::compTypeName (i), true, false, [this, i] {
+                    if (auto* c = s.compOf (t)) { Session::setComp (*c, i, Session::compAmount (*c)); c->setEnabled (true); repaint(); } });
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (compType));
+        };
+        compType.setTooltip ("Compressor character: GLUE (bus), DRUMS, SYNTH, VOX/GTR");
+        amount.get = [this] { auto* c = s.compOf (t); return c != nullptr ? Session::compAmount (*c) : 0.0f; };
+        amount.set = [this] (float v) { if (auto* c = s.compOf (t)) { Session::setComp (*c, Session::compType (*c), v); if (! c->isEnabled() && v > 0.02f) c->setEnabled (true); } };
+        amount.resetTo = 0.3f;
+        amount.setTooltip ("How much it compresses (make-up gain follows)");
+        if (t != nullptr) { const Colour c = s.colourOf (*t); eq.light = c; fader.light = c; pan.light = c; amount.light = c; }
         attach();
     }
 
     ~MixStrip() override { detach(); }
 
-    te::AudioTrack* track() const { return t; }
-
     void attach()
     {
         detach();
-        if (t != nullptr) { if (auto* lm = t->getLevelMeterPlugin()) { measurer = &lm->measurer; } }
+        if (t != nullptr) { if (auto* lm = t->getLevelMeterPlugin()) measurer = &lm->measurer; }
         else if (auto* ctx = s.edit->getCurrentPlaybackContext()) measurer = &ctx->masterLevels;
         if (measurer != nullptr) measurer->addClient (client);
     }
@@ -47,113 +203,145 @@ public:
         for (int c = 0; c < 2; ++c)
         {
             const float db = client.getAndClearAudioLevel (c).dB;
-            level[c] = db > level[c] ? db : jmax (-100.0f, level[c] - 1.6f);
+            level[c] = db > level[c] ? db : jmax (-100.0f, level[c] - 1.2f);
+            if (level[c] > peak) { peak = level[c]; peakHold = 60; }
         }
-        if (level[0] == shownLevel[0] && level[1] == shownLevel[1]) return;   /* idle: no repaint */
-        shownLevel[0] = level[0]; shownLevel[1] = level[1];
-        repaint (meterArea().toNearestInt().expanded (2));
-        repaint (readout().toNearestInt().expanded (2));
+        if (--peakHold < 0) peak = jmax (-100.0f, peak - 0.6f);
+        if (level[0] == shown[0] && level[1] == shown[1] && peak == shown[2]) return;   /* idle: no repaint */
+        shown[0] = level[0]; shown[1] = level[1]; shown[2] = peak;
+        repaint (meterArea().toNearestInt().expanded (3));
+        repaint (readouts().toNearestInt());
     }
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (6);
-        r.removeFromTop (34);                                   /* name */
-        r.removeFromTop (slotH * (maxSlots + 1) + 8);           /* inserts */
-        pan.setBounds (r.removeFromTop (48).withSizeKeepingCentre (48, 48));
-        auto ms = r.removeFromTop (30);
+        auto r = getLocalBounds().reduced (5, 0);
+        r.removeFromTop (topH());
+        r.removeFromBottom (nameH());
+        if (! compact)
+        {
+            eq.setBounds (r.removeFromTop (62));
+            r.removeFromTop (5);
+            auto row = r.removeFromTop (44);
+            amount.setBounds (row.removeFromRight (44));
+            row.removeFromRight (3);
+            compOn.setBounds (row.removeFromTop (22).reduced (0, 1));
+            compType.setBounds (row.reduced (0, 1));
+            r.removeFromTop (6);
+            r.removeFromTop (slotH * slots() + 4);
+        }
+        pan.setBounds (r.removeFromTop (compact ? 34 : 44).withSizeKeepingCentre (compact ? 34 : 46, compact ? 34 : 44));
+        auto ms = r.removeFromTop (24);
         if (t != nullptr)
         {
-            mute.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (3, 2));
-            solo.setBounds (ms.reduced (3, 2));
+            mute.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (2, 1));
+            solo.setBounds (ms.reduced (2, 1));
         }
-        r.removeFromBottom (34);                                /* the readout */
-        fader.setBounds (r.withTrimmedRight (26).withTrimmedTop (4));
+        r.removeFromTop (4);
+        r.removeFromBottom (24);
+        fader.setBounds (r.withTrimmedRight (compact ? 14 : 20));
     }
 
     void paint (Graphics& g) override
     {
-        using namespace theme;
-        coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), (uint32) (60 + idx), t == nullptr ? Colour (0xff272a2f) : COAT);
-        g.setColour (Colour (0x90000000));
+        auto b = getLocalBounds();
+        const bool sel = t != nullptr && t == s.selectedTrack();
+        coat (g, b, getTopLevelComponent()->getLocalBounds(), (uint32) (60 + idx), sel ? COAT_HI : COAT);
+        const Colour col = t != nullptr ? s.colourOf (*t) : GLOW;
+        g.setColour (col);
+        g.fillRect (b.removeFromTop (3));
+        g.setColour (Colour (0xff000000));
         g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
 
-        /* the name, lit when it is the selected track */
-        auto name = getLocalBounds().reduced (6).removeFromTop (28).toFloat();
-        const bool sel = t != nullptr && t == s.selectedTrack();
-        well (g, name, 3);
-        if (sel) glowText (g, t->getName(), name.reduced (4, 0), Justification::centred, 13.0f);
-        else print (g, t != nullptr ? t->getName() : String ("MASTER"), name.reduced (4, 0), Justification::centred, 13.0f);
+        if (t == nullptr && ! compact)
+            print (g, "MASTERING", Rectangle<float> (0, 5, (float) getWidth(), 14), Justification::centred, 10.5f, GLOW);
 
-        /* the inserts; on the master the mastering chain with STR34M1X built in */
-        auto plugins = inserts();
-        const bool hasMastering = t != nullptr || std::any_of (plugins.begin(), plugins.end(), [] (auto* p) { return Session::isMasteringPlugin (*p); });
-        if (t == nullptr) print (g, "MASTERING", Rectangle<float> (6, 30, (float) getWidth() - 12, 12), Justification::centred, 10.0f, GLOW.withAlpha (0.8f));
-        for (int i = 0; i <= maxSlots; ++i)
+        if (! compact)
         {
-            if (! s.pro() && t != nullptr && i > 0) break;   /* BEGINNER: the instrument only */
-            if (! hasMastering && i == plugins.size())
+            if (auto* c = s.compOf (t)) compType.text = Session::compTypeName (Session::compType (*c));
+            auto plugins = inserts();
+            const bool hasMastering = t != nullptr || std::any_of (plugins.begin(), plugins.end(), [] (auto* p) { return Session::isMasteringPlugin (*p); });
+            for (int i = 0; i < slots(); ++i)
             {
                 auto r = slot (i);
-                g.setColour (Colour (0xff111316));
-                g.fillRoundedRectangle (r, 2.5f);
-                print (g, "STR34M1X: get it in P0RT4L", r.reduced (5, 0), Justification::centredLeft, 10.0f, DIM);
-                continue;
-            }
-            auto r = slot (i);
-            g.setColour (Colour (0xff111316));
-            g.fillRoundedRectangle (r, 2.5f);
-            if (i < plugins.size())
-            {
-                auto* p = plugins[i];
-                const bool inst = p->isSynth() || dynamic_cast<te::SamplerPlugin*> (p) != nullptr;
-                g.setColour ((inst ? GLOW : TEXT).withAlpha (p->isEnabled() ? 0.9f : 0.35f));
-                g.setFont (font (11.0f, false));
-                g.drawFittedText (p->getName(), r.reduced (5, 0).toNearestInt(), Justification::centredLeft, 1, 0.8f);
-            }
-            else if (i == plugins.size())
-            {
-                g.setColour (DIM);
-                g.setFont (font (11.0f));
-                g.drawText ("+ FX", r, Justification::centred);
+                g.setColour (Colour (0xff08090b));
+                g.fillRect (r);
+                g.setColour (LINE);
+                g.drawRect (r, 1.0f);
+                g.setFont (font (10.5f, false));
+                if (i < plugins.size())
+                {
+                    auto* p = plugins[i];
+                    const bool inst = p->isSynth() || dynamic_cast<te::SamplerPlugin*> (p) != nullptr;
+                    g.setColour ((inst ? col : p->isEnabled() ? GLOW : DIM).withAlpha (0.9f));
+                    g.fillRect (r.withWidth (2.0f));
+                    g.setColour (p->isEnabled() ? TEXT : DIM);
+                    g.drawFittedText (p->getName(), r.reduced (6, 0).toNearestInt(), Justification::centredLeft, 1, 0.8f);
+                }
+                else if (! hasMastering && i == plugins.size())
+                {
+                    g.setColour (DIM);
+                    g.drawFittedText ("STR34M1X: get it in P0RT4L", r.reduced (5, 0).toNearestInt(), Justification::centredLeft, 1, 0.7f);
+                }
+                else if (i == plugins.size() + (hasMastering ? 0 : 1) && s.pro())
+                {
+                    g.setColour (DIM);
+                    g.drawText ("+ INSERT", r, Justification::centred);
+                }
             }
         }
 
-        /* the meter beside the fader: LED ladder in the glow colour, red at the top */
+        /* the meter: two slim bars, light rising into warm and red, a peak line */
         auto m = meterArea();
-        g.setColour (Colour (0xff07080a));
-        g.fillRoundedRectangle (m, 2);
-        const int seg = 30;
+        g.setColour (Colour (0xff040405));
+        g.fillRect (m);
         for (int c = 0; c < 2; ++c)
         {
-            auto col = m.reduced (2).withWidth ((m.getWidth() - 5) / 2).translated ((float) c * (m.getWidth() - 4) / 2, 0);
-            const float norm = jlimit (0.0f, 1.0f, (level[c] + 60.0f) / 66.0f);
-            for (int i = 0; i < seg; ++i)
-            {
-                const float h = col.getHeight() / (float) seg;
-                auto r = Rectangle<float> (col.getX(), col.getBottom() - (float) (i + 1) * h, col.getWidth(), h - 1);
-                const bool on = (float) i < norm * (float) seg;
-                Colour cc = i >= seg - 3 ? REC : i >= seg - 7 ? Colour (0xffffc23a) : GLOW;
-                g.setColour (on ? cc : cc.withAlpha (0.08f));
-                g.fillRect (r);
-            }
+            auto bar = m.reduced (1).withWidth ((m.getWidth() - 3) / 2).translated ((float) c * (m.getWidth() - 1) / 2, 0);
+            const float norm = dbToNorm (level[c]);
+            auto lit = bar.withTop (bar.getBottom() - norm * bar.getHeight());
+            ColourGradient gr (GLOW.darker (0.5f), 0, bar.getBottom(), REC, 0, bar.getY(), false);
+            gr.addColour (jlimit (0.01, 0.98, (double) dbToNorm (-6.0f)), GLOW.interpolatedWith (Colours::white, 0.3f));
+            gr.addColour (jlimit (0.02, 0.99, (double) dbToNorm (-1.5f)), WARN);
+            g.setGradientFill (gr);
+            g.fillRect (lit);
+            g.setColour (Colour (0x08ffffff));
+            g.fillRect (bar.withBottom (lit.getY()));
+        }
+        if (peak > -90)
+        {
+            const float py = m.getBottom() - dbToNorm (peak) * m.getHeight();
+            g.setColour (peak > -0.1f ? REC : TEXT);
+            g.fillRect (m.getX(), py, m.getWidth(), 1.5f);
         }
 
-        /* the level readout behind glass */
-        auto ro = readout();
-        g.setColour (Colour (0xff050708));
-        g.fillRoundedRectangle (ro, 3);
+        auto ro = readouts();
         auto* v = vol();
         const float db = v != nullptr ? v->getVolumeDb() : 0.0f;
-        glowText (g, db <= -99 ? String ("-inf") : String (db, 1), ro, Justification::centred, 14.0f);
-        glass (g, ro);
+        g.setColour (Colour (0xff040405));
+        g.fillRect (ro);
+        g.setFont (mono (compact ? 10.0f : 11.5f));
+        auto left = ro.withWidth (ro.getWidth() * 0.5f), right = ro.withTrimmedLeft (ro.getWidth() * 0.5f);
+        g.setColour (GLOW);
+        g.drawText (db <= -99 ? String ("-inf") : String (db, 1), left, Justification::centred);
+        g.setColour (peak > -0.1f ? REC : DIM);
+        g.drawText (peak <= -90 ? String ("-") : String (peak, 1), right, Justification::centred);
+        g.setColour (LINE);
+        g.drawVerticalLine ((int) right.getX(), ro.getY() + 3, ro.getBottom() - 3);
+
+        auto name = getLocalBounds().removeFromBottom (nameH()).toFloat();
+        g.setColour (t != nullptr ? col.withAlpha (sel ? 1.0f : 0.8f) : Colour (0xff1c2026));
+        g.fillRect (name.reduced (1, 1));
+        const String label = t != nullptr ? t->getName() : String ("MASTER");
+        print (g, label, name.reduced (4, 0), Justification::centred, compact ? 10.5f : 12.0f, t != nullptr ? Colour (0xff050607) : TEXT);
     }
 
     void mouseDown (const MouseEvent& e) override
     {
-        if (t != nullptr && e.y < 40) { s.selectTrack (t); return; }
+        if (t != nullptr && e.y > getHeight() - nameH()) { s.selectTrack (t); return; }
+        if (compact) return;
         auto plugins = inserts();
-        for (int i = 0; i <= maxSlots; ++i)
+        for (int i = 0; i < slots(); ++i)
         {
             if (! slot (i).contains (e.position)) continue;
             if (i < plugins.size())
@@ -170,7 +358,7 @@ public:
                 }
                 else openPluginWindow (*p);
             }
-            else if (i == plugins.size())
+            else if (s.pro())
             {
                 host.showEffectMenu ([this] (const PluginDescription& d) {
                     if (t != nullptr) s.addEffect (*t, d);
@@ -187,14 +375,21 @@ private:
     Host& host;
     te::AudioTrack* t;
     int idx;
-    ArtKnob pan;
+    bool compact;
+    ArtKnob pan, amount;
     ArtFader fader;
-    CapButton mute, solo;
+    EqDisplay eq;
+    CapButton mute, solo, compOn, compType;
     te::LevelMeasurer::Client client;
     te::LevelMeasurer* measurer = nullptr;
-    float level[2] = { -100.0f, -100.0f }, shownLevel[2] = { 1.0f, 1.0f };
-    static constexpr int slotH = 22, maxSlots = 6;
+    float level[2] = { -100.0f, -100.0f }, peak = -100.0f, shown[3] = { 1, 1, 1 };
+    int peakHold = 0;
+    static constexpr int slotH = 20;
 
+    int topH() const { return t == nullptr && ! compact ? 22 : 8; }
+    int slots() const { return s.pro() ? 5 : 1; }
+    int nameH() const { return compact ? 22 : 28; }
+    static float dbToNorm (float db) { return jlimit (0.0f, 1.0f, te::decibelsToVolumeFaderPosition (db)); }
     te::VolumeAndPanPlugin* vol() const { return t != nullptr ? t->getVolumePlugin() : s.edit->getMasterVolumePlugin().get(); }
 
     Array<te::Plugin*> inserts() const
@@ -202,19 +397,36 @@ private:
         Array<te::Plugin*> out;
         auto& list = t != nullptr ? t->pluginList : s.edit->getMasterPluginList();
         for (auto* p : list)
-            if (dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr)
+            if (dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr && ! Session::isStripPlugin (*p))
                 out.add (p);
         return out;
     }
 
-    Rectangle<float> slot (int i) const { return { 6.0f, 40.0f + (float) (i * slotH), (float) getWidth() - 12.0f, (float) slotH - 3.0f }; }
-    Rectangle<float> meterArea() const { auto f = fader.getBounds().toFloat(); return { f.getRight() + 2, f.getY() + 8, 20, f.getHeight() - 16 }; }
-    Rectangle<float> readout() const { return getLocalBounds().reduced (8).removeFromBottom (26).toFloat(); }
+    Rectangle<float> slot (int i) const
+    {
+        const float y0 = (float) topH() + 62 + 5 + 44 + 6;
+        return { 5.0f, y0 + (float) (i * slotH), (float) getWidth() - 10.0f, (float) slotH - 2.0f };
+    }
+    Rectangle<float> meterArea() const
+    {
+        auto f = fader.getBounds().toFloat();
+        const float w = compact ? 9.0f : 12.0f;
+        return { f.getRight() + 2, f.getY() + fader.top() - 2, w, fader.travel() + 4 };
+    }
+    Rectangle<float> readouts() const
+    {
+        auto f = fader.getBounds();
+        return Rectangle<int> (4, f.getBottom() + 2, getWidth() - 8, 19).toFloat();
+    }
 };
 
 /* =============================================================================== MixView === */
-MixView::MixView (Session& se, Host& h) : s (se), host (h)
+MixView::MixView (Session& se, Host& h, bool compactView) : s (se), host (h), compact (compactView)
 {
+    addAndMakeVisible (viewport);
+    viewport.setViewedComponent (&content, false);
+    viewport.setScrollBarsShown (false, true);
+    viewport.setScrollBarThickness (8);
     s.addChangeListener (this);
     rebuild();
     startTimerHz (30);
@@ -226,7 +438,7 @@ void MixView::changeListenerCallback (ChangeBroadcaster*)
 {
     Array<te::EditItemID> ids;
     for (auto* t : s.tracks()) ids.add (t->itemID);
-    if (ids != shown) rebuild();
+    if (ids != shown || shownPro != s.pro()) rebuild();
     for (auto* st : strips) st->repaint();
     if (master) master->repaint();
 }
@@ -235,19 +447,21 @@ void MixView::rebuild()
 {
     strips.clear();
     shown.clear();
+    shownPro = s.pro();
     int i = 0;
     for (auto* t : s.tracks())
     {
         shown.add (t->itemID);
-        addAndMakeVisible (strips.add (new MixStrip (s, host, t, i++)));
+        content.addAndMakeVisible (strips.add (new MixStrip (s, host, t, i++, compact)));
     }
-    master = std::make_unique<MixStrip> (s, host, nullptr, 99);
+    master = std::make_unique<MixStrip> (s, host, nullptr, 99, compact);
     addAndMakeVisible (*master);
     resized();
 }
 
 void MixView::timerCallback()
 {
+    if (! isShowing()) return;
     for (auto* st : strips) st->tick();
     if (master) master->tick();
 }
@@ -255,16 +469,19 @@ void MixView::timerCallback()
 void MixView::resized()
 {
     auto r = getLocalBounds();
-    if (master) master->setBounds (r.removeFromRight (180));
-    r.removeFromRight (8);
-    const int w = strips.isEmpty() ? 0 : jlimit (96, 124, r.getWidth() / strips.size());
-    for (auto* st : strips) st->setBounds (r.removeFromLeft (w));
+    const int w = stripW();
+    if (master) master->setBounds (r.removeFromRight (compact ? 92 : 150));
+    r.removeFromRight (4);
+    viewport.setBounds (r);
+    const bool scroll = strips.size() * w > r.getWidth();
+    content.setSize (jmax (r.getWidth(), strips.size() * w), r.getHeight() - (scroll ? 8 : 0));
+    int x = 0;
+    for (auto* st : strips) { st->setBounds (x, 0, w, content.getHeight()); x += w; }
 }
 
 void MixView::paint (Graphics& g)
 {
-    g.setGradientFill (ColourGradient (Colour (0xff101115), 0, 0, Colour (0xff0b0c0f), 0, (float) getHeight(), false));
-    g.fillAll();
-    auto free = getLocalBounds().toFloat().withTrimmedRight (190).withTrimmedLeft ((float) (strips.size() * 124));
-    theme::makerTag (g, free.removeFromBottom (30).reduced (12, 4));
+    g.fillAll (BG);
+    auto free = getLocalBounds().toFloat().withTrimmedRight (compact ? 96.0f : 154.0f).withTrimmedLeft ((float) (strips.size() * stripW()));
+    if (! compact && free.getWidth() > 200) makerTag (g, free.removeFromBottom (36).reduced (16, 8));
 }

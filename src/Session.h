@@ -60,6 +60,18 @@ public:
     void ensureMastering();
     static bool isMasteringPlugin (const te::Plugin&);
 
+    /* every channel has a built-in strip: a parametric EQ and a compressor with four characters, off until switched on */
+    enum CompType { glue = 0, drums, synth, vox, numCompTypes };
+    static const char* compTypeName (int);
+    void ensureChannelStrip (te::PluginList&);
+    te::EqualiserPlugin* eqOf (te::AudioTrack*) const;           /* null track: the master */
+    te::CompressorPlugin* compOf (te::AudioTrack*) const;
+    static int compType (te::CompressorPlugin&);
+    static float compAmount (te::CompressorPlugin&);
+    static void setComp (te::CompressorPlugin&, int type, float amount);
+    static bool isStripPlugin (const te::Plugin&);
+    Colour colourOf (te::AudioTrack&) const;
+
     void changed() { sendChangeMessage(); }
 
 private:

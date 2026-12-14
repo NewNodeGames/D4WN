@@ -71,6 +71,7 @@ private:
             v.setBounds (0, 0, w, h);
             v.setView (args[2].getIntValue());
             if (args[5] == "start") v.askMode();
+            if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
             if (args[5] == "beginner") { v.session.setMode (Session::Mode::beginner); v.applyMode(); }
             if (args[5] == "select" || args[6] == "select") v.session.selectClip (dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]));
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));

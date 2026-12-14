@@ -44,14 +44,14 @@ juce_add_gui_app(SwtdDaw
     PLUGINHOST_AU TRUE)
 
 juce_add_binary_data(D4wnData SOURCES
-    fonts/FiraSans-Bold.ttf
-    fonts/FiraSans-SemiBold.ttf
+    fonts/ChakraPetch-SemiBold.ttf
+    fonts/ChakraPetch-Medium.ttf
+    fonts/ChakraPetch-Bold.ttf
     res/swtdr34mz-tag.png)
 
 target_sources(SwtdDaw PRIVATE
     src/Main.cpp
     src/Session.cpp
-    src/ui/Art.cpp
     src/ui/Theme.cpp
     src/ui/TopBar.cpp
     src/ui/BeatView.cpp

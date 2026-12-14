@@ -159,16 +159,20 @@ class MixStrip;
 class MixView : public Component, private Timer, private ChangeListener
 {
 public:
-    MixView (Session&, Host&);
+    MixView (Session&, Host&, bool compact = false);
     ~MixView() override;
     void paint (Graphics&) override;
     void resized() override;
 private:
     Session& s;
     Host& host;
+    bool compact, shownPro = true;
+    Viewport viewport;
+    Component content;
     OwnedArray<MixStrip> strips;
     std::unique_ptr<MixStrip> master;
     Array<te::EditItemID> shown;
+    int stripW() const { return compact ? 76 : 118; }
     void rebuild();
     void timerCallback() override;
     void changeListenerCallback (ChangeBroadcaster*) override;
@@ -188,15 +192,20 @@ private:
     StretchableLayoutResizerBar bar { &layout, 1, false };
 };
 
+/* the arrangement on top; the lower zone shows the key editor or a compact mixer (Cubase's lower zone) */
 class TrackView : public Component
 {
 public:
     TrackView (Session&, Host&);
     void paint (Graphics&) override;
     void resized() override;
+    void setLower (int which);           /* 0 editor, 1 mixer, -1 closed */
 private:
     Arrange arrange;
     PianoRoll keys;
+    MixView mixer;
+    CapButton editorTab { "EDITOR", 81 }, mixerTab { "MIXER", 82 };
+    int lower = 0;
     StretchableLayoutManager layout;
     StretchableLayoutResizerBar bar { &layout, 1, false };
 };
@@ -234,6 +243,7 @@ private:
     void scanPlugins();
     void audioSettings();
 public:
+    void lowerZone (int w) { track.setLower (w); }
     void askMode();
     void applyMode();
 };

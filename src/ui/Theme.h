@@ -1,45 +1,48 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* The look shared by every view: the SWTD plugins' materials (powder coat lit by one lamp, rubber caps that glow
- * from inside, displays behind glass), one glow colour (cyan), Fira Sans. */
+/* D4WN's look: near-black machined surfaces with cut (chamfered) corners, hairline edges that catch the light, one
+ * glow colour (cyan) for everything that is on, track colours for what belongs to a track, Chakra Petch for print.
+ * Sharp and technical rather than friendly. */
 #pragma once
 #include "../Common.h"
-#include "Art.h"
 
 namespace theme
 {
-    const Colour BG       { 0xff0e0f12 };   /* dark, the SWTD studio palette (HERZRASEN) */
-    const Colour COAT     { 0xff141519 };   /* the chassis' powder coat */
-    const Colour WELL     { 0xff0e0f12 };   /* recessed areas: grids, lanes */
-    const Colour WELL_HI  { 0xff15161c };
-    const Colour LINE     { 0xff23252d };
-    const Colour LINE_HI  { 0xff2c2f3a };
-    const Colour TEXT     { 0xffe9eef0 };   /* off-white print */
-    const Colour DIM      { 0xff7d8590 };
+    const Colour BG       { 0xff07080a };   /* the room */
+    const Colour COAT     { 0xff0f1114 };   /* panels */
+    const Colour COAT_HI  { 0xff15181c };
+    const Colour WELL     { 0xff0a0b0d };   /* recessed: lanes, grids, displays */
+    const Colour WELL_HI  { 0xff0e1013 };
+    const Colour LINE     { 0xff1f2329 };   /* hairlines */
+    const Colour LINE_HI  { 0xff2c323a };
+    const Colour TEXT     { 0xffe9eef0 };
+    const Colour DIM      { 0xff6f7882 };
     const Colour GLOW     { 0xff00d4ff };   /* the one light colour */
-    const Colour REC      { 0xffff3b3b };   /* only for recording */
+    const Colour REC      { 0xffff3b4e };
+    const Colour WARN     { 0xffffb020 };
     const Colour CLIP     { 0xff1f6f7c };
-    constexpr float ART = 2.0f;             /* the materials' pixels per unit */
+
+    Colour trackColour (int index);          /* the palette new tracks get */
 
     Font font (float height, bool bold = true);
+    Font mono (float height);                /* numbers */
 
-    /* a slab of powder coat, lit by the lamp at the top left of the window; cached per size */
+    Path chamfer (Rectangle<float>, float cut);   /* top-right and bottom-left corners cut */
+    /* a machined panel: fine grain, light catching the top edge */
     void coat (Graphics&, Rectangle<int> area, Rectangle<int> window, uint32 seed, Colour base = COAT);
-    /* a recessed well (grids, displays' surrounds) */
-    void well (Graphics&, Rectangle<float>, float corner = 4.0f);
-    /* glass over a display: soft reflection, the bezel's shadow at the bottom */
+    void well (Graphics&, Rectangle<float>, float corner = 3.0f);
     void glass (Graphics&, Rectangle<float>);
-    /* text that glows (display segments, active labels) */
     void glowText (Graphics&, const String&, Rectangle<float>, Justification, float height, Colour = GLOW);
-    /* a rubber cap: off it is dark rubber with a fine dot grid; on it lights from inside, brightest in the middle */
+    /* a blade button: dark and cut when off; on, it fills with light from inside */
     void cap (Graphics&, Rectangle<float>, float on, uint32 seed, Colour light = GLOW);
-    /* the printed name under/over a control */
     void print (Graphics&, const String&, Rectangle<float>, Justification = Justification::centred, float height = 12.0f, Colour = TEXT, int lines = 1);
     void makerTag (Graphics&, Rectangle<float>);
+    /* D4WN's signature: the dawn line, night violet through sunrise red and amber into morning cyan */
+    void dawnLine (Graphics&, Rectangle<float>);
+    void sun (Graphics&, Rectangle<float>);   /* the logo glyph: a sun rising over the horizon */
     void releaseCaches();
 }
 
-/* menus, scrollbars, text boxes, tooltips in the same dress */
 class D4wnLook : public LookAndFeel_V4
 {
 public:
@@ -48,16 +51,20 @@ public:
     Font getTextButtonFont (TextButton&, int h) override { return theme::font (jmin (14.0f, h * 0.55f)); }
     void drawButtonBackground (Graphics&, Button&, const Colour&, bool over, bool down) override;
     void drawButtonText (Graphics&, TextButton&, bool over, bool down) override;
+    void drawPopupMenuBackground (Graphics&, int w, int h) override;
 };
 
-/* a knob from the plugins' materials; value 0..1, drag up/down, double-click resets */
+/* a ring knob: value arc in light, double-click resets, drag/wheel */
 class ArtKnob : public Component, public SettableTooltipClient
 {
 public:
     ArtKnob (float diameter, uint32 variant) : d (diameter), var (variant) {}
     std::function<float()> get;
     std::function<void (float)> set;
+    std::function<String()> text;            /* optional readout in the middle */
     float resetTo = 0.5f;
+    bool bipolar = false;                    /* arc from the middle (pan) */
+    Colour light = theme::GLOW;
     void paint (Graphics&) override;
     void mouseDown (const MouseEvent&) override;
     void mouseDrag (const MouseEvent&) override;
@@ -67,24 +74,27 @@ private:
     float d; uint32 var; float start = 0;
 };
 
-/* a long-throw fader with a cap from the plugins' materials; value 0..1 */
+/* a long-throw fader: a lit rail up to the value in the track colour, a cut blade as cap */
 class ArtFader : public Component, public SettableTooltipClient
 {
 public:
     explicit ArtFader (uint32 variant) : var (variant) {}
     std::function<float()> get;
     std::function<void (float)> set;
+    std::function<float (float)> scaleToPos;  /* dB -> 0..1, for the scale marks */
     float resetTo = 0.75f;
+    Colour light = theme::GLOW;
     void paint (Graphics&) override;
     void mouseDown (const MouseEvent&) override;
     void mouseDrag (const MouseEvent&) override;
     void mouseDoubleClick (const MouseEvent&) override { if (set) set (resetTo); repaint(); }
+    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override { if (get && set) set (jlimit (0.0f, 1.0f, get() + w.deltaY * 0.05f)); repaint(); }
+    float travel() const { return (float) getHeight() - 28.0f; }
+    float top() const { return 14.0f; }
 private:
     uint32 var; float start = 0;
-    float travel() const { return (float) getHeight() - 36.0f; }
 };
 
-/* a rubber button that lights from inside; toggles or clicks */
 class CapButton : public Component, public SettableTooltipClient
 {
 public:
@@ -93,7 +103,8 @@ public:
     std::function<void()> onClick;
     Colour light = theme::GLOW;
     String text;
-    float textHeight = 12.0f;
+    float textHeight = 13.0f;
+    enum Icon { none, play, stop, rec, loop, bug } icon = none;
     void paint (Graphics&) override;
     void mouseDown (const MouseEvent&) override { if (onClick) onClick(); repaint(); }
 private:

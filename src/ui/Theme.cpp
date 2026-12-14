@@ -10,76 +10,95 @@ namespace
 {
     struct Res
     {
-        Typeface::Ptr bold = Typeface::createSystemTypefaceFor (BinaryData::FiraSansBold_ttf, BinaryData::FiraSansBold_ttfSize);
-        Typeface::Ptr semi = Typeface::createSystemTypefaceFor (BinaryData::FiraSansSemiBold_ttf, BinaryData::FiraSansSemiBold_ttfSize);
+        Typeface::Ptr bold = Typeface::createSystemTypefaceFor (BinaryData::ChakraPetchSemiBold_ttf, BinaryData::ChakraPetchSemiBold_ttfSize);
+        Typeface::Ptr semi = Typeface::createSystemTypefaceFor (BinaryData::ChakraPetchMedium_ttf, BinaryData::ChakraPetchMedium_ttfSize);
+        Typeface::Ptr heavy = Typeface::createSystemTypefaceFor (BinaryData::ChakraPetchBold_ttf, BinaryData::ChakraPetchBold_ttfSize);
         Image tag = ImageCache::getFromMemory (BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize);
-        std::map<String, Image> coats;
-        Rectangle<int> coatWindow;
+        Image grain;
+        Res()
+        {
+            /* fine machined grain: faint vertical brushing and specks */
+            grain = Image (Image::ARGB, 256, 256, true);
+            Random r (77);
+            Image::BitmapData bd (grain, Image::BitmapData::writeOnly);
+            float col[256];
+            for (auto& c : col) c = r.nextFloat();
+            for (int y = 0; y < 256; ++y)
+                for (int x = 0; x < 256; ++x)
+                {
+                    const float v = col[x] * 0.6f + r.nextFloat() * 0.4f;
+                    const uint8 a = (uint8) (v * 9.0f);
+                    bd.setPixelColour (x, y, (v > 0.5f ? Colours::white : Colours::black).withAlpha (a));
+                }
+        }
     };
     Res* res = nullptr;
     Res& R() { if (res == nullptr) res = new Res(); return *res; }
-
-    float hash (uint32 s) { s ^= s >> 16; s *= 0x7feb352d; s ^= s >> 15; s *= 0x846ca68b; s ^= s >> 16; return (float) (s & 0xffffff) / 16777216.0f; }
 }
 
-Font font (float h, bool bold)
+Colour trackColour (int i)
 {
-    return Font (FontOptions (bold ? R().bold : R().semi).withHeight (h));
+    static const uint32 pal[] = { 0xff00d4ff, 0xffff3b6b, 0xffffb020, 0xff3ddc84, 0xff8b5cff, 0xffff6a2b, 0xff2f8cff, 0xffff4fd8,
+                                  0xffc6f432, 0xff19e3c4 };
+    return Colour (pal[(size_t) ((i % 10) + 10) % 10]);
 }
 
-void releaseCaches()
+Font font (float h, bool bold) { return Font (FontOptions (bold ? R().bold : R().semi).withHeight (h)); }
+Font mono (float h) { return Font (FontOptions (R().heavy).withHeight (h)); }
+
+void releaseCaches() { delete res; res = nullptr; }
+
+Path chamfer (Rectangle<float> r, float c)
 {
-    delete res; res = nullptr;
-    fb_art::releaseCaches();
+    c = jmin (c, r.getWidth() * 0.4f, r.getHeight() * 0.4f);
+    Path p;
+    p.startNewSubPath (r.getX(), r.getY());
+    p.lineTo (r.getRight() - c, r.getY());
+    p.lineTo (r.getRight(), r.getY() + c);
+    p.lineTo (r.getRight(), r.getBottom());
+    p.lineTo (r.getX() + c, r.getBottom());
+    p.lineTo (r.getX(), r.getBottom() - c);
+    p.closeSubPath();
+    return p;
 }
 
-void coat (Graphics& g, Rectangle<int> a, Rectangle<int> window, uint32 seed, Colour base)
+void coat (Graphics& g, Rectangle<int> a, Rectangle<int>, uint32 seed, Colour base)
 {
     if (a.isEmpty()) return;
-    auto& r = R();
-    if (window != r.coatWindow) { r.coats.clear(); r.coatWindow = window; }
-    const String key = a.toString() + "/" + String (seed) + "/" + base.toString();
-    auto it = r.coats.find (key);
-    if (it == r.coats.end())
-    {
-        if (r.coats.size() > 40) r.coats.clear();
-        std::vector<fb_art::Print> prints;
-        auto img = fb_art::powderCoat (a.getWidth(), a.getHeight(), 1.0f, base, seed, (float) a.getX(), (float) a.getY(), prints);
-        it = r.coats.emplace (key, img).first;
-    }
-    g.drawImageAt (it->second, a.getX(), a.getY());
+    g.setGradientFill (ColourGradient (base.brighter (0.06f), 0, (float) a.getY(), base.darker (0.15f), 0, (float) a.getBottom(), false));
+    g.fillRect (a);
+    Graphics::ScopedSaveState ss (g);
+    g.reduceClipRegion (a);
+    g.setTiledImageFill (R().grain, (int) (seed * 37) % 256, (int) (seed * 91) % 256, 1.0f);
+    g.fillRect (a);
+    g.setColour (Colour (0x12ffffff));
+    g.drawHorizontalLine (a.getY(), (float) a.getX(), (float) a.getRight());
 }
 
 void well (Graphics& g, Rectangle<float> r, float corner)
 {
     g.setColour (WELL);
     g.fillRoundedRectangle (r, corner);
-    /* the lip: dark above (in the shadow of the edge), a hair of light below */
-    g.setGradientFill (ColourGradient (Colour (0x70000000), r.getX(), r.getY(), Colours::transparentBlack, r.getX(), r.getY() + 8, false));
+    g.setGradientFill (ColourGradient (Colour (0x60000000), r.getX(), r.getY(), Colours::transparentBlack, r.getX(), r.getY() + 6, false));
     g.fillRoundedRectangle (r, corner);
-    g.setColour (Colour (0x14ffffff));
-    g.drawLine (r.getX() + corner, r.getBottom() - 0.5f, r.getRight() - corner, r.getBottom() - 0.5f, 1.0f);
-    g.setColour (Colour (0x80000000));
+    g.setColour (LINE);
     g.drawRoundedRectangle (r.reduced (0.5f), corner, 1.0f);
 }
 
 void glass (Graphics& g, Rectangle<float> r)
 {
-    /* smoked glass: a broad, soft lamp reflection from the top left, brighter at the top, the bezel's shadow below */
-    g.setGradientFill (ColourGradient (Colour (0x16ffffff), r.getX(), r.getY(), Colours::transparentWhite, r.getX() + r.getWidth() * 0.45f, r.getBottom(), false));
-    g.fillRoundedRectangle (r, 3.0f);
-    g.setGradientFill (ColourGradient (Colour (0x0affffff), r.getX(), r.getY(), Colours::transparentWhite, r.getX(), r.getY() + r.getHeight() * 0.4f, false));
-    g.fillRoundedRectangle (r, 3.0f);
-    g.setGradientFill (ColourGradient (Colours::transparentBlack, r.getX(), r.getBottom() - 6, Colour (0x50000000), r.getX(), r.getBottom(), false));
-    g.fillRoundedRectangle (r, 3.0f);
+    g.setGradientFill (ColourGradient (Colour (0x10ffffff), r.getX(), r.getY(), Colours::transparentWhite, r.getX() + r.getWidth() * 0.4f, r.getBottom(), false));
+    g.fillRect (r);
+    g.setColour (Colour (0x0cffffff));
+    g.drawHorizontalLine ((int) r.getY(), r.getX(), r.getRight());
 }
 
 void glowText (Graphics& g, const String& s, Rectangle<float> r, Justification j, float h, Colour c)
 {
-    g.setFont (font (h));
-    const float rad[] = { 3.0f, 2.0f, 1.0f };
-    const float al[]  = { 0.05f, 0.08f, 0.14f };
-    for (int k = 0; k < 3; ++k)
+    g.setFont (mono (h));
+    const float rad[] = { 3.0f, 1.5f };
+    const float al[]  = { 0.05f, 0.12f };
+    for (int k = 0; k < 2; ++k)
     {
         g.setColour (c.withAlpha (al[k]));
         for (int i = 0; i < 8; ++i)
@@ -88,60 +107,36 @@ void glowText (Graphics& g, const String& s, Rectangle<float> r, Justification j
             g.drawText (s, r.translated (std::cos (a) * rad[k], std::sin (a) * rad[k]), j, false);
         }
     }
-    g.setColour (c.interpolatedWith (Colours::white, 0.45f));
+    g.setColour (c.interpolatedWith (Colours::white, 0.4f));
     g.drawText (s, r, j, false);
 }
 
-void cap (Graphics& g, Rectangle<float> r, float on, uint32 seed, Colour light)
+void cap (Graphics& g, Rectangle<float> r, float on, uint32, Colour light)
 {
-    const float wear = hash (seed * 7 + 1), shade = hash (seed * 13 + 5);
-    const float corner = jmin (r.getWidth(), r.getHeight()) * 0.16f;
-    /* the shadow it throws on the panel, inside its own box */
-    g.setColour (Colour (0x55000000));
-    g.fillRoundedRectangle (r.translated (0, 1.5f), corner);
-
-    auto c = r.reduced (0.5f);
+    const float cut = jmin (7.0f, r.getHeight() * 0.3f);
+    auto p = chamfer (r.reduced (0.5f), cut);
     if (on <= 0.0f)
     {
-        Colour rub = Colour (0xff1d1f27).brighter (shade * 0.10f);
-        g.setGradientFill (ColourGradient (rub.brighter (0.15f), c.getX(), c.getY(), rub.darker (0.35f), c.getX(), c.getBottom(), false));
-        g.fillRoundedRectangle (c, corner);
+        g.setGradientFill (ColourGradient (Colour (0xff1a1d22), r.getX(), r.getY(), Colour (0xff0d0f12), r.getX(), r.getBottom(), false));
+        g.fillPath (p);
+        g.setColour (LINE_HI);
+        g.strokePath (p, PathStrokeType (1.0f));
+        g.setColour (Colour (0x14ffffff));
+        g.drawHorizontalLine ((int) r.getY() + 1, r.getX() + 2, r.getRight() - cut - 1);
     }
     else
     {
-        /* lit from inside: the middle almost white, deeper towards the rim */
-        Colour mid = light.interpolatedWith (Colours::white, 0.55f);
-        ColourGradient gr (mid.withMultipliedAlpha (on), c.getCentreX(), c.getCentreY(),
-                           light.darker (0.55f).withMultipliedAlpha (0.6f + 0.4f * on), c.getX(), c.getY(), true);
-        gr.addColour (0.55, light.withMultipliedAlpha (0.9f * on + 0.1f));
-        g.setColour (Colour (0xff1a1d21));
-        g.fillRoundedRectangle (c, corner);
-        g.setGradientFill (gr);
-        g.fillRoundedRectangle (c, corner);
+        g.setGradientFill (ColourGradient (light.interpolatedWith (Colours::white, 0.25f).withMultipliedAlpha (on), r.getCentreX(), r.getY(),
+                                           light.darker (0.5f).withMultipliedAlpha (0.5f + 0.5f * on), r.getCentreX(), r.getBottom(), false));
+        g.fillPath (p);
+        g.setColour (light.interpolatedWith (Colours::white, 0.5f).withAlpha (0.9f));
+        g.strokePath (p, PathStrokeType (1.0f));
     }
-    /* the rubber's fine dot grid */
-    if (c.getWidth() > 14)
-    {
-        g.setColour (Colour (on > 0 ? 0x14000000 : 0x10ffffff));
-        for (float y = c.getY() + 3; y < c.getBottom() - 2; y += 3)
-            for (float x = c.getX() + 3; x < c.getRight() - 2; x += 3)
-                g.fillRect (x, y, 1.0f, 1.0f);
-    }
-    /* thumb gloss in the middle (worn smooth), a little dirt along the bottom */
-    g.setColour (Colours::white.withAlpha (0.03f + wear * 0.05f));
-    g.fillEllipse (c.reduced (c.getWidth() * 0.28f, c.getHeight() * 0.3f).translated ((wear - 0.5f) * 3, -1));
-    g.setColour (Colour (0x22000000));
-    g.fillRoundedRectangle (c.withTop (c.getBottom() - 2.5f), 1.5f);
-    /* the edge: catches the lamp at the top */
-    g.setColour (Colour (on > 0 ? 0x30ffffff : 0x1effffff));
-    g.drawLine (c.getX() + corner, c.getY() + 0.8f, c.getRight() - corner, c.getY() + 0.8f, 1.0f);
-    g.setColour (Colour (0xa0000000));
-    g.drawRoundedRectangle (c, corner, 1.0f);
 }
 
 void print (Graphics& g, const String& s, Rectangle<float> r, Justification j, float h, Colour c, int lines)
 {
-    g.setFont (font (h, h < 13));
+    g.setFont (font (h * 1.08f, true));
     g.setColour (c);
     g.drawFittedText (s, r.toNearestInt(), j, lines, 0.9f);
 }
@@ -149,12 +144,37 @@ void print (Graphics& g, const String& s, Rectangle<float> r, Justification j, f
 void makerTag (Graphics& g, Rectangle<float> r)
 {
     auto& img = R().tag;
-    if (img.isValid())
+    if (! img.isValid()) return;
+    g.setOpacity (0.6f);
+    g.drawImage (img, r, RectanglePlacement::xRight | RectanglePlacement::yMid);
+    g.setOpacity (1.0f);
+}
+void dawnLine (Graphics& g, Rectangle<float> r)
+{
+    ColourGradient gr (Colour (0xff5b2bff), r.getX(), 0, GLOW, r.getRight(), 0, false);
+    gr.addColour (0.25, Colour (0xffff3b6b));
+    gr.addColour (0.5, Colour (0xffffb020));
+    g.setGradientFill (gr);
+    g.fillRect (r);
+    g.setGradientFill (ColourGradient (Colour (0x30ffb020), r.getCentreX(), r.getY(), Colours::transparentBlack, r.getCentreX(), r.getBottom() + 14, false));
+    g.fillRect (r.withHeight (r.getHeight() + 14).withSizeKeepingCentre (r.getWidth() * 0.6f, r.getHeight() + 14));
+}
+
+void sun (Graphics& g, Rectangle<float> r)
+{
+    const float cx = r.getCentreX(), base = r.getBottom() - 2, rad = r.getHeight() * 0.42f;
+    ColourGradient gr (Colour (0xffffb020), cx, base - rad, Colour (0xffff3b6b), cx, base, false);
+    Path p; p.addCentredArc (cx, base, rad, rad, 0, -MathConstants<float>::halfPi, MathConstants<float>::halfPi, true); p.closeSubPath();
+    g.setGradientFill (gr);
+    g.fillPath (p);
+    g.setColour (Colour (0xffffb020));
+    for (int i = -2; i <= 2; ++i)
     {
-        g.setOpacity (0.85f);
-        g.drawImage (img, r, RectanglePlacement::xRight | RectanglePlacement::yMid);
-        g.setOpacity (1.0f);
+        const float a = (float) i * 0.5f;
+        g.drawLine (cx + std::sin (a) * rad * 1.3f, base - std::cos (a) * rad * 1.3f, cx + std::sin (a) * rad * 1.65f, base - std::cos (a) * rad * 1.65f, 1.6f);
     }
+    g.setColour (GLOW);
+    g.fillRect (r.getX(), base, r.getWidth(), 1.6f);
 }
 } // namespace theme
 
@@ -189,6 +209,15 @@ D4wnLook::D4wnLook()
     setDefaultSansSerifTypeface (font (14.0f, false).getTypefacePtr());
 }
 
+void D4wnLook::drawPopupMenuBackground (Graphics& g, int w, int h)
+{
+    g.fillAll (Colour (0xff101215));
+    g.setColour (theme::LINE_HI);
+    g.drawRect (0, 0, w, h);
+    g.setColour (theme::GLOW);
+    g.fillRect (0, 0, w, 2);
+}
+
 void D4wnLook::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down)
 {
     theme::cap (g, b.getLocalBounds().toFloat().reduced (1.5f), b.getToggleState() ? 0.8f : 0.0f, (uint32) b.getName().hashCode());
@@ -202,28 +231,34 @@ void D4wnLook::drawButtonText (Graphics& g, TextButton& b, bool, bool)
 }
 
 /* ---------------------------------------------------------------------------------- knob --- */
-static Point<float> inWindow (Component& c)
-{
-    auto* top = c.getTopLevelComponent();
-    return top->getLocalPoint (&c, c.getLocalBounds().toFloat().getCentre());
-}
-
 void ArtKnob::paint (Graphics& g)
 {
-    auto at = inWindow (*this);
-    auto imgs = fb_art::knob (d, { std::round (at.x), std::round (at.y) }, var, theme::ART);
-    const float size = imgs.size;
-    Rectangle<float> r (((float) getWidth() - size) * 0.5f, ((float) getHeight() - size) * 0.5f, size, size);
-    g.drawImage (imgs.body, r, RectanglePlacement::stretchToFit);
-
+    auto b = getLocalBounds().toFloat();
+    const float size = jmin (d, b.getWidth(), b.getHeight());
+    auto r = b.withSizeKeepingCentre (size, size).reduced (2);
     const float v = get ? jlimit (0.0f, 1.0f, get()) : 0.5f;
-    const float a = -0.75f * MathConstants<float>::pi + 1.5f * MathConstants<float>::pi * v, R = d * 0.5f;
-    const float cx = r.getCentreX(), cy = r.getCentreY(), sx = std::sin (a), sy = -std::cos (a);
-    g.setColour (Colour (0x60000000));
-    g.drawLine (cx + sx * R * 0.16f, cy + sy * R * 0.16f + 0.5f, cx + sx * R * 0.8f, cy + sy * R * 0.8f + 0.5f, d * 0.075f + 0.8f);
-    g.setColour (Colour (0xfff0eee6).withAlpha (0.94f));
-    g.drawLine (cx + sx * R * 0.16f, cy + sy * R * 0.16f, cx + sx * R * 0.71f, cy + sy * R * 0.71f, d * 0.075f);
-    g.drawImage (imgs.gloss, r, RectanglePlacement::stretchToFit);
+    const float a0 = -0.75f * MathConstants<float>::pi, a1 = 0.75f * MathConstants<float>::pi;
+    const float av = a0 + (a1 - a0) * v, from = bipolar ? 0.0f : a0;
+    const float thick = jmax (2.5f, size * 0.09f);
+    auto ring = r.reduced (thick * 0.5f);
+    Path track; track.addCentredArc (ring.getCentreX(), ring.getCentreY(), ring.getWidth() * 0.5f, ring.getHeight() * 0.5f, 0, a0, a1, true);
+    g.setColour (theme::LINE_HI);
+    g.strokePath (track, PathStrokeType (thick, PathStrokeType::curved, PathStrokeType::butt));
+    Path val; val.addCentredArc (ring.getCentreX(), ring.getCentreY(), ring.getWidth() * 0.5f, ring.getHeight() * 0.5f, 0, jmin (from, av), jmax (from, av), true);
+    g.setColour (light.withAlpha (0.18f));
+    g.strokePath (val, PathStrokeType (thick * 2.2f, PathStrokeType::curved, PathStrokeType::butt));
+    g.setColour (light);
+    g.strokePath (val, PathStrokeType (thick, PathStrokeType::curved, PathStrokeType::butt));
+    /* the body: a dark machined disc with a bright index */
+    auto body = r.reduced (thick * 1.8f);
+    g.setGradientFill (ColourGradient (Colour (0xff23272d), body.getX(), body.getY(), Colour (0xff0b0c0f), body.getX(), body.getBottom(), false));
+    g.fillEllipse (body);
+    g.setColour (Colour (0x22ffffff));
+    g.drawEllipse (body, 1.0f);
+    const float cx = body.getCentreX(), cy = body.getCentreY(), R = body.getWidth() * 0.5f;
+    g.setColour (theme::TEXT);
+    g.drawLine (cx + std::sin (av) * R * 0.35f, cy - std::cos (av) * R * 0.35f, cx + std::sin (av) * R * 0.9f, cy - std::cos (av) * R * 0.9f, 2.0f);
+    if (text) { g.setColour (theme::DIM); g.setFont (theme::mono (10.0f)); g.drawText (text(), b.removeFromBottom (11), Justification::centred); }
 }
 
 void ArtKnob::mouseDown (const MouseEvent&) { start = get ? get() : 0.0f; }
@@ -238,40 +273,42 @@ void ArtKnob::mouseDrag (const MouseEvent& e)
 /* --------------------------------------------------------------------------------- fader --- */
 void ArtFader::paint (Graphics& g)
 {
-    const float cx = (float) getWidth() * 0.5f, top = 18.0f, bot = top + travel();
-    /* the slot and its scale */
-    g.setColour (Colour (0xff07080a));
-    g.fillRoundedRectangle (cx - 2.5f, top - 4, 5, bot - top + 8, 2.5f);
-    g.setColour (Colour (0x18ffffff));
-    g.drawLine (cx + 3, top - 4, cx + 3, bot + 4, 1.0f);
-    for (int i = 0; i <= 10; ++i)
+    using namespace theme;
+    const float cx = (float) getWidth() * 0.5f + 6.0f, t0 = top(), t1 = t0 + travel();
+    /* the scale, left of the rail */
+    if (scaleToPos)
     {
-        const float y = top + travel() * (float) i / 10.0f;
-        g.setColour (theme::DIM.withAlpha (i == 2 ? 0.9f : 0.45f));
-        g.drawLine (cx - 15, y, cx - 9, y, i == 2 ? 1.5f : 1.0f);
-        g.drawLine (cx + 9, y, cx + 15, y, i == 2 ? 1.5f : 1.0f);
+        g.setFont (mono (9.5f));
+        for (float db : { 6.0f, 0.0f, -6.0f, -12.0f, -24.0f, -48.0f })
+        {
+            const float y = t1 - scaleToPos (db) * travel();
+            g.setColour (db == 0 ? TEXT.withAlpha (0.8f) : DIM.withAlpha (0.7f));
+            g.drawHorizontalLine ((int) y, cx - 10, cx - 6);
+            g.drawText (db > 0 ? "+" + String ((int) db) : String ((int) db), Rectangle<float> (0, y - 6, cx - 12, 12), Justification::centredRight);
+        }
     }
     const float v = get ? jlimit (0.0f, 1.0f, get()) : 0.75f;
-    const float cy = top + (1.0f - v) * travel();
-    auto capR = Rectangle<float> (cx - 20.0f, cy - 15.0f, 40.0f, 30.0f);
-    g.setColour (Colour (0x70000000));
-    g.fillRoundedRectangle (capR.translated (0, 3), 4);
-    const float shade = (float) (var % 7) * 0.012f;
-    g.setGradientFill (ColourGradient (Colour (0xff3a3d45).brighter (shade), capR.getX(), capR.getY(), Colour (0xff15161b), capR.getX(), capR.getBottom(), false));
-    g.fillRoundedRectangle (capR, 4);
-    g.setColour (Colour (0x26ffffff));
-    g.drawHorizontalLine ((int) capR.getY() + 1, capR.getX() + 4, capR.getRight() - 4);
-    for (int i = -2; i <= 2; ++i)   /* the grip ribs */
-    {
-        g.setColour (Colour (0x55000000));
-        g.drawHorizontalLine ((int) (cy + (float) i * 4.5f) + 1, capR.getX() + 5, capR.getRight() - 5);
-        g.setColour (Colour (0x14ffffff));
-        g.drawHorizontalLine ((int) (cy + (float) i * 4.5f), capR.getX() + 5, capR.getRight() - 5);
-    }
-    g.setColour (Colour (0xfff0eee6));
+    const float cy = t1 - v * travel();
+    /* the rail and its lit part */
+    g.setColour (Colour (0xff050607));
+    g.fillRect (cx - 2.0f, t0 - 4, 4.0f, t1 - t0 + 8);
+    g.setColour (light.withAlpha (0.15f));
+    g.fillRect (cx - 4.0f, cy, 8.0f, t1 - cy + 4);
+    g.setGradientFill (ColourGradient (light.interpolatedWith (Colours::white, 0.3f), cx, cy, light.darker (0.6f), cx, t1, false));
+    g.fillRect (cx - 1.5f, cy, 3.0f, t1 - cy + 4);
+    /* the cap: a cut blade with a lit index line */
+    auto capR = Rectangle<float> (cx - 15.0f, cy - 9.0f, 30.0f, 18.0f);
+    g.setColour (Colour (0x90000000));
+    g.fillPath (chamfer (capR.translated (0, 2), 5));
+    auto p = chamfer (capR, 5);
+    g.setGradientFill (ColourGradient (Colour (0xff2c3138), capR.getX(), capR.getY(), Colour (0xff111317), capR.getX(), capR.getBottom(), false));
+    g.fillPath (p);
+    g.setColour (Colour (0x40ffffff));
+    g.strokePath (p, PathStrokeType (1.0f));
+    g.setColour (light.withAlpha (0.25f));
+    g.fillRect (capR.getX() + 2, cy - 2.5f, capR.getWidth() - 4, 5.0f);
+    g.setColour (light.interpolatedWith (Colours::white, 0.5f));
     g.fillRect (capR.getX() + 3, cy - 1.0f, capR.getWidth() - 6, 2.0f);
-    g.setColour (Colour (0xa0000000));
-    g.drawRoundedRectangle (capR, 4, 1.0f);
 }
 
 void ArtFader::mouseDown (const MouseEvent&) { start = get ? get() : 0.0f; }
@@ -289,5 +326,40 @@ void CapButton::paint (Graphics& g)
     const bool on = isOn && isOn();
     auto r = getLocalBounds().toFloat().reduced (2.0f);
     theme::cap (g, r, on ? 0.85f : 0.0f, var, light);
-    theme::print (g, text, r.reduced (3, 0), Justification::centred, textHeight, on ? Colour (0xff0b1215) : theme::TEXT);
+    const Colour ink = on ? Colour (0xff050607) : (icon == rec ? theme::REC : theme::TEXT);
+    if (icon == none) { theme::print (g, text, r.reduced (3, 0), Justification::centred, textHeight, on ? Colour (0xff050607) : theme::TEXT); return; }
+    const float s = jmin (r.getHeight() * 0.38f, 14.0f);
+    auto c = r.getCentre();
+    Path p;
+    g.setColour (ink);
+    switch (icon)
+    {
+        case play: p.addTriangle (c.x - s * 0.55f, c.y - s * 0.65f, c.x - s * 0.55f, c.y + s * 0.65f, c.x + s * 0.7f, c.y); g.fillPath (p); break;
+        case stop: g.fillRect (Rectangle<float> (s * 1.15f, s * 1.15f).withCentre (c)); break;
+        case rec:  g.fillEllipse (Rectangle<float> (s * 1.3f, s * 1.3f).withCentre (c)); break;
+        case loop:
+        {
+            Path a; a.addCentredArc (c.x, c.y, s * 0.75f, s * 0.6f, 0, 0.5f, MathConstants<float>::twoPi - 0.3f, true);
+            g.strokePath (a, PathStrokeType (2.0f));
+            Path h; h.addTriangle (c.x + s * 0.45f, c.y - s * 0.95f, c.x + s * 0.95f, c.y - s * 0.55f, c.x + s * 0.3f, c.y - s * 0.3f);
+            g.fillPath (h);
+            break;
+        }
+        case bug:
+        {
+            auto b = Rectangle<float> (s * 0.9f, s * 1.2f).withCentre (c.translated (0, 1));
+            g.fillEllipse (b);
+            g.fillEllipse (Rectangle<float> (s * 0.6f, s * 0.5f).withCentre ({ c.x, b.getY() - 1 }));
+            for (int i = -1; i <= 1; ++i)
+            {
+                const float y = c.y + (float) i * s * 0.35f + 1;
+                g.drawLine (b.getX() - s * 0.35f, y - 2, b.getX(), y, 1.4f);
+                g.drawLine (b.getRight(), y, b.getRight() + s * 0.35f, y - 2, 1.4f);
+            }
+            break;
+        }
+        default: break;
+    }
+    if (text.isNotEmpty())
+        theme::print (g, text, r.withTrimmedLeft (r.getWidth() * 0.55f), Justification::centredLeft, textHeight, ink);
 }
