@@ -160,21 +160,18 @@ void dawnLine (Graphics& g, Rectangle<float> r)
     g.fillRect (r.withHeight (r.getHeight() + 14).withSizeKeepingCentre (r.getWidth() * 0.6f, r.getHeight() + 14));
 }
 
+/* the mark: a half disc resting on the horizon - a D turned on its back, and the sun the moment it rises.
+   One colour, no rays, no gradient. */
 void sun (Graphics& g, Rectangle<float> r)
 {
-    const float cx = r.getCentreX(), base = r.getBottom() - 2, rad = r.getHeight() * 0.42f;
-    ColourGradient gr (Colour (0xffffb020), cx, base - rad, Colour (0xffff3b6b), cx, base, false);
-    Path p; p.addCentredArc (cx, base, rad, rad, 0, -MathConstants<float>::halfPi, MathConstants<float>::halfPi, true); p.closeSubPath();
-    g.setGradientFill (gr);
+    const float w = jmin (r.getWidth(), r.getHeight() * 1.6f), rad = w * 0.4f;
+    const float cx = r.getCentreX(), base = r.getCentreY() + rad * 0.45f;
+    Path p;
+    p.addCentredArc (cx, base, rad, rad, 0, -MathConstants<float>::halfPi, MathConstants<float>::halfPi, true);
+    p.closeSubPath();
+    g.setColour (TEXT);
     g.fillPath (p);
-    g.setColour (Colour (0xffffb020));
-    for (int i = -2; i <= 2; ++i)
-    {
-        const float a = (float) i * 0.5f;
-        g.drawLine (cx + std::sin (a) * rad * 1.3f, base - std::cos (a) * rad * 1.3f, cx + std::sin (a) * rad * 1.65f, base - std::cos (a) * rad * 1.65f, 1.6f);
-    }
-    g.setColour (GLOW);
-    g.fillRect (r.getX(), base, r.getWidth(), 1.6f);
+    g.fillRect (cx - w * 0.5f, base + rad * 0.2f, w, jmax (2.5f, rad * 0.16f));
 }
 } // namespace theme
 

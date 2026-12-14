@@ -70,14 +70,15 @@ void TopBar::paint (Graphics& g)
     theme::coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 7);
     theme::dawnLine (g, getLocalBounds().removeFromBottom (2).toFloat());
 
-    /* the name plate: the rising sun and the name */
-    auto plate = getLocalBounds().reduced (14, 10).removeFromLeft (165).toFloat();
-    theme::sun (g, plate.removeFromLeft (34).withSizeKeepingCentre (34, 28).translated (0, -4));
-    plate.removeFromLeft (8);
+    /* the name plate: the mark and the wordmark, white, nothing else */
+    auto plate = getLocalBounds().reduced (14, 12).removeFromLeft (165).toFloat();
+    theme::sun (g, plate.removeFromLeft (46));
+    plate.removeFromLeft (10);
     g.setColour (theme::TEXT);
-    g.setFont (theme::mono (30.0f));
-    g.drawText ("D4WN", plate.removeFromTop (plate.getHeight() * 0.7f), Justification::bottomLeft);
-    theme::print (g, "SWTDR34MZ", plate, Justification::topLeft, 10.0f, theme::DIM);
+    auto f = theme::mono (31.0f);
+    f.setExtraKerningFactor (0.16f);
+    g.setFont (f);
+    g.drawText ("D4WN", plate, Justification::centredLeft);
 
     /* the display behind glass: position and tempo */
     theme::well (g, display.expanded (3));
