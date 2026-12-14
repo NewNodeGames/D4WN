@@ -11,6 +11,8 @@
 - Look: near-black machined panels, chamfered corners, Chakra Petch, one glow colour, track colours, dawn line under the top bar, minimal logo (half disc on the horizon; docs/brand/*.svg). Help line at the bottom says what is under the mouse.
 - LIVE (F5, PRO): clip launcher (te::ClipSlot/LaunchHandle), 8 scenes, launch on next bar, stop per track, BACK TO ARRANGEMENT, PianoRoll for the selected clip below.
 - Look v3 (Tom 14.12. 08:50): no textures at all (plain dark like the SWTD plugin studio views), rounded shapes (theme::chamfer now rounds), small transport icons, softer buttons, OpenGL context on the window.
+- Step panel + SOUND LOCKS (Session::setLock/applyLocks: locks become step automation on the BEAT instrument), KIT chooser, knob search. Our drum machines dock their own editor into BEAT (DockedPlugin, tabs D4WN RACK / PLUGIN); native plugin windows don't show in --shot, check in the real app.
+- Agreed plan (14.12.): next 'SWTD Link' via swtd-common - drum machines tell D4WN their voices/steps/knobs, D4WN's rack edits the plugin's pattern both ways, locks per voice; pilot HERZRASEN, then all drum machines in one pass.
 - Pushing straight to main while there is no release (no automerge/auto-release yet).
 
 ## Open / next
