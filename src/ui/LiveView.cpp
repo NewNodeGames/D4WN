@@ -17,6 +17,34 @@ LiveView::LiveView (Session& se) : s (se)
         repaint();
     };
     backToArr.setTooltip ("Every track plays its arrangement again");
+    for (auto* b : { &morphA, &morphB, &glideBtn }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+    auto pickScene = [this] (CapButton& btn, int& which) {
+        PopupMenu m;
+        for (int sc = 0; sc < numScenes; ++sc)
+            m.addItem ("SCENE " + String (sc + 1) + (s.sceneMix (sc) ? "" : "  (no mix stored)"), s.sceneMix (sc).has_value(), which == sc,
+                       [this, &btn, &which, sc] { which = sc; btn.text = String (&btn == &morphA ? "A: " : "B: ") + String (sc + 1); morph.setValue (&btn == &morphA ? 0.0 : 1.0); repaint(); });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (btn));
+    };
+    morphA.onClick = [this, pickScene] { pickScene (morphA, sceneA); };
+    morphB.onClick = [this, pickScene] { pickScene (morphB, sceneB); };
+    morphA.setTooltip ("Scene A for the morph fader (a scene needs a stored mix: right-click its scene button)");
+    morphB.setTooltip ("Scene B for the morph fader");
+    addAndMakeVisible (morph);
+    morph.setRange (0.0, 1.0);
+    morph.setColour (Slider::thumbColourId, GLOW);
+    morph.setColour (Slider::trackColourId, GLOW.withAlpha (0.4f));
+    morph.setColour (Slider::backgroundColourId, Colour (0xff15171b));
+    morph.onValueChange = [this] {
+        auto a = sceneA >= 0 ? s.sceneMix (sceneA) : std::nullopt, b = sceneB >= 0 ? s.sceneMix (sceneB) : std::nullopt;
+        if (a && b) s.applyMix (*a, *b, (float) morph.getValue());
+    };
+    morph.setTooltip ("SCENE MORPH: every fader, pan and send between scene A and B");
+    glideBtn.onClick = [this] {
+        glideBars = glideBars == 0 ? 1 : glideBars == 1 ? 4 : glideBars == 4 ? 8 : 0;
+        glideBtn.text = glideBars == 0 ? "GLIDE: CUT" : "GLIDE: " + String (glideBars) + (glideBars == 1 ? " BAR" : " BARS");
+        glideBtn.repaint();
+    };
+    glideBtn.setTooltip ("How a scene's stored mix arrives when the scene starts: at once, or gliding over bars");
     s.addChangeListener (this);
     startTimerHz (20);
 }
@@ -25,12 +53,18 @@ LiveView::~LiveView() { s.removeChangeListener (this); }
 
 void LiveView::resized()
 {
-    const int gridBottom = (int) stopCell (0).getBottom() + 14;
+    const int gridBottom = (int) stopCell (0).getBottom() + 14 + padH + 10;
     editor.setBounds (getLocalBounds().withTop (jmin (gridBottom, getHeight() - 160)));
     auto r = getLocalBounds().reduced (12, 10).removeFromTop (34);
     backToArr.setBounds (r.removeFromRight (220));
     r.removeFromRight (6);
     stopAll.setBounds (r.removeFromRight (110));
+    r.removeFromRight (24);
+    glideBtn.setBounds (r.removeFromRight (120));
+    r.removeFromRight (6);
+    morphB.setBounds (r.removeFromRight (56));
+    morph.setBounds (r.removeFromRight (220).reduced (4, 6));
+    morphA.setBounds (r.removeFromRight (56));
 }
 
 Rectangle<float> LiveView::cell (int track, int scene) const
@@ -44,6 +78,14 @@ Rectangle<float> LiveView::sceneBtn (int scene) const
 {
     auto c = cell (s.tracks().size(), scene);
     return c.withWidth (90.0f).translated (8, 0);
+}
+
+/* the PERFORM pads, under the grid: hold to play */
+Rectangle<float> LiveView::pad (int i) const
+{
+    const float y = stopCell (0).getBottom() + 14;
+    const float w = jmin (140.0f, ((float) getWidth() - 24) / 6.0f);
+    return { 12.0f + (float) i * w, y, w - 8, (float) padH };
 }
 
 te::ClipSlot* LiveView::slot (te::AudioTrack& t, int scene) const
@@ -101,8 +143,7 @@ void LiveView::paint (Graphics& g)
     auto f = mono (24.0f); f.setExtraKerningFactor (0.08f);
     g.setFont (f);
     g.drawText ("LIVE", head.removeFromLeft (90), Justification::centredLeft);
-    print (g, "click: launch on the next bar  |  double-click an empty slot: new clip  |  scenes launch a whole row",
-           head.withTrimmedRight (350), Justification::centredLeft, 12.0f, DIM);
+    print (g, "right-click a scene: store its mix, FLOW", head.withTrimmedRight (820), Justification::centredLeft, 11.0f, DIM);
 
     auto ts = s.tracks();
     const uint32 now = Time::getMillisecondCounter();
@@ -164,21 +205,138 @@ void LiveView::paint (Graphics& g)
         p.addTriangle (tri.getX(), tri.getY(), tri.getX(), tri.getBottom(), tri.getRight(), tri.getCentreY());
         g.setColour (GLOW);
         g.fillPath (p);
-        print (g, "SCENE " + String (sc + 1), b.withTrimmedLeft (b.getHeight()), Justification::centredLeft, 11.0f);
+        print (g, "SCENE " + String (sc + 1), b.withTrimmedLeft (b.getHeight()), Justification::centredLeft, 11.0f, sc == playingScene ? GLOW : TEXT);
+        if (s.sceneMix (sc)) { g.setColour (WARN); g.fillEllipse (b.getRight() - 9, b.getY() + 4, 5, 5); }   /* has a mix */
+        /* the flow: "4 BARS" and an arrow to what comes next */
+        const auto f = s.sceneFlow (sc);
+        if (f.bars > 0)
+        {
+            auto lab = b.withX (b.getRight() + 6).withWidth (54.0f);
+            print (g, String (f.bars) + (f.bars == 1 ? " BAR" : " BARS"), lab, Justification::centredLeft, 9.5f, DIM);
+            const float x = lab.getRight() + 4 + (float) (sc % 4) * 9.0f;   /* side by side, so two arrows never cover each other */
+            g.setColour (sc == playingScene ? GLOW : GLOW.withAlpha (0.45f));
+            if (f.then >= 0 || f.then == -1)
+            {
+                const int to = f.then == -1 ? (sc + 1) % numScenes : f.then;
+                const float y0 = b.getCentreY(), y1 = sceneBtn (to).getCentreY();
+                Path p;
+                p.startNewSubPath (x, y0);
+                p.cubicTo (x + 26 + std::abs (y1 - y0) * 0.12f, y0, x + 26 + std::abs (y1 - y0) * 0.12f, y1, x + 2, y1);
+                g.strokePath (p, PathStrokeType (1.6f));
+                Path head; head.addTriangle (x + 1, y1, x + 8, y1 - 4, x + 8, y1 + 4);
+                g.fillPath (head);
+            }
+            else print (g, f.then == -2 ? "?" : "STOP", Rectangle<float> (x, b.getY(), 40, b.getHeight()), Justification::centredLeft, 11.0f, GLOW);
+        }
+    }
+    /* PERFORM pads: hold to play */
+    if (! ts.isEmpty())
+    {
+        static const char* names[] = { "FILTER", "STUTTER", "TAPE STOP", "ECHO", "WASH", "RISER" };
+        static const char* subs[] = { "sweep down", "1/16 repeat", "slow to a halt", "dotted 1/8", "reverb throw", "2 bar build" };
+        auto* pf = s.perform();
+        for (int i = 0; i < PerformFx::numFx; ++i)
+        {
+            auto r = pad (i);
+            const bool on = pf != nullptr && pf->fx.held[i].load();
+            g.setColour (on ? WARN.withAlpha (0.3f) : Colour (0xff121418));
+            g.fillRoundedRectangle (r, 8);
+            g.setColour (on ? WARN : Colour (0x22ffffff));
+            g.drawRoundedRectangle (r.reduced (0.5f), 8, on ? 2.0f : 1.0f);
+            print (g, names[i], r.withTrimmedBottom (r.getHeight() * 0.4f).translated (0, 4), Justification::centred, 13.0f, on ? Colours::white : TEXT);
+            print (g, subs[i], r.withTop (r.getBottom() - r.getHeight() * 0.42f), Justification::centred, 10.0f, DIM);
+        }
+        print (g, "PERFORM  -  hold", pad (5).translated (pad (5).getWidth() + 16, 0).withWidth (160), Justification::centredLeft, 10.5f, DIM);
     }
     if (ts.isEmpty()) print (g, "Add a track first (TRACK > + TRACK)", getLocalBounds().toFloat(), Justification::centred, 16.0f, DIM);
 }
 
 void LiveView::timerCallback()
 {
+    flowTick();
     if (isShowing()) repaint();
+}
+
+void LiveView::mouseUp (const MouseEvent&)
+{
+    if (heldPad >= 0) if (auto* pf = s.perform()) pf->fx.held[heldPad] = false;
+    heldPad = -1;
+    repaint();
+}
+
+void LiveView::launchScene (int scene, bool fromFlow)
+{
+    for (auto* t : s.tracks()) launch (*t, scene);
+    playingScene = scene;
+    flowQueued = false;
+    /* the next bar is where it starts */
+    sceneStartBeat = std::ceil (s.beatsNow() / 4.0 - 1.0e-6) * 4.0;
+    if (! s.edit->getTransport().isPlaying()) sceneStartBeat = s.beatsNow();
+    if (auto mix = s.sceneMix (scene))
+    {
+        if (glideBars == 0) s.applyMix (*mix, *mix, 0.0f);
+        else { glideFrom = s.currentMix(); glideTo = mix; glideStart = sceneStartBeat; glideLen = glideBars * 4.0; }
+    }
+    ignoreUnused (fromFlow);
+}
+
+/* FLOW: a scene with bars set hands over to its next one by itself, a beat before its end (launches are on the bar) */
+void LiveView::flowTick()
+{
+    const double now = s.beatsNow();
+    if (glideFrom && glideTo)
+    {
+        const double t = (now - glideStart) / glideLen;
+        if (t >= 0) s.applyMix (*glideFrom, *glideTo, (float) jlimit (0.0, 1.0, t));
+        if (t >= 1) { glideFrom.reset(); glideTo.reset(); }
+    }
+    if (playingScene < 0 || flowQueued || ! s.edit->getTransport().isPlaying()) return;
+    const auto f = s.sceneFlow (playingScene);
+    if (f.bars <= 0) return;
+    const double end = sceneStartBeat + f.bars * 4.0;
+    if (now < end - 1.0) return;
+    flowQueued = true;
+    int next = f.then;
+    if (next == -1) next = (playingScene + 1) % numScenes;
+    if (next == -2) next = Random::getSystemRandom().nextInt (numScenes);
+    if (next == -3) { for (auto* t : s.tracks()) stopTrack (*t); playingScene = -1; return; }
+    const int from = playingScene;
+    launchScene (jlimit (0, numScenes - 1, next), true);
+    sceneStartBeat = end;
+    ignoreUnused (from);
+}
+
+void LiveView::sceneMenu (int sc)
+{
+    PopupMenu m, bars, then;
+    m.addSectionHeader ("SCENE " + String (sc + 1));
+    m.addItem ("Store the mix here (faders, pans, sends)", [this, sc] { s.storeSceneMix (sc); });
+    m.addItem ("Morph: as A", s.sceneMix (sc).has_value(), sceneA == sc, [this, sc] { sceneA = sc; morphA.text = "A: " + String (sc + 1); morph.setValue (0.0); });
+    m.addItem ("Morph: as B", s.sceneMix (sc).has_value(), sceneB == sc, [this, sc] { sceneB = sc; morphB.text = "B: " + String (sc + 1); morph.setValue (1.0); });
+    m.addSeparator();
+    const auto f = s.sceneFlow (sc);
+    bars.addItem ("Stays (no flow)", true, f.bars == 0, [this, sc, f] { s.setSceneFlow (sc, { 0, f.then }); });
+    for (int b : { 1, 2, 4, 8, 16, 32 })
+        bars.addItem (String (b) + (b == 1 ? " bar" : " bars"), true, f.bars == b, [this, sc, f, b] { s.setSceneFlow (sc, { b, f.then }); });
+    m.addSubMenu ("FLOW: plays for", bars);
+    then.addItem ("the next scene", true, f.then == -1, [this, sc, f] { s.setSceneFlow (sc, { jmax (1, f.bars == 0 ? 4 : f.bars), -1 }); });
+    then.addItem ("a random scene", true, f.then == -2, [this, sc, f] { s.setSceneFlow (sc, { jmax (1, f.bars == 0 ? 4 : f.bars), -2 }); });
+    then.addItem ("stop", true, f.then == -3, [this, sc, f] { s.setSceneFlow (sc, { jmax (1, f.bars == 0 ? 4 : f.bars), -3 }); });
+    then.addSeparator();
+    for (int o = 0; o < numScenes; ++o)
+        then.addItem ("scene " + String (o + 1) + (o == sc ? " (itself: a loop)" : ""), true, f.then == o, [this, sc, f, o] { s.setSceneFlow (sc, { jmax (1, f.bars == 0 ? 4 : f.bars), o }); });
+    m.addSubMenu ("FLOW: then", then);
+    m.showMenuAsync ({});
 }
 
 void LiveView::mouseDown (const MouseEvent& e)
 {
     auto ts = s.tracks();
     for (int sc = 0; sc < numScenes; ++sc)
-        if (sceneBtn (sc).contains (e.position)) { for (auto* t : ts) launch (*t, sc); return; }
+        if (sceneBtn (sc).contains (e.position)) { if (e.mods.isPopupMenu()) sceneMenu (sc); else launchScene (sc); return; }
+    for (int i = 0; i < PerformFx::numFx; ++i)
+        if (pad (i).contains (e.position))
+            if (auto* pf = s.perform()) { pf->fx.held[i] = true; heldPad = i; repaint(); return; }
     for (int ti = 0; ti < ts.size(); ++ti)
     {
         if (stopCell (ti).contains (e.position)) { stopTrack (*ts[ti]); return; }

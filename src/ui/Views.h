@@ -350,7 +350,27 @@ private:
     Session& s;
     PianoRoll editor { s };    /* the selected clip, below the grid (Ableton's detail view) */
     CapButton stopAll { "STOP ALL", 73 }, backToArr { "BACK TO ARRANGEMENT", 74 };
-    static constexpr int numScenes = 8, colW = 136, rowH = 44, headH = 30;
+    static constexpr int numScenes = 8, colW = 136, rowH = 44, headH = 30, padH = 64;
+    /* SCENE MORPH: a fader between the mixes of scene A and B; a scene with a mix glides there when it starts */
+    CapButton morphA { "A: -", 140 }, morphB { "B: -", 141 }, glideBtn { "GLIDE: 1 BAR", 142 };
+    Slider morph { Slider::LinearHorizontal, Slider::NoTextBox };
+    int sceneA = -1, sceneB = -1, glideBars = 1;
+    /* glide in progress */
+    std::optional<Session::Mix> glideFrom, glideTo;
+    double glideStart = 0, glideLen = 4;
+    /* FLOW: which scene plays, since when, what comes next */
+    int playingScene = -1;
+    double sceneStartBeat = 0;
+    bool flowQueued = false;
+    void launchScene (int scene, bool fromFlow = false);
+    void sceneMenu (int scene);
+    void flowTick();
+    /* PERFORM pads */
+    Rectangle<float> pad (int i) const;
+    int heldPad = -1;
+public:
+    void mouseUp (const MouseEvent&) override;
+private:
     Rectangle<float> cell (int track, int scene) const;
     Rectangle<float> stopCell (int track) const;
     Rectangle<float> sceneBtn (int scene) const;

@@ -9,6 +9,7 @@
 #include "StripEq.h"
 #include "Vca.h"
 #include "ChordModePlugin.h"
+#include "PerformPlugin.h"
 class MasterPlugin;
 
 class Session : public ChangeBroadcaster
@@ -147,6 +148,17 @@ public:
     void deleteSection (te::Clip&);
     void moveSection (te::Clip&, bool later);        /* swaps it with its neighbour */
     void loopSection (te::Clip&);
+
+    /* LIVE: performance effects on the mix, scene mixes and morphing, the flow from scene to scene */
+    PerformPlugin* perform();                                   /* on the master, made when first needed */
+    struct Mix { Array<float> db, pan; Array<float> sendA, sendB; };
+    Mix currentMix() const;
+    void applyMix (const Mix& a, const Mix& b, float t);         /* t 0..1 between two mixes */
+    void storeSceneMix (int scene);
+    std::optional<Mix> sceneMix (int scene) const;
+    struct SceneFlow { int bars = 0; int then = -1; };          /* bars 0: stays; then -1 next, -2 random, -3 stop, else that scene */
+    SceneFlow sceneFlow (int scene) const;
+    void setSceneFlow (int scene, SceneFlow);
 
     /* CHORD MODE: the selected track plays chords and a melody that follows them (ChordMode.h) */
     void setChordMode (bool on);

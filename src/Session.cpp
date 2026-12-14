@@ -582,7 +582,7 @@ void Session::ensureMastering()
     changed();
 }
 
-bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
+bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const PerformPlugin*> (&p) != nullptr || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
 
 /* ---------------------------------------------------------------------------- channel strip --- */
 static const Identifier stripID ("d4wnStrip"), compTypeID ("d4wnComp"), amountID ("d4wnAmount");
@@ -1691,5 +1691,105 @@ void Session::chordModeTakes (const Array<te::EditItemID>& before, int startSlot
                 m->setName ("Chords");
             }
     }
+    changed();
+}
+
+/* ------------------------------------------------------------------------------------ LIVE --- */
+PerformPlugin* Session::perform()
+{
+    auto& list = edit->getMasterPluginList();
+    for (auto* p : list.getPlugins()) if (auto* pf = dynamic_cast<PerformPlugin*> (p)) return pf;
+    if (auto p = edit->getPluginCache().createNewPlugin (PerformPlugin::xmlTypeName, {}))
+    {
+        int at = list.size();
+        for (int i = 0; i < list.size(); ++i)
+            if (isMasteringPlugin (*list[i]) || dynamic_cast<SafetyPlugin*> (list[i]) != nullptr) { at = i; break; }
+        list.insertPlugin (p, at, nullptr);
+        return dynamic_cast<PerformPlugin*> (p.get());
+    }
+    return nullptr;
+}
+
+Session::Mix Session::currentMix() const
+{
+    Mix m;
+    for (auto* t : tracks())
+    {
+        auto* v = t->getVolumePlugin();
+        m.db.add (v != nullptr ? v->getVolumeDb() : 0.0f);
+        m.pan.add (v != nullptr ? v->getPan() : 0.0f);
+        m.sendA.add (sendLevel (*t, 0));
+        m.sendB.add (sendLevel (*t, 1));
+    }
+    return m;
+}
+
+void Session::applyMix (const Mix& a, const Mix& b, float t)
+{
+    auto ts = tracks();
+    for (int i = 0; i < ts.size(); ++i)
+    {
+        if (i >= a.db.size() || i >= b.db.size()) break;
+        if (auto* v = ts[i]->getVolumePlugin())
+        {
+            /* in gain, so a fade to silence sounds like a fade */
+            const float ga = Decibels::decibelsToGain (a.db[i], -100.0f), gb = Decibels::decibelsToGain (b.db[i], -100.0f);
+            v->setVolumeDb (Decibels::gainToDecibels (ga + (gb - ga) * t, -100.0f));
+            v->setPan (a.pan[i] + (b.pan[i] - a.pan[i]) * t);
+        }
+        if (std::abs (a.sendA[i] - b.sendA[i]) > 1.0e-4f || a.sendA[i] > 0) setSendLevel (*ts[i], 0, a.sendA[i] + (b.sendA[i] - a.sendA[i]) * t);
+        if (std::abs (a.sendB[i] - b.sendB[i]) > 1.0e-4f || a.sendB[i] > 0) setSendLevel (*ts[i], 1, a.sendB[i] + (b.sendB[i] - a.sendB[i]) * t);
+    }
+}
+
+static const Identifier scenesID ("D4WN_SCENES");
+static ValueTree sceneTree (te::Edit& e, int scene, bool create)
+{
+    auto all = create ? e.state.getOrCreateChildWithName (scenesID, nullptr) : e.state.getChildWithName (scenesID);
+    for (auto c : all) if ((int) c["n"] == scene) return c;
+    if (! create) return {};
+    ValueTree c ("SCENE");
+    c.setProperty ("n", scene, nullptr);
+    all.appendChild (c, nullptr);
+    return c;
+}
+
+void Session::storeSceneMix (int scene)
+{
+    auto m = currentMix();
+    auto v = sceneTree (*edit, scene, true);
+    StringArray parts;
+    for (int i = 0; i < m.db.size(); ++i) parts.add (String (m.db[i], 2) + "," + String (m.pan[i], 3) + "," + String (m.sendA[i], 3) + "," + String (m.sendB[i], 3));
+    v.setProperty ("mix", parts.joinIntoString (";"), &edit->getUndoManager());
+    changed();
+}
+
+std::optional<Session::Mix> Session::sceneMix (int scene) const
+{
+    auto v = sceneTree (*edit, scene, false);
+    if (! v.isValid() || ! v.hasProperty ("mix")) return std::nullopt;
+    Mix m;
+    for (auto& p : StringArray::fromTokens (v["mix"].toString(), ";", ""))
+    {
+        auto f = StringArray::fromTokens (p, ",", "");
+        m.db.add (f[0].getFloatValue()); m.pan.add (f[1].getFloatValue()); m.sendA.add (f[2].getFloatValue()); m.sendB.add (f[3].getFloatValue());
+    }
+    const int n = tracks().size();   /* tracks added since: as they are now */
+    auto cur = currentMix();
+    for (int i = m.db.size(); i < n; ++i) { m.db.add (cur.db[i]); m.pan.add (cur.pan[i]); m.sendA.add (cur.sendA[i]); m.sendB.add (cur.sendB[i]); }
+    return m;
+}
+
+Session::SceneFlow Session::sceneFlow (int scene) const
+{
+    auto v = sceneTree (*edit, scene, false);
+    return v.isValid() ? SceneFlow { (int) v.getProperty ("bars", 0), (int) v.getProperty ("then", -1) } : SceneFlow {};
+}
+
+void Session::setSceneFlow (int scene, SceneFlow f)
+{
+    auto v = sceneTree (*edit, scene, true);
+    v.setProperty ("bars", f.bars, &edit->getUndoManager());
+    v.setProperty ("then", f.then, &edit->getUndoManager());
     changed();
 }

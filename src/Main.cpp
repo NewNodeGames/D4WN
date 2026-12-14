@@ -32,6 +32,7 @@ public:
         engine->getPluginManager().createBuiltInType<StripEqPlugin>();
         engine->getPluginManager().createBuiltInType<VcaGainPlugin>();
         engine->getPluginManager().createBuiltInType<ChordModePlugin>();
+        engine->getPluginManager().createBuiltInType<PerformPlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--icons")
         {
@@ -143,6 +144,12 @@ private:
                     std::printf ("clipops: dup %d, paste %d, split %d, glue %d\n", afterDup, afterPaste, afterSplit, count());
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("flow"))
+            {
+                v.session.storeSceneMix (0); v.session.storeSceneMix (1);
+                v.session.setSceneFlow (0, { 4, -1 }); v.session.setSceneFlow (1, { 8, 0 }); v.session.setSceneFlow (2, { 2, -2 });
+                if (auto* pf = v.session.perform()) pf->fx.held[1] = true;
+            }
             if (args.contains ("chordbar")) { v.session.setChordMode (true); chordmode::Shared::get().current = 2; v.showChords(); }
             if (args.contains ("vca"))
             {
