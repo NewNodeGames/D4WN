@@ -16,7 +16,8 @@ Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 ## THE FRAME
 Two parts stay while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
 - **INSPECTOR** (left, F7): whatever you clicked last - a rack lane (its SAMPLE, SHAPE and PLAY pages), a clip
-  (length, notes, QUANTIZE, HUMANIZE, DUPLICATE) or a track (VOLUME, PAN, PUMP). At its bottom **NEXT STEP**
+  (length, notes, QUANTIZE, HUMANIZE, DUPLICATE), notes selected in the key editor (VELOCITY for all of them,
+  HUMANIZE, OCT + / OCT -) or a track (VOLUME, PAN, PUMP). At its bottom **NEXT STEP**
   offers the obvious next move as a button.
 - **DEVICES** (bottom, F8): the selected track's instrument and effects as cards, eight knobs each (< > for more).
   Click a card's name: open it; its dot: bypass; right-click: move or remove; **+**: add an effect.

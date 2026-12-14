@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Ctrl+Z also undoes the kit's sounds (sample, region, knobs, choke ...), a knob turned in one go is one step
+- INSPECTOR: notes selected in the key editor - velocity for all of them at once, keys, length, HUMANIZE, OCT + / OCT -, SNAP TO 16THS when some sit off the grid
 - Saving can no longer break a song: D4WN writes a copy first, checks it, then swaps it in; the last 10 versions of every song stay in Documents/D4WN/Backups
 - Samples you load or slice are kept in Documents/D4WN/Samples, so a loop moved or deleted from Downloads never leaves a song silent; songs from another computer find their samples there by name, and D4WN says when one is missing
 - PANIC (Shift+Esc, SETUP, Ctrl+K): every note off on every track

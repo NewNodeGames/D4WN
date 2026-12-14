@@ -104,7 +104,7 @@ public:
             lanes.setBounds (r.withBottom (nextArea().getY() - 6));
         }
         factTop = top;
-        auto k = Rectangle<int> (r.getX(), top + factRows() * 46 + 22, r.getWidth(), 60);
+        auto k = Rectangle<int> (r.getX(), top + factRows() * 46 + (mode == Mode::notes ? 66 : 22), r.getWidth(), 60);
         const int kw = k.getWidth() / 3;
         for (auto* kn : trackKnobs) kn->setBounds (k.removeFromLeft (kw).withSizeKeepingCentre (48, 56));
         auto b = Rectangle<int> (r.getX(), top + factRows() * 46 + 6, r.getWidth(), 30);
@@ -126,7 +126,17 @@ private:
     StringArray knobNames;
     CapButton clipBtn[3] { { "QUANTIZE", 821 }, { "HUMANIZE", 822 }, { "DUPLICATE", 823 } };
     CapButton nextBtn[2] { { "", 831 }, { "", 832 } };
-    enum class Mode { none, lane, clip, track } mode = Mode::none;
+    enum class Mode { none, lane, clip, notes, track } mode = Mode::none;
+    /* the key editor's selection, only notes that still belong to the selected clip */
+    Array<te::MidiNote*> selectedNotes() const
+    {
+        Array<te::MidiNote*> out;
+        auto* c = s.selectedClip();
+        if (c == nullptr || s.noteSelection == nullptr) return out;
+        const auto& all = c->getSequence().getNotes();
+        for (auto* n : *s.noteSelection) if (all.contains (n)) out.add (n);
+        return out;
+    }
     String title, sub, nextText, sig;
     Colour colour = theme::GLOW;
     Array<std::pair<String, String>> facts;
@@ -149,7 +159,7 @@ private:
         auto* c = s.selectedClip();
         auto* sc = s.stepClip();
         String now = String (v) + "|" + (t != nullptr ? t->itemID.toString() : String()) + "|" + (c != nullptr ? c->itemID.toString() + String (c->getSequence().getNumNotes()) : String())
-                     + "|" + String (s.beatLane) + "|" + String (sc != nullptr ? sc->getChannels().size() : 0) + "|" + (t != nullptr ? String (t->pluginList.size()) : String());
+                     + "|" + String (s.beatLane) + "|" + String (selectedNotes().size()) + "|" + String ((int64) (pointer_sized_int) (selectedNotes().isEmpty() ? nullptr : selectedNotes().getFirst())) + "|" + String (sc != nullptr ? sc->getChannels().size() : 0) + "|" + (t != nullptr ? String (t->pluginList.size()) : String());
         if (now != sig) { sig = now; rebuild(); }
         else repaint();
     }
@@ -166,7 +176,8 @@ private:
         for (auto& b : nextBtn) { b.setVisible (false); b.onClick = nullptr; }
         for (auto* k : trackKnobs) k->setVisible (false);
         for (auto& b : clipBtn) b.setVisible (false);
-        mode = v == 0 ? Mode::lane : clip != nullptr && v == 1 ? Mode::clip : t != nullptr ? Mode::track : Mode::none;
+        const auto notes = selectedNotes();
+        mode = v == 0 ? Mode::lane : clip != nullptr && v == 1 ? (notes.isEmpty() ? Mode::clip : Mode::notes) : t != nullptr ? Mode::track : Mode::none;
         lanes.setVisible (mode == Mode::lane);
         for (auto& b : pageBtn) b.setVisible (mode == Mode::lane);
         auto next = [this] (const String& text, std::initializer_list<std::pair<const char*, std::function<void()>>> acts) {
@@ -206,6 +217,7 @@ private:
             facts.add ({ "NOTES", String (n) });
             facts.add ({ "START", "bar " + String ((int) (clip->getStartBeat().inBeats() / 4.0) + 1) });
             facts.add ({ "LOOP", clip->isLooping() ? "on" : "off" });
+            clipBtn[0].text = "QUANTIZE"; clipBtn[1].text = "HUMANIZE"; clipBtn[2].text = "DUPLICATE";
             for (int i = 0; i < 3; ++i) clipBtn[i].setVisible (true);
             clipBtn[0].onClick = [this] { s.quantizeClips (0.25); sig = {}; };
             clipBtn[1].onClick = [this] { humanize (s.selectedClip()); sig = {}; };
@@ -213,6 +225,48 @@ private:
             if (off > 0) next (String (off) + (off == 1 ? " note sits" : " notes sit") + " off the 16th grid.", { { "QUANTIZE", [this] { s.quantizeClips (0.25); sig = {}; } } });
             else if (n >= 4) next ("Every note sits exactly on the grid - a little life?", { { "HUMANIZE", [this] { humanize (s.selectedClip()); sig = {}; } }, { "DUPLICATE", [this] { s.duplicateClips (1); } } });
             else if (n == 0) next ("The clip is empty: play it in with R, or draw notes below.", {});
+        }
+        else if (mode == Mode::notes)
+        {
+            auto* tr = dynamic_cast<te::AudioTrack*> (clip->getTrack());
+            title = "NOTES";
+            sub = String (notes.size()) + " selected in " + clip->getName();
+            colour = tr != nullptr ? tr->getColour() : GLOW;
+            int lo = 127, hi = 0, vel = 0, off = 0;
+            double len = 0;
+            for (auto* n : notes)
+            {
+                lo = jmin (lo, n->getNoteNumber()); hi = jmax (hi, n->getNoteNumber());
+                vel += n->getVelocity(); len += n->getLengthBeats().inBeats();
+                const double b = n->getStartBeat().inBeats() * 4.0;
+                if (std::abs (b - std::round (b)) > 0.04) ++off;
+            }
+            auto name = [] (int nn) { return MidiMessage::getMidiNoteName (nn, true, true, 3); };
+            facts.add ({ "VELOCITY", String (vel / notes.size()) });
+            facts.add ({ "LENGTH", String (len / notes.size() * 4.0, 2) + " 16ths" });
+            facts.add ({ "KEYS", lo == hi ? name (lo) : name (lo) + "-" + name (hi) });
+            facts.add ({ "OFF GRID", String (off) });
+            /* VELOCITY: all selected notes at once */
+            auto* k = trackKnobs[0];
+            knobNames.add ("VELOCITY");
+            k->get = [this] { auto ns = selectedNotes(); int v = 0; for (auto* n : ns) v += n->getVelocity(); return ns.isEmpty() ? 0.0f : (float) v / (float) ns.size() / 127.0f; };
+            k->set = [this] (float x) { auto ns = selectedNotes(); auto* c = s.selectedClip(); if (c == nullptr) return; for (auto* n : ns) n->setVelocity (jlimit (1, 127, roundToInt (x * 127.0f)), &c->edit.getUndoManager()); };
+            k->text = [this] { auto ns = selectedNotes(); int v = 0; for (auto* n : ns) v += n->getVelocity(); return ns.isEmpty() ? String() : String (v / ns.size()); };
+            k->resetTo = 100.0f / 127.0f;
+            k->setVisible (true);
+            clipBtn[0].text = "HUMANIZE"; clipBtn[1].text = "OCT +"; clipBtn[2].text = "OCT -";
+            for (int i = 0; i < 3; ++i) clipBtn[i].setVisible (true);
+            auto shift = [this] (int by) { auto* c = s.selectedClip(); if (c == nullptr) return; for (auto* n : selectedNotes()) n->setNoteNumber (jlimit (0, 127, n->getNoteNumber() + by), &c->edit.getUndoManager()); sig = {}; };
+            clipBtn[0].onClick = [this] { humanizeNotes (selectedNotes()); sig = {}; };
+            clipBtn[1].onClick = [shift] { shift (12); };
+            clipBtn[2].onClick = [shift] { shift (-12); };
+            if (off == 0 && notes.size() >= 3)
+                next ("Every selected note sits exactly on the grid - a little life?", { { "HUMANIZE", [this] { humanizeNotes (selectedNotes()); sig = {}; } } });
+            else if (off > 0)
+                next (String (off) + " of them sit off the 16th grid.", { { "SNAP TO 16THS", [this] {
+                    auto* c = s.selectedClip(); if (c == nullptr) return;
+                    for (auto* n : selectedNotes()) n->setStartAndLength (te::BeatPosition::fromBeats (std::round (n->getStartBeat().inBeats() * 4.0) / 4.0), n->getLengthBeats(), &c->edit.getUndoManager());
+                    sig = {}; } } });
         }
         else if (mode == Mode::track)
         {
@@ -307,6 +361,17 @@ private:
             if (auto* sc = s.stepClip())
                 for (auto* ch : sc->getChannels()) k->setKnob (ch->noteNumber.get(), kit::SWING, 0.35f);
         s.say ("Swing on every lane: the off-beat 16ths come a little later");
+    }
+    void humanizeNotes (const Array<te::MidiNote*>& notes)
+    {
+        if (notes.isEmpty()) return;
+        Random rnd;
+        for (auto* n : notes)
+        {
+            auto* um = &s.edit->getUndoManager();
+            n->setStartAndLength (te::BeatPosition::fromBeats (jmax (0.0, n->getStartBeat().inBeats() + (rnd.nextDouble() - 0.5) * 0.03)), n->getLengthBeats(), um);
+            n->setVelocity (jlimit (1, 127, n->getVelocity() + rnd.nextInt (17) - 8), um);
+        }
     }
     static void humanize (te::MidiClip* c)
     {

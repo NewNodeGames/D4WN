@@ -9,8 +9,8 @@
 class KitPlugin : public te::Plugin
 {
 public:
-    explicit KitPlugin (te::PluginCreationInfo info) : te::Plugin (info) { refresh(); }
-    ~KitPlugin() override { notifyListenersOfDeletion(); }
+    explicit KitPlugin (te::PluginCreationInfo info) : te::Plugin (info) { refresh(); state.addListener (&watch); }
+    ~KitPlugin() override { state.removeListener (&watch); notifyListenersOfDeletion(); }
     static const char* getPluginName() { return "D4WN Kit"; }
     static inline const char* xmlTypeName = "d4wnKit";
     String getName() const override { return "D4WN KIT"; }
@@ -40,10 +40,19 @@ public:
         for (auto c : state) if (c.hasType (padType) && (int) c["note"] == note) return c;
         return {};
     }
+    /* every change can be undone (Ctrl+Z); a knob turned in one go is one step */
+    UndoManager* um()
+    {
+        auto* u = getUndoManager();
+        const auto now = Time::getMillisecondCounter();
+        if (u != nullptr && now - lastEdit > 400) u->beginNewTransaction();
+        lastEdit = now;
+        return u;
+    }
     ValueTree ensurePad (int note)
     {
         auto p = padTree (note);
-        if (! p.isValid()) { p = ValueTree (padType); p.setProperty ("note", note, nullptr); state.appendChild (p, nullptr); }
+        if (! p.isValid()) { p = ValueTree (padType); p.setProperty ("note", note, nullptr); state.appendChild (p, um()); }
         return p;
     }
     /* every sample a kit uses is kept in Documents/D4WN/Samples: a loop from Downloads that is moved or deleted
@@ -64,15 +73,14 @@ public:
     {
         const File f = collect (fIn);
         auto p = ensurePad (note);
-        p.setProperty ("file", f.getFullPathName(), nullptr);
-        p.setProperty ("name", name.isNotEmpty() ? name : f.getFileNameWithoutExtension(), nullptr);
-        refresh();
+        p.setProperty ("file", f.getFullPathName(), um());
+        p.setProperty ("name", name.isNotEmpty() ? name : f.getFileNameWithoutExtension(), um());
     }
-    void removePad (int note) { auto p = padTree (note); if (p.isValid()) { state.removeChild (p, nullptr); refresh(); } }
+    void removePad (int note) { auto p = padTree (note); if (p.isValid()) state.removeChild (p, um()); }
     float knob (int note, int k) const { auto p = padTree (note); return p.isValid() ? (float) p.getProperty (kit::knobId (k), kit::knobDefault (k)) : kit::knobDefault (k); }
-    void setKnob (int note, int k, float v) { ensurePad (note).setProperty (kit::knobId (k), jlimit (0.0f, 1.0f, v), nullptr); refresh(); }
+    void setKnob (int note, int k, float v) { ensurePad (note).setProperty (kit::knobId (k), jlimit (0.0f, 1.0f, v), um()); }
     var flag (int note, const char* id, var def) const { auto p = padTree (note); return p.isValid() ? p.getProperty (id, def) : def; }
-    void setFlag (int note, const char* id, var v) { ensurePad (note).setProperty (id, v, nullptr); refresh(); }
+    void setFlag (int note, const char* id, var v) { ensurePad (note).setProperty (id, v, um()); }
     File padFile (int note) const { return File (flag (note, "file", String()).toString()); }
     kit::SampleRef sampleOf (int note) const { const ScopedLock sl (lock); const int i = dsp.padForNote (note); return i >= 0 ? dsp.pads[(size_t) i].smp : nullptr; }
     /* a copy of one pad under another note (for "duplicate lane") */
@@ -83,8 +91,7 @@ public:
         if (! p.isValid()) return;
         auto c = p.createCopy();
         c.setProperty ("note", to, nullptr);
-        state.appendChild (c, nullptr);
-        refresh();
+        state.appendChild (c, um());
     }
     /* NORMALIZE: the region's peak to 0 dB, through GAIN */
     void normalise (int note)
@@ -123,6 +130,8 @@ public:
     /* the state into the engine (message thread) */
     void refresh()
     {
+        if (refreshing) return;
+        const ScopedValueSetter<bool> busy (refreshing, true);
         std::array<kit::Pad, kit::Engine::maxPads> pads;
         int n = 0;
         missing = 0;
@@ -217,6 +226,18 @@ public:
 
     int missing = 0;          /* samples not found at the last refresh */
 private:
+    uint32 lastEdit = 0;
+    bool refreshing = false;
+    /* any change of the pads (an edit, undo, redo, a song loaded) goes into the engine */
+    struct Watch : ValueTree::Listener
+    {
+        KitPlugin& k;
+        explicit Watch (KitPlugin& kp) : k (kp) {}
+        void valueTreePropertyChanged (ValueTree&, const Identifier&) override { k.refresh(); }
+        void valueTreeChildAdded (ValueTree&, ValueTree&) override { k.refresh(); }
+        void valueTreeChildRemoved (ValueTree&, ValueTree&, int) override { k.refresh(); }
+        void valueTreeRedirected (ValueTree&) override { k.refresh(); }
+    } watch { *this };
     CriticalSection lock;
     kit::Engine dsp;
     double sr = 48000.0;

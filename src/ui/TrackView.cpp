@@ -1082,6 +1082,7 @@ bool Arrange::keyPressed (const KeyPress& k)
 PianoRoll::PianoRoll (Session& se) : s (se)
 {
     setWantsKeyboardFocus (true);
+    s.noteSelection = &sel;
     s.addChangeListener (this);
     startTimerHz (30);
 }

@@ -137,6 +137,7 @@ public:
     /* D4WN KIT: the built-in drum sampler of the BEAT track (a pad per lane) */
     KitPlugin* kit() const;
     int beatLane = 0;
+    const Array<te::MidiNote*>* noteSelection = nullptr;               /* the key editor's selected notes (for the inspector) */
     std::vector<std::function<void()>> beforeSongChange;             /* let go of the old song's plugins (docked editors) */                                                 /* the rack lane the inspector shows */
     KitPlugin* ensureKit();                                           /* an old song's sampler becomes a kit */
     te::Plugin::Ptr newKit (bool withDrums);

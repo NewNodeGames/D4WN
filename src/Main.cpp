@@ -205,6 +205,8 @@ private:
         }
     };
 
+    int selfTestFails = 0;
+    void expect (bool ok, const char* what) { if (! ok) { ++selfTestFails; std::printf ("SELF-TEST FAILED: %s\n", what); } }
     void shot (const StringArray& args)
     {
         const File out (File::getCurrentWorkingDirectory().getChildFile (args[1]));
@@ -446,6 +448,29 @@ private:
                 std::printf ("roundtrip: saved %d, loaded %d, lanes %d, pads %d, sounding %d, tune %.2f, sample in D4WN/Samples %d, backups %d\n",
                              saved, loaded, c2 != nullptr ? c2->getChannels().size() : 0, pads, sounding, k2 != nullptr ? k2->knob (37, kit::TUNE) : -1.0f,
                              inLib.existsAsFile(), Session::songsFolder().getChildFile ("Backups").findChildFiles (File::findFiles, false, "d4wn-roundtrip *.d4wn").size());
+                expect (ok && c2 != nullptr && c2->getChannels().size() == 8 && pads == 8 && sounding == 8, "slice + save + open: 8 lanes with sound");
+                expect (k2 != nullptr && std::abs (k2->knob (37, kit::TUNE) - 0.6f) < 0.01f, "a kit knob survives save + open");
+                expect (inLib.existsAsFile(), "the sample is kept in D4WN/Samples");
+                /* undo: a knob turned, Ctrl+Z, back where it was */
+                if (k2 != nullptr)
+                {
+                    Thread::sleep (450);
+                    k2->setKnob (37, kit::TUNE, 0.9f);
+                    v.session.edit->getUndoManager().undo();
+                    std::printf ("undo: tune %.2f (was 0.60)\n", k2->knob (37, kit::TUNE));
+                    expect (std::abs (k2->knob (37, kit::TUNE) - 0.6f) < 0.01f, "Ctrl+Z undoes a kit knob");
+                }
+            }
+            if (args.contains ("notes"))
+            {
+                /* four notes of the synth clip selected: the inspector shows NOTES */
+                static Array<te::MidiNote*> fake;
+                if (auto* mc = dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]))
+                {
+                    v.session.selectClip (mc);
+                    for (int i = 0; i < jmin (4, mc->getSequence().getNumNotes()); ++i) fake.add (mc->getSequence().getNotes()[i]);
+                    v.session.noteSelection = &fake;
+                }
             }
             if (args.contains ("learn"))
             {
@@ -466,6 +491,7 @@ private:
                 v.session.surfaceTick();
                 std::printf ("learn: taught %s, knob 3 -> %s, value now %.2f\n", synth->state.getProperty ("d4wnKnob2").toString().toRawUTF8(),
                              target != nullptr ? target->getParameterName().toRawUTF8() : "?", target != nullptr ? target->getCurrentNormalisedValue() : -1.0f);
+                expect (synth->state.getProperty ("d4wnKnob2").toString().isNotEmpty() && target != nullptr && target->getCurrentNormalisedValue() > 0.99f, "LEARN: knob 3 drives the learned parameter");
                 sf.active = false;
             }
             if (args.contains ("icons"))
@@ -488,6 +514,7 @@ private:
             out.deleteFile();
             if (auto os = out.createOutputStream()) PNGImageFormat().writeImageToStream (img, *os);
         }
+        if (selfTestFails > 0) setApplicationReturnValue (1);
         quit();
     }
 

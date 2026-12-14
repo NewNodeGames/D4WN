@@ -61,4 +61,5 @@ cmake --build build -j
 - Self-tests: ctest (7), `--export out` (run from an empty folder!), `--shot x.png 0 1600 900 x slice` (slice + save/reopen round trip), `x learn`, `x icons`.
 - Not testable here (Windows/hardware): docked VST editors, Space hook, Launchkey LEARN with PROBLEM 6.
 - Next ideas: undo for kit knob edits, notes in the inspector, run the self-tests in CI, sample-accurate swing test.
+- 14.12. midnight: kit edits undoable (KitPlugin::um, Watch listener refreshes on any state change), inspector NOTES mode (Session::noteSelection), app self-tests in ctest (app_roundtrip, app_learn; Linux with xvfb, fail the build on errors).
 
