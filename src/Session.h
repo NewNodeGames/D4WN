@@ -213,6 +213,7 @@ public:
     void surfaceScan();
     void surfaceTick();
     void surfaceRelearn();
+    void launchkeyHandshake();
     void surfaceOff();
     String surfaceName;                       /* empty: none */
     bool midiMonitor = false;                 /* shows every incoming MIDI message in the help line */

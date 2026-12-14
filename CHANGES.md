@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Controller transport: PLAY, STOP, REC and LOOP on the Launchkey work; MMC transport from other controllers too
+- Launchkey MK4: its DAW mode is switched on more reliably (every Launchkey port, said again after a moment); its knobs also work outside DAW mode
+- SETUP: the MIDI outputs D4WN sees, and "switch on the Launchkey's DAW mode again"
 - Your keyboard / controller plays the selected track right away, without R (R only decides what records)
 - LOOP bar in the ruler: always visible, click to switch it on / off, drag its edges or move it; the loop is tinted over the tracks
 - Help texts for A, M, S, R on the track headers

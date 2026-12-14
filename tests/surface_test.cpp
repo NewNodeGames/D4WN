@@ -20,7 +20,17 @@ int main()
     CHECK (s.pad (9, 10, 36) == -1, "another keyboard (an MPE one) stays untouched");
     CHECK (s.pad (5, 1, 36) == -1, "keys on channel 1 are keys");
     CHECK (s.knob (6, 16, 23, 100) && s.knobValue[2].load() == 100, "encoder 3");
-    CHECK (! s.knob (6, 1, 23, 100), "wrong channel");
+    s.knobCh = 16;
+    CHECK (! s.knob (6, 1, 23, 100), "wrong channel when a channel is set");
+    s.knobCh = 0;
+    CHECK (s.knob (6, 1, 23, 90) && s.knobValue[2].load() == 90, "any channel (Launchkey standalone)");
+    s.transportCCs = true;
+    CHECK (s.knob (6, 16, 115, 127) && s.transport.exchange (0) == 1, "PLAY");
+    CHECK (s.knob (6, 16, 117, 127) && s.transport.exchange (0) == 3, "REC");
+    CHECK (s.knob (6, 16, 116, 0) && s.transport.load() == 0, "button up does nothing");
+    const uint8_t stop[] = { 0xf0, 0x7f, 0x7f, 0x06, 0x01, 0xf7 };
+    CHECK (s.mmc (5, stop, 6) && s.transport.exchange (0) == 2, "MMC stop");
+    s.transportCCs = false;
     /* an unknown controller learns */
     s.knobCh = 0; s.padCh = 10; for (auto& k : s.knobCC) k = -1; for (auto& q : s.padNote) q = -1; s.learning = true;
     CHECK (s.knob (5, 1, 74, 10) && s.learnCC.load() == 74, "an unknown knob is offered to learn");

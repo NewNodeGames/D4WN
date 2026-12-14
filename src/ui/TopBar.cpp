@@ -82,6 +82,12 @@ TopBar::TopBar (Session& se) : s (se)
             if (d != nullptr) ins.addItem (d->getName(), false, d->isEnabled(), nullptr);
         if (ins.getNumItems() == 0) ins.addItem ("No MIDI input found", false, false, nullptr);
         m.addSubMenu ("MIDI inputs D4WN sees", ins);
+        PopupMenu outs;
+        for (int oi = 0; oi < s.engine.getDeviceManager().getNumMidiOutDevices(); ++oi)
+            if (auto* o = s.engine.getDeviceManager().getMidiOutDevice (oi)) outs.addItem (o->getName(), false, o->isEnabled(), nullptr);
+        if (outs.getNumItems() == 0) outs.addItem ("No MIDI output found", false, false, nullptr);
+        m.addSubMenu ("MIDI outputs D4WN sees", outs);
+        if (s.surfaceName.startsWith ("Launchkey")) m.addItem ("Launchkey: switch on its DAW mode again", [this] { s.launchkeyHandshake(); });
         m.addItem ("MIDI monitor (in the help line)", true, s.midiMonitor, [this] { s.midiMonitor = ! s.midiMonitor; s.say (s.midiMonitor ? "MIDI monitor on: play something" : "MIDI monitor off"); });
         m.addItem ("Look for controllers again", [this] { s.engine.getDeviceManager().rescanMidiDeviceList(); Timer::callAfterDelay (800, [this] { s.enableInputs(); s.refreshLiveInputs(); }); });
         m.addItem (s.surfaceName.isNotEmpty() ? "Controller: " + s.surfaceName : String ("Controller: none found"), false, false, nullptr);

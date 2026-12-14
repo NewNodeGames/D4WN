@@ -30,9 +30,9 @@ struct Profile
 inline const Profile* profiles (int& n)
 {
     static const Profile p[] = {
-        { "launchkey mk4", "Launchkey MK4", 16, { 21, 22, 23, 24, 25, 26, 27, 28 }, 10,
+        { "launchkey mk4", "Launchkey MK4", 0, { 21, 22, 23, 24, 25, 26, 27, 28 }, 10,
           { 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51 }, 1 },
-        { "lkmk4",         "Launchkey MK4", 16, { 21, 22, 23, 24, 25, 26, 27, 28 }, 10,
+        { "lkmk4",         "Launchkey MK4", 0, { 21, 22, 23, 24, 25, 26, 27, 28 }, 10,
           { 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51 }, 1 },
         { "mpk mini",      "MPK mini",       0, { 70, 71, 72, 73, 74, 75, 76, 77 }, 10,
           { 36, 37, 38, 39, 40, 41, 42, 43, -1, -1, -1, -1, -1, -1, -1, -1 }, 0 },
@@ -69,6 +69,16 @@ struct Shared
     std::atomic<bool> active { false };
     std::array<std::atomic<uint32_t>, 2> source {};     /* only this device (and its DAW port): an MPE keyboard next to it stays untouched */
     std::atomic<int> lastPad { -1 };
+    /* transport from the controller: 1 play, 2 stop, 3 record, 4 loop (the UI does it) */
+    std::atomic<int> transport { 0 };
+    std::atomic<bool> transportCCs { false };   /* Launchkey: CC 115-118 are PLAY, STOP, REC, LOOP */
+    bool mmc (uint32_t src, const uint8_t* d, int n)   /* MIDI Machine Control: F0 7F id 06 cmd F7 */
+    {
+        if (! active.load() || ! from (src) || n < 6 || d[0] != 0xf0 || d[1] != 0x7f || d[3] != 0x06) return false;
+        const int c = d[4];
+        transport = c == 2 ? 1 : c == 1 ? 2 : c == 6 ? 3 : 0;
+        return true;
+    }
     /* the MIDI monitor: the last message from any live device */
     std::atomic<uint32_t> monSrc { 0 };
     std::atomic<int> monMsg { 0 }, monCount { 0 };
@@ -94,6 +104,7 @@ struct Shared
     bool knob (uint32_t src, int ch, int cc, int value)
     {
         if (! active.load() || ! from (src)) return false;
+        if (transportCCs.load() && cc >= 115 && cc <= 118) { if (value > 0) transport = cc - 114; return true; }
         const int kc = knobCh.load();
         if (kc != 0 && ch != kc) return false;
         for (size_t i = 0; i < knobCC.size(); ++i)

@@ -1873,19 +1873,14 @@ void Session::surfaceScan()
         for (int i = 0; i < 8; ++i) sf.knobCC[(size_t) i] = prof->knobCC[i];
         for (int i = 0; i < 16; ++i) sf.padNote[(size_t) i] = prof->padNotes[i];
         sf.learning = false;
+        sf.transportCCs = prof->handshake == 1;
         if (prof->handshake == 1)
-            /* Launchkey MK4: DAW mode on, encoders to Plugin, pads to Drum (Novation's programmer's reference) */
-            for (int oi = 0; oi < dm.getNumMidiOutDevices(); ++oi)
-            {
-                auto* o = dm.getMidiOutDevice (oi);
-                if (o == nullptr) continue;
-                const auto on = o->getName().toLowerCase();
-                if (! ((on.contains ("launchkey mk4") || on.contains ("lkmk4")) && (on.contains ("daw") || on.contains ("midiout2")))) continue;
-                o->setEnabled (true);
-                o->fireMessage (MidiMessage (0x9f, 0x0c, 0x7f));
-                o->fireMessage (MidiMessage (0xb6, 0x1e, 0x02));
-                o->fireMessage (MidiMessage (0xb6, 0x54, 0x01));
-            }
+        {
+            launchkeyHandshake();
+            /* the port only opens a moment after it is switched on: say it again */
+            Timer::callAfterDelay (700, [this] { launchkeyHandshake(); });
+            Timer::callAfterDelay (2500, [this] { launchkeyHandshake(); });
+        }
         surfaceName = prof->name;
     }
     else
@@ -1906,6 +1901,34 @@ void Session::surfaceScan()
     say (surfaceName + " found: the pads play the drums, the knobs follow the selected track"
          + (sf.learning.load() ? String (" - turn your knobs once, one after the other, to teach them") : String()));
     changed();
+}
+
+/* Launchkey MK4: DAW mode on, encoders to Plugin, pads to Drum (Novation's programmer's reference).
+   Sent to its DAW port; if no port says DAW, to every Launchkey port (the names differ between Windows and Mac). */
+void Session::launchkeyHandshake()
+{
+    auto& dm = engine.getDeviceManager();
+    Array<te::MidiOutputDevice*> all, daw;
+    for (int oi = 0; oi < dm.getNumMidiOutDevices(); ++oi)
+        if (auto* o = dm.getMidiOutDevice (oi))
+        {
+            const auto on = o->getName().toLowerCase();
+            if (! (on.contains ("launchkey") || on.contains ("lkmk4"))) continue;
+            all.add (o);
+            if (on.contains ("daw") || on.contains ("midiout2") || on.contains ("2 (")) daw.add (o);
+        }
+    auto& to = daw.isEmpty() ? all : daw;
+    StringArray names;
+    for (auto* o : to)
+    {
+        if (! o->isEnabled()) o->setEnabled (true);
+        o->fireMessage (MidiMessage (0x9f, 0x0c, 0x7f));
+        o->fireMessage (MidiMessage (0xb6, 0x1e, 0x02));
+        o->fireMessage (MidiMessage (0xb6, 0x54, 0x01));
+        names.add (o->getName());
+    }
+    say (names.isEmpty() ? String ("Launchkey: no MIDI output found to switch on its DAW mode")
+                         : "Launchkey: DAW mode sent to " + names.joinIntoString (", "));
 }
 
 void Session::surfaceRelearn()
@@ -1956,6 +1979,15 @@ String Session::midiDeviceName (uint32 source) const
 
 void Session::surfaceTick()
 {
+    if (const int tcmd = surface::Shared::get().transport.exchange (0); tcmd != 0)
+    {
+        auto& tr = edit->getTransport();
+        if (tcmd == 1) { if (! tr.isPlaying()) tr.play (false); }
+        else if (tcmd == 2) tr.stop (false, false);
+        else if (tcmd == 3) toggleRecord();
+        else if (tcmd == 4) tr.looping = ! tr.looping.get();
+        changed();
+    }
     if (midiMonitor)
     {
         auto& sf0 = surface::Shared::get();
