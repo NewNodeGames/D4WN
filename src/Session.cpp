@@ -311,7 +311,7 @@ void Session::selectTrack (te::AudioTrack* t)
     for (auto* in : edit->getAllInputDevices())
         if (in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice)
             [[maybe_unused]] auto r = in->setTarget (t->itemID, true, nullptr, 0);
-    if (chordModeOn()) placeChordMode();
+    placeChordMode();   /* CHORD MODE and mapped PERFORM pads follow the selected track */
     changed();
 }
 
@@ -1626,18 +1626,28 @@ void Session::assignVca (te::AudioTrack& t, int id)
 void Session::setChordMode (bool on)
 {
     auto& sh = chordmode::Shared::get();
+    sh.on = on;
+    refreshLiveInputs();
+}
+
+/* the live keyboards' ids (only their notes are changed or caught) and the input plugin where it is needed */
+void Session::refreshLiveInputs()
+{
+    auto& sh = chordmode::Shared::get();
     size_t k = 0;
     for (auto& d : engine.getDeviceManager().getMidiInDevices())
         if (d != nullptr && k < sh.liveIds.size()) sh.liveIds[k++] = d->getMPESourceID();
     while (k < sh.liveIds.size()) sh.liveIds[k++] = 0;
-    sh.on = on;
     placeChordMode();
     changed();
 }
 
 void Session::placeChordMode()
 {
-    const bool on = chordModeOn();
+    auto& sh = chordmode::Shared::get();
+    bool anyMap = false;
+    for (auto& m : sh.padMap) anyMap = anyMap || m.load() != 0;
+    const bool on = chordModeOn() || anyMap || sh.needed.load();
     auto* sel = selectedTrack();
     for (auto* t : tracks())
     {
@@ -1792,4 +1802,109 @@ void Session::setSceneFlow (int scene, SceneFlow f)
     v.setProperty ("bars", f.bars, &edit->getUndoManager());
     v.setProperty ("then", f.then, &edit->getUndoManager());
     changed();
+}
+
+void Session::storeSceneChords (int scene)
+{
+    sceneTree (*edit, scene, true).setProperty ("chords", String (chordmode::setToLine (chordmode::Shared::get().set())), &edit->getUndoManager());
+    changed();
+}
+
+bool Session::sceneHasChords (int scene) const { auto v = sceneTree (*edit, scene, false); return v.isValid() && v.hasProperty ("chords"); }
+
+void Session::recallSceneChords (int scene)
+{
+    auto v = sceneTree (*edit, scene, false);
+    if (! v.isValid() || ! v.hasProperty ("chords")) return;
+    chordmode::Set st;
+    if (chordmode::lineToSet (v["chords"].toString().toStdString(), st)) { chordmode::Shared::get().setSet (st); changed(); }
+}
+
+void Session::startPerformance() { perfOn = true; perfLog.clear(); changed(); }
+
+void Session::logSceneLaunch (int scene, double beat) { if (perfOn) perfLog.add ({ beat, scene }); }
+
+/* every scene played becomes its stretch of the song: its clips (looped) on the timeline, an arranger section
+   on top, then the tracks play the arrangement again */
+void Session::finishPerformance (int numScenes)
+{
+    perfOn = false;
+    if (perfLog.isEmpty()) { changed(); return; }
+    const double end = std::ceil (beatsNow() / 4.0) * 4.0;
+    auto& ts = edit->tempoSequence;
+    auto secs = sections();
+    for (auto* c : secs) c->removeFromParent();
+    for (int i = 0; i < perfLog.size(); ++i)
+    {
+        const double a = perfLog[i].first, b = i + 1 < perfLog.size() ? perfLog[i + 1].first : jmax (a + 4.0, end);
+        const int sc = perfLog[i].second;
+        if (b <= a || ! isPositiveAndBelow (sc, numScenes)) continue;
+        const te::TimeRange range (ts.toTime (te::BeatPosition::fromBeats (a)), ts.toTime (te::BeatPosition::fromBeats (b)));
+        for (auto* t : tracks())
+        {
+            auto& list = t->getClipSlotList();
+            list.ensureNumberOfSlots (numScenes);
+            auto* slotClip = list.getClipSlots()[sc] != nullptr ? list.getClipSlots()[sc]->getClip() : nullptr;
+            if (slotClip == nullptr) continue;
+            slotClip->flushStateToValueTree();
+            const double len = jmax (0.25, slotClip->getLengthInBeats().inBeats());
+            auto state = slotClip->state.createCopy();
+            if (auto* c = te::insertClipWithState (*t, state, slotClip->getName(), slotClip->type, { range, te::TimeDuration() }, te::DeleteExistingClips::yes, false))
+                if (auto* mc = dynamic_cast<te::MidiClip*> (c)) mc->setLoopRangeBeats ({ te::BeatPosition(), te::BeatPosition::fromBeats (len) });
+        }
+        edit->ensureArrangerTrack();
+        if (auto* at = edit->getArrangerTrack())
+            if (auto* sec = at->insertNewClip (te::TrackItem::Type::arranger, "SCENE " + String (sc + 1), range, nullptr))
+                sec->setColour (theme::trackColour (sc + 3));
+    }
+    for (auto* t : tracks()) t->playSlotClips = false;
+    perfLog.clear();
+    changed();
+}
+
+/* MUTATE: a little different, still the same idea - a few notes move by a step, some jump an octave, velocities
+   breathe, now and then one drops out; on a beat a few steps flip */
+te::Clip* Session::mutateClip (te::Clip& src, int intoScene)
+{
+    auto* t = dynamic_cast<te::AudioTrack*> (src.getTrack());
+    if (t == nullptr) return nullptr;
+    auto& list = t->getClipSlotList();
+    list.ensureNumberOfSlots (intoScene + 1);
+    auto* sl = list.getClipSlots()[intoScene];
+    if (sl == nullptr || sl->getClip() != nullptr) return nullptr;
+    src.flushStateToValueTree();
+    auto* c = te::insertClipWithState (*sl, src.state.createCopy(), src.getName() + " *", src.type,
+                                       { te::TimeRange (te::TimePosition(), src.getPosition().getLength()), te::TimeDuration() }, te::DeleteExistingClips::no, false);
+    auto& rnd = Random::getSystemRandom();
+    if (auto* mc = dynamic_cast<te::MidiClip*> (c))
+    {
+        auto& seq = mc->getSequence();
+        const double len = mc->getLengthInBeats().inBeats();
+        Array<te::MidiNote*> notes;
+        for (auto* n : seq.getNotes()) notes.add (n);
+        for (auto* n : notes)
+        {
+            const float r = rnd.nextFloat();
+            if (r < 0.12f && notes.size() > 3) { seq.removeNote (*n, nullptr); continue; }
+            if (r < 0.30f)
+            {
+                const double st = jlimit (0.0, len - 0.25, n->getStartBeat().inBeats() + (rnd.nextBool() ? 0.25 : -0.25));
+                n->setStartAndLength (te::BeatPosition::fromBeats (st), n->getLengthBeats(), nullptr);
+            }
+            else if (r < 0.42f) n->setNoteNumber (jlimit (0, 127, n->getNoteNumber() + (rnd.nextBool() ? 12 : -12)), nullptr);
+            n->setVelocity (jlimit (30, 127, n->getVelocity() + rnd.nextInt ({ -18, 19 })), nullptr);
+        }
+    }
+    else if (auto* sc = dynamic_cast<te::StepClip*> (c))
+    {
+        auto p = sc->getPattern (0);
+        const int steps = p.getNumNotes(), chans = sc->getChannels().size();
+        for (int k = 0; k < jmax (2, steps / 8); ++k)
+        {
+            const int ch = rnd.nextInt (jmax (1, chans)), st = rnd.nextInt (jmax (1, steps));
+            p.setNote (ch, st, ! p.getNote (ch, st));
+        }
+    }
+    changed();
+    return c;
 }

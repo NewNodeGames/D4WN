@@ -4,6 +4,7 @@
 #pragma once
 #include "Common.h"
 #include "PerformFx.h"
+#include "ChordMode.h"
 
 class PerformPlugin : public te::Plugin
 {
@@ -25,9 +26,12 @@ public:
     {
         if (fc.destBuffer == nullptr) return;
         fx.bpm = (float) edit.tempoSequence.getTempos()[0]->getBpm();
+        auto& sh = chordmode::Shared::get();
+        for (int i = 0; i < PerformFx::numFx; ++i) fx.held[i] = uiHeld[i].load() || sh.padHeld[(size_t) i].load();   /* mouse or controller */
         float* ch[2] = { fc.destBuffer->getWritePointer (0, fc.bufferStartSample),
                          fc.destBuffer->getWritePointer (jmin (1, fc.destBuffer->getNumChannels() - 1), fc.bufferStartSample) };
         fx.process (ch, jmin (2, fc.destBuffer->getNumChannels()), fc.bufferNumSamples);
     }
     PerformFx fx;
+    std::atomic<bool> uiHeld[PerformFx::numFx] {};
 };

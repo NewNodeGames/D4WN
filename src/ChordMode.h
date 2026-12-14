@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 namespace chordmode
 {
@@ -139,6 +141,33 @@ inline int slotOf (int note, int split)
     return ((whiteCount (note) - whiteCount (split - 12)) % 8 + 8) % 8;
 }
 
+/* a set in one line, to keep it in a song (a scene's chords): name|key|minor|r,q r,q ... */
+inline std::string setToLine (const Set& s)
+{
+    std::string t = s.name + "|" + std::to_string (s.key) + "|" + (s.minor ? "1" : "0") + "|";
+    for (auto& c : s.chords) t += std::to_string (c.root) + "," + std::to_string (c.quality) + " ";
+    return t;
+}
+inline bool lineToSet (const std::string& line, Set& s)
+{
+    size_t a = line.find ('|'), b = line.find ('|', a + 1), c = line.find ('|', b + 1);
+    if (a == std::string::npos || b == std::string::npos || c == std::string::npos) return false;
+    s.name = line.substr (0, a);
+    s.key = std::atoi (line.substr (a + 1, b - a - 1).c_str());
+    s.minor = line[b + 1] == '1';
+    size_t p = c + 1;
+    for (int i = 0; i < 8 && p < line.size(); ++i)
+    {
+        int r = 0, q = 0;
+        if (std::sscanf (line.c_str() + p, "%d,%d", &r, &q) != 2) return false;
+        s.chords[(size_t) i] = { r, q };
+        p = line.find (' ', p);
+        if (p == std::string::npos) break;
+        ++p;
+    }
+    return true;
+}
+
 /* a recorded take, turned into what was heard: chord keys become their chords, melody keys follow the chord that
    was playing (in time order), so the clip plays the same without CHORD MODE */
 struct Note { double start, len; int note, vel; };
@@ -178,6 +207,13 @@ struct Shared
     /* the live keyboards' source ids: only their notes are changed, a clip's notes play as written */
     std::array<std::atomic<uint32_t>, 16> liveIds {};
     bool isLive (uint32_t id) const { for (auto& l : liveIds) if (l.load() != 0 && l.load() == id) return true; return false; }
+    /* PERFORM pads from a controller (Launchkey pads etc.): which note/CC holds which pad; learned in LIVE.
+       code: 0 none, 0x100 | note, 0x200 | cc. The audio side sets the pad's flag in 'performHeld'. */
+    std::array<std::atomic<int>, 6> padMap {};
+    std::array<std::atomic<bool>, 6> padHeld {};               /* read by the PERFORM plugin on the master */
+    std::atomic<int> lastLive { 0 };                           /* the last live note/CC (same code), for learning */
+    std::atomic<uint32_t> liveCount { 0 };
+    std::atomic<bool> needed { false };                         /* the input plugin is on the track (chord mode or mapped pads) */
     /* pads clicked in the UI: played like keys (slot + 1, negative = release) */
     std::atomic<int> padEvent { 0 };
     static Shared& get() { static Shared s; return s; }

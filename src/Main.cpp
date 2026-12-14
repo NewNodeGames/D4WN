@@ -144,6 +144,24 @@ private:
                     std::printf ("clipops: dup %d, paste %d, split %d, glue %d\n", afterDup, afterPaste, afterSplit, count());
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("perf"))
+                if (auto* synth = v.session.tracks()[1])
+                {
+                    auto& list = synth->getClipSlotList();
+                    list.ensureNumberOfSlots (8);
+                    for (int sc : { 0, 1 })
+                        if (auto* c = dynamic_cast<te::MidiClip*> (te::insertNewClip (*list.getClipSlots()[sc], te::TrackItem::Type::midi, "Slot " + String (sc + 1),
+                                                                     te::EditTimeRange (te::BeatPosition(), te::BeatDuration::fromBeats (4)))))
+                            c->getSequence().addNote (60 + sc * 7, te::BeatPosition(), te::BeatDuration::fromBeats (1), 100, 0, nullptr);
+                    const int before = synth->getClips().size();
+                    auto* mut = v.session.mutateClip (*list.getClipSlots()[0]->getClip(), 2);
+                    v.session.startPerformance();
+                    v.session.logSceneLaunch (0, 16); v.session.logSceneLaunch (1, 32); v.session.logSceneLaunch (0, 40);
+                    v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (48)));
+                    v.session.finishPerformance (8);
+                    std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
+                    v.session.edit->getTransport().setPosition (te::TimePosition());
+                }
             if (args.contains ("flow"))
             {
                 v.session.storeSceneMix (0); v.session.storeSceneMix (1);

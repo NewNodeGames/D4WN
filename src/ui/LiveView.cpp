@@ -45,6 +45,19 @@ LiveView::LiveView (Session& se) : s (se)
         glideBtn.repaint();
     };
     glideBtn.setTooltip ("How a scene's stored mix arrives when the scene starts: at once, or gliding over bars");
+    for (auto* b : { &recSong, &capture }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+    recSong.light = REC;
+    recSong.isOn = [this] { return s.recordingPerformance(); };
+    recSong.onClick = [this] {
+        if (s.recordingPerformance()) s.finishPerformance (numScenes);
+        else { s.startPerformance(); if (playingScene >= 0) s.logSceneLaunch (playingScene, s.beatsNow()); }
+        repaint();
+    };
+    recSong.setTooltip ("REC SONG: play your scenes; when you stop it, they are written into the arrangement as a song, with sections");
+    capture.onClick = [this] { s.catchLastMinutes(); };
+    capture.setTooltip ("CAPTURE: the last minutes of everything you played or sang become clips (always recording in the background)");
+    loadPadMap();
+    s.refreshLiveInputs();
     s.addChangeListener (this);
     startTimerHz (20);
 }
@@ -59,7 +72,11 @@ void LiveView::resized()
     backToArr.setBounds (r.removeFromRight (220));
     r.removeFromRight (6);
     stopAll.setBounds (r.removeFromRight (110));
-    r.removeFromRight (24);
+    r.removeFromRight (6);
+    capture.setBounds (r.removeFromRight (90));
+    r.removeFromRight (6);
+    recSong.setBounds (r.removeFromRight (100));
+    r.removeFromRight (18);
     glideBtn.setBounds (r.removeFromRight (120));
     r.removeFromRight (6);
     morphB.setBounds (r.removeFromRight (56));
@@ -143,7 +160,7 @@ void LiveView::paint (Graphics& g)
     auto f = mono (24.0f); f.setExtraKerningFactor (0.08f);
     g.setFont (f);
     g.drawText ("LIVE", head.removeFromLeft (90), Justification::centredLeft);
-    print (g, "right-click a scene: store its mix, FLOW", head.withTrimmedRight (820), Justification::centredLeft, 11.0f, DIM);
+    print (g, "right-click a scene: mix, chords, FLOW  |  a clip: MUTATE", head.withTrimmedRight (1020), Justification::centredLeft, 11.0f, DIM);
 
     auto ts = s.tracks();
     const uint32 now = Time::getMillisecondCounter();
@@ -207,6 +224,7 @@ void LiveView::paint (Graphics& g)
         g.fillPath (p);
         print (g, "SCENE " + String (sc + 1), b.withTrimmedLeft (b.getHeight()), Justification::centredLeft, 11.0f, sc == playingScene ? GLOW : TEXT);
         if (s.sceneMix (sc)) { g.setColour (WARN); g.fillEllipse (b.getRight() - 9, b.getY() + 4, 5, 5); }   /* has a mix */
+        if (s.sceneHasChords (sc)) { g.setColour (GLOW); g.fillEllipse (b.getRight() - 9, b.getBottom() - 9, 5, 5); }   /* has a chord set */
         /* the flow: "4 BARS" and an arrow to what comes next */
         const auto f = s.sceneFlow (sc);
         if (f.bars > 0)
@@ -244,22 +262,79 @@ void LiveView::paint (Graphics& g)
             g.setColour (on ? WARN : Colour (0x22ffffff));
             g.drawRoundedRectangle (r.reduced (0.5f), 8, on ? 2.0f : 1.0f);
             print (g, names[i], r.withTrimmedBottom (r.getHeight() * 0.4f).translated (0, 4), Justification::centred, 13.0f, on ? Colours::white : TEXT);
-            print (g, subs[i], r.withTop (r.getBottom() - r.getHeight() * 0.42f), Justification::centred, 10.0f, DIM);
+            const int code = chordmode::Shared::get().padMap[(size_t) i].load();
+            const bool learn = learning == i && (Time::getMillisecondCounter() / 300) % 2 == 0;
+            print (g, learning == i ? String ("PRESS A PAD ...") : (code != 0 ? subs[i] + String ("  |  ") + codeName (code) : String (subs[i])),
+                   r.withTop (r.getBottom() - r.getHeight() * 0.42f), Justification::centred, 10.0f, learn ? WARN : DIM);
         }
-        print (g, "PERFORM  -  hold", pad (5).translated (pad (5).getWidth() + 16, 0).withWidth (160), Justification::centredLeft, 10.5f, DIM);
+        print (g, "PERFORM  -  hold  |  right-click: learn a controller pad", pad (5).translated (pad (5).getWidth() + 16, 0).withWidth (300), Justification::centredLeft, 10.5f, DIM);
     }
     if (ts.isEmpty()) print (g, "Add a track first (TRACK > + TRACK)", getLocalBounds().toFloat(), Justification::centred, 16.0f, DIM);
+}
+
+static File padFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("perform-pads.txt"); }
+
+void LiveView::loadPadMap()
+{
+    auto t = StringArray::fromTokens (padFile().loadFileAsString(), " ", "");
+    auto& sh = chordmode::Shared::get();
+    for (int i = 0; i < (int) sh.padMap.size(); ++i) sh.padMap[(size_t) i] = t[i].getIntValue();
+}
+
+void LiveView::savePadMap()
+{
+    StringArray t;
+    for (auto& m : chordmode::Shared::get().padMap) t.add (String (m.load()));
+    padFile().getParentDirectory().createDirectory();
+    padFile().replaceWithText (t.joinIntoString (" "));
+}
+
+String LiveView::codeName (int code)
+{
+    if (code == 0) return "-";
+    return (code & 0x200) ? "CC " + String (code & 0xff) : MidiMessage::getMidiNoteName (code & 0xff, true, true, 3);
+}
+
+void LiveView::padMenu (int i)
+{
+    auto& sh = chordmode::Shared::get();
+    PopupMenu m;
+    m.addSectionHeader ("PAD " + String (i + 1) + ":  " + codeName (sh.padMap[(size_t) i].load()));
+    m.addItem ("Learn: press a pad or key on your controller", [this, i] {
+        auto& sh2 = chordmode::Shared::get();
+        learning = i;
+        learnSeen = sh2.liveCount.load();
+        sh2.needed = true;
+        s.refreshLiveInputs();
+        repaint();
+    });
+    m.addItem ("Forget", sh.padMap[(size_t) i].load() != 0, false, [this, i] { chordmode::Shared::get().padMap[(size_t) i] = 0; savePadMap(); s.refreshLiveInputs(); repaint(); });
+    m.showMenuAsync ({});
 }
 
 void LiveView::timerCallback()
 {
     flowTick();
+    if (learning >= 0)
+    {
+        auto& sh = chordmode::Shared::get();
+        if (sh.liveCount.load() != learnSeen)
+        {
+            const int code = sh.lastLive.load();
+            for (auto& m : sh.padMap) if (m.load() == code) m = 0;   /* one key, one pad */
+            sh.padMap[(size_t) learning] = code;
+            learning = -1;
+            sh.needed = false;
+            savePadMap();
+            s.refreshLiveInputs();
+        }
+    }
     if (isShowing()) repaint();
 }
 
 void LiveView::mouseUp (const MouseEvent&)
 {
-    if (heldPad >= 0) if (auto* pf = s.perform()) pf->fx.held[heldPad] = false;
+    if (heldPad >= 0) if (auto* pf = s.perform()) pf->uiHeld[heldPad] = false;
     heldPad = -1;
     repaint();
 }
@@ -267,11 +342,13 @@ void LiveView::mouseUp (const MouseEvent&)
 void LiveView::launchScene (int scene, bool fromFlow)
 {
     for (auto* t : s.tracks()) launch (*t, scene);
+    s.recallSceneChords (scene);
     playingScene = scene;
     flowQueued = false;
     /* the next bar is where it starts */
     sceneStartBeat = std::ceil (s.beatsNow() / 4.0 - 1.0e-6) * 4.0;
     if (! s.edit->getTransport().isPlaying()) sceneStartBeat = s.beatsNow();
+    s.logSceneLaunch (scene, sceneStartBeat);
     if (auto mix = s.sceneMix (scene))
     {
         if (glideBars == 0) s.applyMix (*mix, *mix, 0.0f);
@@ -311,6 +388,7 @@ void LiveView::sceneMenu (int sc)
     PopupMenu m, bars, then;
     m.addSectionHeader ("SCENE " + String (sc + 1));
     m.addItem ("Store the mix here (faders, pans, sends)", [this, sc] { s.storeSceneMix (sc); });
+    m.addItem ("Store the CHORD MODE set here (it switches with the scene)", [this, sc] { s.storeSceneChords (sc); });
     m.addItem ("Morph: as A", s.sceneMix (sc).has_value(), sceneA == sc, [this, sc] { sceneA = sc; morphA.text = "A: " + String (sc + 1); morph.setValue (0.0); });
     m.addItem ("Morph: as B", s.sceneMix (sc).has_value(), sceneB == sc, [this, sc] { sceneB = sc; morphB.text = "B: " + String (sc + 1); morph.setValue (1.0); });
     m.addSeparator();
@@ -336,7 +414,11 @@ void LiveView::mouseDown (const MouseEvent& e)
         if (sceneBtn (sc).contains (e.position)) { if (e.mods.isPopupMenu()) sceneMenu (sc); else launchScene (sc); return; }
     for (int i = 0; i < PerformFx::numFx; ++i)
         if (pad (i).contains (e.position))
-            if (auto* pf = s.perform()) { pf->fx.held[i] = true; heldPad = i; repaint(); return; }
+            {
+                if (e.mods.isPopupMenu()) { padMenu (i); return; }
+                if (auto* pf = s.perform()) { pf->uiHeld[i] = true; heldPad = i; repaint(); }
+                return;
+            }
     for (int ti = 0; ti < ts.size(); ++ti)
     {
         if (stopCell (ti).contains (e.position)) { stopTrack (*ts[ti]); return; }
@@ -347,6 +429,13 @@ void LiveView::mouseDown (const MouseEvent& e)
                 if (e.mods.isPopupMenu() && sl != nullptr && sl->getClip() != nullptr)
                 {
                     PopupMenu m;
+                    m.addItem ("MUTATE: a variation in the next free slot", [this, sl, ti, sc] {
+                        auto tsl = s.tracks();
+                        if (auto* c = sl->getClip())
+                            for (int o = sc + 1; o < numScenes; ++o)
+                                if (auto* free = slot (*tsl[ti], o); free != nullptr && free->getClip() == nullptr) { s.mutateClip (*c, o); break; }
+                        repaint();
+                    });
                     m.addItem ("Delete clip", [this, sl] { if (auto* c = sl->getClip()) c->removeFromParent(); s.changed(); });
                     m.showMenuAsync ({});
                     return;

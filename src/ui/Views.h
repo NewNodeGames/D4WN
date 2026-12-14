@@ -367,7 +367,13 @@ private:
     void flowTick();
     /* PERFORM pads */
     Rectangle<float> pad (int i) const;
-    int heldPad = -1;
+    int heldPad = -1, learning = -1;
+    uint32 learnSeen = 0;
+    void padMenu (int);
+    void loadPadMap();
+    void savePadMap();
+    static String codeName (int);
+    CapButton recSong { "REC SONG", 143 }, capture { "CAPTURE", 144 };
 public:
     void mouseUp (const MouseEvent&) override;
 private:

@@ -32,14 +32,11 @@ public:
         auto& sh = chordmode::Shared::get();
         if (fc.bufferForMidiMessages == nullptr) return;
         auto& midi = *fc.bufferForMidiMessages;
-        if (! sh.on.load())
-        {
-            if (anyHeld) releaseAll (midi, 0.0);
-            return;
-        }
         in.clear();
         in.copyFrom (midi);
         midi.clear();
+        const bool chordsOn = sh.on.load();
+        if (! chordsOn && anyHeld) releaseAll (midi, 0.0);
         /* a pad clicked in the UI: like a key under the split */
         if (const int pe = sh.padEvent.exchange (0); pe != 0)
         {
@@ -50,6 +47,20 @@ public:
         {
             const double t = m.getTimeStamp();
             if (! sh.isLive (m.mpeSourceID)) { midi.add (m); continue; }   /* a clip's notes: as written */
+            /* a key or knob mapped to a PERFORM pad: it holds the pad, the instrument never hears it */
+            int code = 0;
+            if (m.isNoteOn() || m.isNoteOff()) code = 0x100 | m.getNoteNumber();
+            else if (m.isController()) code = 0x200 | m.getControllerNumber();
+            if (code != 0 && (m.isNoteOn() || (m.isController() && m.getControllerValue() > 63))) { sh.lastLive = code; sh.liveCount.fetch_add (1); }
+            bool mapped = false;
+            for (size_t k = 0; k < sh.padMap.size(); ++k)
+                if (code != 0 && sh.padMap[k].load() == code)
+                {
+                    mapped = true;
+                    sh.padHeld[k] = m.isNoteOn() || (m.isController() && m.getControllerValue() > 63);
+                }
+            if (mapped) continue;
+            if (! chordsOn) { midi.add (m); continue; }
             if (m.isNoteOn())
             {
                 const int n = m.getNoteNumber();

@@ -158,12 +158,22 @@ public:
     std::optional<Mix> sceneMix (int scene) const;
     struct SceneFlow { int bars = 0; int then = -1; };          /* bars 0: stays; then -1 next, -2 random, -3 stop, else that scene */
     SceneFlow sceneFlow (int scene) const;
+    void storeSceneChords (int scene);                          /* the CHORD MODE set the scene switches to */
+    void recallSceneChords (int scene);
+    bool sceneHasChords (int scene) const;
+    /* PERFORMANCE -> SONG: scene launches while recording become an arrangement */
+    void logSceneLaunch (int scene, double beat);
+    void startPerformance();
+    void finishPerformance (int numScenes);                     /* writes the arrangement, arranger sections included */
+    bool recordingPerformance() const { return perfOn; }
+    te::Clip* mutateClip (te::Clip&, int intoScene);           /* a variation in another slot of the same track */
     void setSceneFlow (int scene, SceneFlow);
 
     /* CHORD MODE: the selected track plays chords and a melody that follows them (ChordMode.h) */
     void setChordMode (bool on);
     bool chordModeOn() const { return chordmode::Shared::get().on.load(); }
-    void placeChordMode();                                     /* the plugin sits on the selected instrument track only */
+    void placeChordMode();
+    void refreshLiveInputs();                                     /* the plugin sits on the selected instrument track only */
     void recordChordPress (int slot);                          /* while recording: into the chord track */
     void chordModeTakes (const Array<te::EditItemID>& clipsBefore, int startSlot);   /* after recording */
 
@@ -211,6 +221,8 @@ public:
     void changed() { sendChangeMessage(); }
     std::vector<swtd::link::Voice> link;
     Array<te::EditItemID> clipSel;
+    bool perfOn = false;
+    Array<std::pair<double, int>> perfLog;
     std::unique_ptr<te::Clipboard::Clips> clipboard;
 
 private:
