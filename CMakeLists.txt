@@ -56,6 +56,7 @@ juce_add_binary_data(D4wnData SOURCES
 target_sources(SwtdDaw PRIVATE
     src/Main.cpp
     src/Session.cpp
+    src/WinKeys.cpp
     src/ui/Theme.cpp
     src/ui/TopBar.cpp
     src/ui/BeatView.cpp

@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* Space is PLAY even when a plugin's panel has the keyboard. On Windows a plugin's editor is a native window of the
+ * plugin's own DLL: the key goes straight to it and D4WN never hears it. A message hook on D4WN's own thread sees
+ * every key first: a Space meant for a plugin window (made by another module, not a text box) becomes PLAY. */
+#include <functional>
+
+#ifdef _WIN32
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+
+static std::function<void()> spaceAction;
+static HHOOK hook = nullptr;
+
+static bool isTextBox (HWND w)
+{
+    wchar_t cls[64] {};
+    GetClassNameW (w, cls, 63);
+    return _wcsicmp (cls, L"Edit") == 0 || _wcsnicmp (cls, L"RichEdit", 8) == 0 || _wcsnicmp (cls, L"RICHEDIT", 8) == 0;
+}
+
+static LRESULT CALLBACK getMsg (int code, WPARAM wp, LPARAM lp)
+{
+    if (code >= 0 && wp == PM_REMOVE)
+    {
+        auto* m = reinterpret_cast<MSG*> (lp);
+        if (m != nullptr && m->message == WM_KEYDOWN && m->wParam == VK_SPACE && (m->lParam & (1 << 30)) == 0
+            && m->hwnd != nullptr && ! isTextBox (m->hwnd)
+            && (HINSTANCE) GetWindowLongPtrW (m->hwnd, GWLP_HINSTANCE) != GetModuleHandleW (nullptr)
+            && (GetKeyState (VK_CONTROL) & 0x8000) == 0 && (GetKeyState (VK_MENU) & 0x8000) == 0)
+        {
+            m->message = WM_NULL;   /* the plugin does not get it ... */
+            if (spaceAction) spaceAction();   /* ... D4WN plays */
+        }
+        else if (m != nullptr && m->message == WM_KEYUP && m->wParam == VK_SPACE && m->hwnd != nullptr && ! isTextBox (m->hwnd)
+                 && (HINSTANCE) GetWindowLongPtrW (m->hwnd, GWLP_HINSTANCE) != GetModuleHandleW (nullptr))
+            m->message = WM_NULL;
+    }
+    return CallNextHookEx (hook, code, wp, lp);
+}
+
+void installPluginSpaceHook (std::function<void()> action)
+{
+    spaceAction = std::move (action);
+    if (hook == nullptr) hook = SetWindowsHookExW (WH_GETMESSAGE, getMsg, nullptr, GetCurrentThreadId());
+}
+void removePluginSpaceHook()
+{
+    if (hook != nullptr) UnhookWindowsHookEx (hook);
+    hook = nullptr;
+    spaceAction = nullptr;
+}
+#else
+/* macOS / Linux: the plugin's view lives in D4WN's own window, the keys come through JUCE (PluginWindow, focus) */
+void installPluginSpaceHook (std::function<void()>) {}
+void removePluginSpaceHook() {}
+#endif

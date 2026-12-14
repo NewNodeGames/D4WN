@@ -23,6 +23,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     devices.onAddEffect = addFx;
     devices.onEditKit = [this] { setView (0); };
     /* plugins dock: the beat's instrument in BEAT's plugin view, every other one in TRACK's lower zone */
+    installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
     session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); });
     pluginDock() = [this] (te::Plugin& p) {
         if (p.getOwnerTrack() != nullptr && p.getOwnerTrack() == session.beatTrack() && &p == session.beatInstrument())
@@ -401,6 +402,7 @@ void MainView::applyMode()
 MainView::~MainView()
 {
     pluginDock() = nullptr;
+    removePluginSpaceHook();
     session.edit->getTransport().stop (false, true);
 }
 

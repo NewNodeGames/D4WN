@@ -24,6 +24,8 @@ te::Plugin* instrumentOf (te::AudioTrack&);
 inline File uiSettingsFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/ui.txt"); }
 inline bool& pluginsDocked() { static bool on = ! uiSettingsFile().loadFileAsString().contains ("docked=0"); return on; }
 inline void setPluginsDocked (bool on) { pluginsDocked() = on; uiSettingsFile().getParentDirectory().createDirectory(); uiSettingsFile().replaceWithText (on ? "docked=1\n" : "docked=0\n"); }
+void installPluginSpaceHook (std::function<void()>);   /* Windows: Space is PLAY even inside a plugin's panel */
+void removePluginSpaceHook();
 inline std::function<bool (te::Plugin&)>& pluginDock() { static std::function<bool (te::Plugin&)> f; return f; }
 
 /* ------------------------------------------------------------------------------- top bar --- */

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows: Space starts and stops the song even right after turning a knob on a plugin (text boxes in a plugin still get it)
 - MASTERING: the -14 / -10 / -8 buttons light one at a time; the rows no longer run under each other on a narrow screen (LISTEN AND MASTER was half covered)
 - Plugins open inside D4WN: in TRACK's lower zone (their own tab with the plugin's name), the beat's machine in BEAT's plugin view; OWN WINDOW takes one out (e.g. for a second screen); SETUP switches back to windows
 - A plugin bigger than the lower zone is shown smaller instead of cut off
