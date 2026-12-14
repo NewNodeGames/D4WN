@@ -80,6 +80,7 @@ private:
     Rectangle<float> clipRect (te::Clip&, int row) const;
     Rectangle<float> headerButton (int row, int which) const;   /* 0 mute, 1 solo, 2 record */
 
+    std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
     te::Clip::Ptr dragClip;
     double dragStartBeat = 0, dragOffset = 0;
     bool draggingRuler = false;

@@ -287,6 +287,48 @@ te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
     return t.get();
 }
 
+te::AudioTrack* Session::addAudioTrack()
+{
+    auto ts = tracks();
+    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, ts.getLast()), nullptr);
+    if (t == nullptr) return nullptr;
+    int n = 1;
+    for (auto* x : ts) if (! isInstrumentTrack (*x) && x != beatTrack()) ++n;
+    t->setName ("AUDIO " + String (n));
+    t->setColour (theme::trackColour (ts.size() + 1));
+    ensureChannelStrip (t->pluginList);
+    if (auto* def = engine.getDeviceManager().getDefaultWaveInDevice()) setInput (*t, def->getName());
+    selectTrack (t.get());
+    return t.get();
+}
+
+bool Session::isInstrumentTrack (te::AudioTrack& t)
+{
+    for (auto* p : t.pluginList)
+        if (p->isSynth() || dynamic_cast<te::SamplerPlugin*> (p) != nullptr) return true;
+    return false;
+}
+
+static const Identifier inputID ("d4wnInput");
+
+StringArray Session::audioInputs() const
+{
+    StringArray out;
+    for (auto* w : engine.getDeviceManager().getWaveInputDevices()) out.add (w->getName());
+    return out;
+}
+
+String Session::inputOf (te::AudioTrack& t) const { return t.state.getProperty (inputID).toString(); }
+
+void Session::setInput (te::AudioTrack& t, const String& name)
+{
+    const bool armed = isArmed (t);
+    if (armed) setArmed (t, false);
+    t.state.setProperty (inputID, name, nullptr);
+    if (armed) setArmed (t, true);
+    changed();
+}
+
 void Session::deleteTrack (te::AudioTrack* t)
 {
     if (t == nullptr || t == beatTrack()) return;
@@ -361,17 +403,28 @@ void Session::toggleRecord()
     changed();
 }
 
+/* instrument tracks record MIDI from every keyboard; audio tracks record their chosen interface input */
 void Session::setArmed (te::AudioTrack& t, bool arm)
 {
+    const bool inst = isInstrumentTrack (t) || &t == beatTrack();
+    const String input = inputOf (t);
     for (auto* in : edit->getAllInputDevices())
-        if (in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice
-            || in->getInputDevice().getDeviceType() == te::InputDevice::waveDevice)
+    {
+        auto& dev = in->getInputDevice();
+        const bool midi = dev.getDeviceType() == te::InputDevice::physicalMidiDevice;
+        const bool wave = dev.getDeviceType() == te::InputDevice::waveDevice;
+        const bool wanted = inst ? midi : (wave && (input.isEmpty() || dev.getName() == input));
+        if (! wanted)
         {
-            if (arm && ! in->getTargets().contains (t.itemID))
-                [[maybe_unused]] auto r = in->setTarget (t.itemID, in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice, nullptr, 0);
-            if (in->getTargets().contains (t.itemID))
-                in->setRecordingEnabled (t.itemID, arm);
+            if (in->getTargets().contains (t.itemID)) in->setRecordingEnabled (t.itemID, false);
+            continue;
         }
+        if (arm && ! in->getTargets().contains (t.itemID))
+            [[maybe_unused]] auto r = in->setTarget (t.itemID, midi, nullptr, 0);
+        if (in->getTargets().contains (t.itemID))
+            in->setRecordingEnabled (t.itemID, arm);
+        if (wave) dev.setMonitorMode (arm ? te::InputDevice::MonitorMode::automatic : te::InputDevice::MonitorMode::off);
+    }
     changed();
 }
 

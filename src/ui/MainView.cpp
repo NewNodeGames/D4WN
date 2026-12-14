@@ -149,6 +149,7 @@ void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)
     for (auto& d : swtd) m.addItem (d.name, [picked, d] { picked (&d); });
     m.addSectionHeader ("BUILT-IN");
     m.addItem ("4OSC synth", [picked] { picked (nullptr); });
+    m.addItem ("Audio track (mic, guitar, hardware synth)", [this] { session.addAudioTrack(); });
     if (! other.isEmpty())
     {
         PopupMenu sub;

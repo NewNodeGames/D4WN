@@ -25,7 +25,12 @@ public:
     te::MidiClip* selectedClip() const;
     void selectClip (te::MidiClip*);
     te::AudioTrack* addTrack (const PluginDescription* instrument);   /* null: the built-in 4OSC synth */
+    te::AudioTrack* addAudioTrack();                                    /* mic, guitar, hardware synth */
     void deleteTrack (te::AudioTrack*);
+    static bool isInstrumentTrack (te::AudioTrack&);
+    StringArray audioInputs() const;                                    /* names of the interface inputs */
+    String inputOf (te::AudioTrack&) const;
+    void setInput (te::AudioTrack&, const String&);
     te::MidiClip* addClip (te::AudioTrack&, te::BeatPosition start, te::BeatDuration length);
 
     /* plugins: our own (swtdr34mz) first */

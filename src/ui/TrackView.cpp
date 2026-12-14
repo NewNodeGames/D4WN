@@ -136,7 +136,8 @@ void Arrange::paint (Graphics& g)
             {
                 print (g, t->getName(), text.removeFromTop (r.getHeight() * 0.55f).withTrimmedTop (6), Justification::bottomLeft, 14.0f);
                 auto* inst = instrumentOf (*t);
-                print (g, inst != nullptr ? inst->getName() : String ("audio"), text.withTrimmedBottom (6), Justification::topLeft, 11.0f, inst != nullptr ? GLOW.withAlpha (0.8f) : DIM);
+                const String sub = inst != nullptr ? inst->getName() : (s.inputOf (*t).isNotEmpty() ? "IN: " + s.inputOf (*t) : String ("AUDIO"));
+                print (g, sub, text.withTrimmedBottom (6), Justification::topLeft, 11.0f, inst != nullptr ? s.colourOf (*t) : DIM);
             }
             const bool states[3] = { t->isMuted (false), t->isSolo (false), s.isArmed (*t) };
             const char* names[3] = { "M", "S", "R" };
@@ -197,6 +198,15 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
             g.fillRect (x, y, w, nh);
         }
     }
+    else if (auto* ac = dynamic_cast<te::AudioClipBase*> (&c))
+    {
+        auto& th = thumbs[c.itemID];
+        auto file = ac->getPlaybackFile();
+        if (th == nullptr) th = std::make_unique<te::SmartThumbnail> (s.engine, file, *this, s.edit.get());
+        const auto pos = c.getPosition();
+        g.setColour (TEXT.withAlpha (0.85f));
+        th->drawChannels (g, body.toNearestInt(), te::TimeRange (te::TimePosition() + pos.getOffset(), pos.getLength()), 1.0f);
+    }
     else if (auto* sc = dynamic_cast<te::StepClip*> (&c))
     {
         auto p = sc->getPattern (0);
@@ -243,6 +253,13 @@ void Arrange::mouseDown (const MouseEvent& e)
         {
             PopupMenu m;
             m.addItem ("Open instrument", instrumentOf (*t) != nullptr, false, [t] { if (auto* p = instrumentOf (*t)) openPluginWindow (*p); });
+            if (! Session::isInstrumentTrack (*t) && t != s.beatTrack())
+            {
+                PopupMenu in;
+                for (auto& name : s.audioInputs())
+                    in.addItem (name, true, s.inputOf (*t) == name, [this, t, name] { s.setInput (*t, name); });
+                m.addSubMenu ("Input", in, in.getNumItems() > 0);
+            }
             m.addItem ("Rename...", [this, t] {
                 auto* w = new AlertWindow ("Rename track", {}, MessageBoxIconType::NoIcon);
                 w->addTextEditor ("n", t->getName());

@@ -83,6 +83,13 @@ private:
             v.setView (args[2].getIntValue());
             if (args[5] == "start") v.askMode();
             if (args[5] == "bug") v.reportBug();
+            if (args.contains ("audio"))
+                if (auto* t = v.session.addAudioTrack())
+                {
+                    auto f = Session::songsFolder().getChildFile ("Kit").findChildFiles (File::findFiles, false, "1 *.wav")[0];
+                    for (int bar = 0; bar < 4; ++bar)
+                        t->insertWaveClip ("Kick " + String (bar + 1), f, { { te::TimePosition::fromSeconds (bar * 1.94), te::TimeDuration::fromSeconds (0.6) }, {} }, false);
+                }
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
             if (args[5] == "beginner") { v.session.setMode (Session::Mode::beginner); v.applyMode(); }
             if (args[5] == "select" || args[6] == "select") v.session.selectClip (dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]));
