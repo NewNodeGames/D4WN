@@ -85,6 +85,11 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         if (! swtd.isEmpty()) m.addSectionHeader ("SWTD DRUM MACHINES AND SYNTHS");
         for (auto& d : swtd) m.addItem (d.name, [this, d] { s.setBeatInstrument (&d); lockPage = 0; resized(); repaint(); });
         if (swtd.isEmpty()) m.addItem ("No SWTD instruments found yet (P0RT4L installs them)", false, false, [] {});
+        if (s.linked())
+        {
+            m.addSeparator();
+            m.addItem ("SWTD LINK: take the machine's pattern", [this] { if (s.connectLink (true)) { s.changed(); repaint(); } });
+        }
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (kitBtn));
     };
     addAndMakeVisible (lockSearch);
@@ -330,7 +335,7 @@ void ChannelRack::paintPanel (Graphics& g)
     g.setColour (LINE);
     g.drawHorizontalLine ((int) locks.getY(), locks.getX(), locks.getRight());
     auto* inst = s.beatInstrument();
-    kitBtn.text = "KIT: " + (inst != nullptr ? inst->getName().toUpperCase() : String ("NONE"));
+    kitBtn.text = (s.linked() ? String ("LINK: ") : String ("KIT: ")) + (inst != nullptr ? inst->getName().toUpperCase() : String ("NONE"));
     print (g, "SOUND LOCKS", Rectangle<float> (locks.getX(), (float) lockSectionY() + 32, 140, 16), Justification::centredLeft, 10.5f, DIM);
     const int nParams = inst != nullptr ? inst->getNumAutomatableParameters() : 0;
     if (nParams == 0)
@@ -358,8 +363,13 @@ Array<te::AutomatableParameter*> ChannelRack::lockList() const
     auto* inst = s.beatInstrument();
     if (inst == nullptr) return out;
     const String q = lockSearch.getText().trim();
+    /* SWTD Link: only the knobs of the voice on the selected lane (search still finds all) */
+    const StringArray* voice = nullptr;
+    if (q.isEmpty() && s.linked() && isPositiveAndBelow (selCh, (int) s.linkVoices().size()))
+        voice = &s.linkVoices()[(size_t) selCh].params;
     for (auto* ap : inst->getAutomatableParameters())
-        if (q.isEmpty() || ap->getParameterName().containsIgnoreCase (q)) out.add (ap);
+        if (voice != nullptr ? voice->contains (ap->getParameterName())
+                             : (q.isEmpty() || ap->getParameterName().containsIgnoreCase (q))) out.add (ap);
     /* knobs that are already locked somewhere come first */
     auto all = s.locks();
     std::stable_sort (out.begin(), out.end(), [&all] (auto* a, auto* b) {

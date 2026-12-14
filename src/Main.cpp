@@ -115,6 +115,11 @@ private:
                 if (! found.isEmpty())
                 {
                     v.session.setBeatInstrument (found[0]);
+                    std::printf ("SWTD Link: %d voices", (int) v.session.linkVoices().size());
+                    if (v.session.linked()) std::printf (", first %s note %d, %d knobs", v.session.linkVoices()[0].name.toRawUTF8(), v.session.linkVoices()[0].note, v.session.linkVoices()[0].params.size());
+                    if (auto* sc = v.session.stepClip()) std::printf (", rack %d lanes: %s/%d, %s/%d", sc->getChannels().size(), sc->getChannels()[0]->name.get().toRawUTF8(), sc->getChannels()[0]->noteNumber.get(), sc->getChannels()[11 % sc->getChannels().size()]->name.get().toRawUTF8(), sc->getChannels()[11 % sc->getChannels().size()]->noteNumber.get());
+                    std::printf ("\n");
+                    if (args.contains ("rack")) v.showRack();
                     if (auto* inst = v.session.beatInstrument())
                     {
                         auto params = inst->getAutomatableParameters();

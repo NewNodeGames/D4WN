@@ -5,6 +5,7 @@
  * only read and change the song through here. */
 #pragma once
 #include "Common.h"
+#include "SwtdLink.h"
 class MasterPlugin;
 
 class Session : public ChangeBroadcaster
@@ -109,6 +110,12 @@ public:
        step. Stored with the pattern, played as step automation written onto the parameter. */
     te::Plugin* beatInstrument() const;                               /* the BEAT track's sound source */
     void setBeatInstrument (const PluginDescription*);                /* null: back to the built-in kit */
+    /* SWTD Link: a SWTD drum machine as BEAT instrument names the rack's lanes, gives each voice its own knobs and
+       hands over its pattern; its own sequencer goes quiet, the rack plays it */
+    const std::vector<swtd::link::Voice>& linkVoices() const { return link; }
+    bool linked() const { return ! link.empty(); }
+    bool connectLink (bool importPattern);                            /* false: the instrument has no SWTD Link */
+    void importLinkPattern();
     struct Lock { int ch, st; String param; float value; };          /* value 0..1 of the parameter's range */
     Array<Lock> locks() const;
     std::optional<float> lockAt (int ch, int st, const String& param) const;
@@ -136,6 +143,7 @@ public:
     void loopSection (te::Clip&);
 
     void changed() { sendChangeMessage(); }
+    std::vector<swtd::link::Voice> link;
 
 private:
     te::EditItemID selTrack, selClip;

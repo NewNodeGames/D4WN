@@ -334,7 +334,9 @@ private:
     bool showPlaylist = true, pluginMode = false;
     CapButton rackTab { "D4WN RACK", 91 }, pluginTab { "PLUGIN", 92 };
     bool hasDockable() const;
+public:
     void setPluginMode (bool);
+private:
     void changeListenerCallback (ChangeBroadcaster*) override;
     StretchableLayoutManager layout;
     StretchableLayoutResizerBar bar { &layout, 1, false };
@@ -378,6 +380,7 @@ public:
     bool perform (const InvocationInfo&) override { return false; }
 
     Session session;
+    void showRack() { beat.setPluginMode (false); }
 private:
     te::Engine& engine;
     TopBar top;

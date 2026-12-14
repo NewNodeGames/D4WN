@@ -144,6 +144,7 @@ bool Session::load (const File& f)
     for (auto* t : tracks()) ensureChannelStrip (t->pluginList);
     ensureChannelStrip (edit->getMasterPluginList());
     ensureMastering();
+    connectLink (false);
     enableInputs();
     changed();
     return true;
@@ -789,7 +790,8 @@ void Session::setBeatInstrument (const PluginDescription* d)
     if (auto* old = beatInstrument()) old->deleteFromParent();
     te::Plugin::Ptr p;
     if (d != nullptr) p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d);
-    if (p != nullptr) t->pluginList.insertPlugin (p, 0, nullptr);
+    link.clear();
+    if (p != nullptr) { t->pluginList.insertPlugin (p, 0, nullptr); connectLink (true); }
     else
     {
         /* the built-in kit again */
@@ -804,6 +806,13 @@ void Session::setBeatInstrument (const PluginDescription* d)
                 }
                 t->pluginList.insertPlugin (sp, 0, nullptr);
             }
+        /* back to the built-in kit's lanes */
+        if (auto* c = stepClip())
+        {
+            while (c->getChannels().size() > 8) c->removeChannel (c->getChannels().size() - 1);
+            for (int i = 0; i < c->getChannels().size(); ++i)
+                if (auto* ch = c->getChannels()[i]) { ch->noteNumber = kitNotes[i % 8]; ch->name = kitNames[i % 8]; }
+        }
     }
     applyLocks();
     changed();
@@ -1082,4 +1091,100 @@ void Session::loopSection (te::Clip& sec)
     tr.looping = true;
     tr.setPosition (sec.getPosition().getStart());
     changed();
+}
+
+/* ------------------------------------------------------------------------------------- SWTD Link --- */
+static juce::AudioPluginInstance* instanceOf (te::Plugin* p)
+{
+    auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
+    return ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+}
+
+/* a hosted VST3 hands its state over wrapped (VST3PluginState, IComponent as base64); the plugin's own data is inside */
+static std::unique_ptr<XmlElement> pluginXml (juce::AudioPluginInstance& inst, std::unique_ptr<XmlElement>& outer)
+{
+    MemoryBlock mb;
+    inst.getStateInformation (mb);
+    outer = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+    if (outer == nullptr) return nullptr;
+    if (auto* comp = outer->getChildByName ("IComponent"))
+    {
+        MemoryBlock inner;
+        if (! inner.fromBase64Encoding (comp->getAllSubText())) return nullptr;
+        return juce::AudioProcessor::getXmlFromBinary (inner.getData(), (int) inner.getSize());
+    }
+    auto plain = std::move (outer);   /* other formats: the data itself */
+    return plain;
+}
+
+static void setPluginXml (juce::AudioPluginInstance& inst, const XmlElement& xml, XmlElement* outer)
+{
+    MemoryBlock data;
+    juce::AudioProcessor::copyXmlToBinary (xml, data);
+    if (outer != nullptr)
+        if (auto* comp = outer->getChildByName ("IComponent"))
+        {
+            comp->deleteAllTextElements();
+            comp->addTextElement (data.toBase64Encoding());
+            data.reset();
+            juce::AudioProcessor::copyXmlToBinary (*outer, data);
+        }
+    inst.setStateInformation (data.getData(), (int) data.getSize());
+}
+
+bool Session::connectLink (bool importPattern)
+{
+    link.clear();
+    auto* inst = instanceOf (beatInstrument());
+    if (inst == nullptr) return false;
+    std::unique_ptr<XmlElement> outer;
+    auto xml = pluginXml (*inst, outer);
+    if (xml == nullptr) return false;
+    auto state = ValueTree::fromXml (*xml);
+    link = swtd::link::read (state);
+    if (link.empty()) return false;
+
+    /* the plugin's own sequencer goes quiet: the rack plays it from now on */
+    if (auto key = swtd::link::dawProperty (state); key.isNotEmpty() && ! (bool) state[Identifier (key)])
+    {
+        state.setProperty (Identifier (key), true, nullptr);
+        if (auto out = state.createXml()) setPluginXml (*inst, *out, outer.get());
+    }
+    if (importPattern) importLinkPattern();
+    Logger::writeToLog ("SWTD Link: " + String ((int) link.size()) + " voices");
+    changed();
+    return true;
+}
+
+/* the rack becomes the machine: one lane per voice, its name and note, its pattern (if it has one) */
+void Session::importLinkPattern()
+{
+    auto* c = stepClip();
+    if (c == nullptr || link.empty()) return;
+    const int n = jmin (16, (int) link.size());
+    while (c->getChannels().size() < n) c->insertNewChannel (c->getChannels().size());
+    while (c->getChannels().size() > n) c->removeChannel (c->getChannels().size() - 1);
+    bool any = false;
+    for (auto& v : link) for (int x : v.steps) any = any || x > 0;
+    int len = 16;
+    for (auto& v : link) len = jmax (len, v.length);
+    len = jmin (64, len);
+    auto pat = c->getPattern (0);
+    if (any) pat.setNumNotes (len);
+    for (int i = 0; i < n; ++i)
+    {
+        auto& v = link[(size_t) i];
+        if (auto* ch = c->getChannels()[i]) { ch->noteNumber = v.note; ch->name = v.name; }
+        if (! any) continue;
+        Array<int> vel;
+        BigInteger on;
+        for (int st = 0; st < len; ++st)
+        {
+            const int x = v.steps.empty() ? 0 : v.steps[(size_t) (st % jmax (1, v.length))];
+            vel.add (x > 0 ? x : 127);
+            on.setBit (st, x > 0);
+        }
+        pat.setChannel (i, on);
+        pat.setVelocities (i, vel);
+    }
 }
