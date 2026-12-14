@@ -372,6 +372,7 @@ void Arrange::mouseDown (const MouseEvent& e)
                 return;
             }
         s.selectTrack (t);
+        if (! e.mods.isPopupMenu()) headerDrag = row;   /* drag a header up or down: the track moves (Cubase) */
         if (e.mods.isPopupMenu())
         {
             PopupMenu m;
@@ -501,6 +502,17 @@ void Arrange::mouseDrag (const MouseEvent& e)
         s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, xToBeat ((float) e.x)))));
         return;
     }
+    if (headerDrag >= 0)
+    {
+        if (e.getDistanceFromDragStart() > 5)
+        {
+            const int n = s.tracks().size();
+            headerDropAt = jlimit (0, n, (e.y - rulerH + scrollY + rowH() / 2) / rowH());
+            setMouseCursor (MouseCursor::UpDownResizeCursor);
+            repaint();
+        }
+        return;
+    }
     if (banding)
     {
         band.setEnd (e.getPosition());
@@ -586,6 +598,17 @@ void Arrange::mouseUp (const MouseEvent& e)
         if (grab == Grab::chord && grabChord >= 0) chordMenu (grabChord);
         else if (grab == Grab::sec && grabSec != nullptr) s.loopSection (*grabSec);
     }
+    if (headerDrag >= 0 && headerDropAt >= 0)
+    {
+        auto ts = s.tracks();
+        if (auto* mv = ts[headerDrag])
+        {
+            if (headerDropAt >= ts.size()) s.moveTrackNextTo (*mv, *ts.getLast(), true);
+            else if (headerDropAt != headerDrag && headerDropAt != headerDrag + 1) s.moveTrackNextTo (*mv, *ts[headerDropAt], false);
+        }
+        setMouseCursor (MouseCursor::NormalCursor);
+    }
+    headerDrag = headerDropAt = -1;
     dragClip = nullptr; draggingRuler = false; banding = false; dragStarts.clear();
     grab = Grab::none; grabClips.clear(); grabSec = nullptr; grabChord = -1;
     repaint();

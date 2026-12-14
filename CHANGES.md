@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Mixer: drag a channel by its name onto another one to move it there (a line shows where); onto a COMP it still ducks
+- Arrangement: drag a track header up or down to move the track
 - SNAP on/off and the grid (bar, 1/4 ... 1/64, free) top left in the arrangement; the key editor follows it
 - Clips: drag their edges to make them shorter or longer (all selected clips together), shift: without the grid
 - Arranger sections and chords: drag to move them, drag their edges for their length; a click on a chord changes it

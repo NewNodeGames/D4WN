@@ -115,6 +115,7 @@ private:
     /* what a drag does: move clips, a clip's left / right edge, a section or a chord (body or edges) */
     enum class Grab { none, clips, clipL, clipR, sec, secL, secR, chord, chordL, chordR };
     Grab grab = Grab::none;
+    int headerDrag = -1, headerDropAt = -1;
     std::vector<std::tuple<te::Clip::Ptr, double, double>> grabClips;   /* clip, start, end (beats) */
     te::Clip::Ptr grabSec;
     int grabChord = -1;
@@ -134,6 +135,12 @@ public:
             auto rr = (dropRow >= 0 && dropRow < s.tracks().size() ? rowOf (dropRow) : addButton()).toFloat();
             g.setColour (theme::GLOW.withAlpha (0.10f)); g.fillRect (rr);
             g.setColour (theme::GLOW); g.drawRect (rr, 1.5f);
+        }
+        if (headerDropAt >= 0)
+        {
+            const float y = (float) (rulerH + headerDropAt * rowH() - scrollY);
+            g.setColour (theme::GLOW);
+            g.fillRect (0.0f, y - 1.5f, (float) getWidth(), 3.0f);
         }
         if (! banding) return;
         auto r = Rectangle<int> (band.getStart(), band.getEnd()).toFloat();

@@ -1682,6 +1682,19 @@ void Session::setChordMode (bool on)
 }
 
 
+void Session::moveTrackNextTo (te::AudioTrack& moving, te::AudioTrack& target, bool after)
+{
+    /* straight in the song's tree: both are top-level tracks, so this is one move with undo */
+    auto parent = target.state.getParent();
+    if (&moving == &target || moving.state.getParent() != parent) return;
+    const int from = parent.indexOf (moving.state);
+    int to = parent.indexOf (target.state) + (after ? 1 : 0);
+    if (from < to) --to;   /* the moving one leaves its old place first */
+    if (from < 0 || to < 0 || from == to) return;
+    parent.moveChild (from, to, &edit->getUndoManager());
+    changed();
+}
+
 /* ------------------------------------------------------------------------------- export --- */
 te::Renderer::Parameters Session::renderParams (const File& f, bool master)
 {

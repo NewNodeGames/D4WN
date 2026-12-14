@@ -209,6 +209,7 @@ public:
     void setSnap (bool on) { edit->state.setProperty ("d4wnSnap", on, nullptr); changed(); }
     void setGrid (double g) { edit->state.setProperty ("d4wnGrid", g, nullptr); edit->state.setProperty ("d4wnSnap", true, nullptr); changed(); }
     double snapBeat (double b) const { if (! snapOn()) return b; const double g = gridBeats(); return std::round (b / g) * g; }
+    void moveTrackNextTo (te::AudioTrack& moving, te::AudioTrack& target, bool after);   /* the mixer's drag and drop: the arrangement follows */
     void surfaceScan();
     void surfaceTick();
     void surfaceRelearn();

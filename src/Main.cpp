@@ -369,6 +369,19 @@ private:
                 }
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
             if (args.contains ("palette")) v.openPalette();
+            if (args.contains ("reorder"))
+            {
+                auto ts = v.session.tracks();
+                v.session.moveTrackNextTo (*ts.getLast(), *ts.getFirst(), false);
+                MessageManager::getInstance()->runDispatchLoopUntil (100);
+                StringArray n; for (auto* t : v.session.tracks()) n.add (t->getName());
+                std::printf ("order after moving the last to the front: %s\n", n.joinIntoString (", ").toRawUTF8());
+                ts = v.session.tracks();
+                v.session.moveTrackNextTo (*ts.getFirst(), *ts.getLast(), true);
+                MessageManager::getInstance()->runDispatchLoopUntil (100);
+                n.clear(); for (auto* t : v.session.tracks()) n.add (t->getName());
+                std::printf ("and the first behind the last: %s\n", n.joinIntoString (", ").toRawUTF8());
+            }
             if (args[5] == "beginner") { v.session.setMode (Session::Mode::beginner); v.applyMode(); }
             if (args[5] == "select" || args[6] == "select") v.session.selectClip (dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]));
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));

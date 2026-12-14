@@ -442,15 +442,35 @@ public:
     }
     Rectangle<float> compArea() const { return compOn.getBounds().getUnion (compType.getBounds()).getUnion (amount.getBounds()).toFloat().expanded (3); }
     bool isInterestedInDragSource (const SourceDetails& d) override { return t != nullptr && ! compact && d.description.toString().startsWith ("track:") && d.sourceComponent.get() != this; }
-    void itemDragMove (const SourceDetails& d) override { const bool h = compArea().contains (d.localPosition.toFloat()); if (h != dragHover) { dragHover = h; repaint(); } }
-    void itemDragExit (const SourceDetails&) override { dragHover = false; repaint(); }
+    /* dropped on the COMP: sidechain; anywhere else on a strip: the dragged channel moves to this place (Cubase) */
+    void itemDragMove (const SourceDetails& d) override
+    {
+        const bool h = compArea().contains (d.localPosition.toFloat());
+        const int side = h ? 0 : (d.localPosition.x < getWidth() / 2 ? -1 : 1);
+        if (h != dragHover || side != dropSide) { dragHover = h; dropSide = side; repaint(); }
+    }
+    void itemDragExit (const SourceDetails&) override { dragHover = false; dropSide = 0; repaint(); }
     void itemDropped (const SourceDetails& d) override
     {
         dragHover = false;
+        const int side = dropSide;
+        dropSide = 0;
         const auto id = te::EditItemID::fromVar (d.description.toString().fromFirstOccurrenceOf ("track:", false, false));
-        if (auto* src = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, id)); src != nullptr && compArea().contains (d.localPosition.toFloat()))
-            s.setSidechain (*t, src);
+        if (auto* src = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, id)); src != nullptr)
+        {
+            if (compArea().contains (d.localPosition.toFloat())) s.setSidechain (*t, src);
+            else if (side != 0) s.moveTrackNextTo (*src, *t, side > 0);
+        }
         repaint();
+    }
+    void paintOverChildren (Graphics& g) override
+    {
+        if (dropSide == 0) return;
+        const float x = dropSide < 0 ? 1.5f : (float) getWidth() - 1.5f;
+        g.setColour (theme::GLOW.withAlpha (0.25f));
+        g.fillRect (Rectangle<float> (dropSide < 0 ? 0.0f : (float) getWidth() - 10.0f, 0, 10.0f, (float) getHeight()));
+        g.setColour (theme::GLOW);
+        g.drawLine (x, 0, x, (float) getHeight(), 3.0f);
     }
 
     void mouseDown (const MouseEvent& e) override
@@ -533,6 +553,7 @@ private:
     OwnedArray<ArtKnob> sends;
     Rectangle<int> sendRow;
     bool dragHover = false;
+    int dropSide = 0;   /* -1: lands left of this strip, 1: right of it */
     bool hasSends() const { return t != nullptr && ! Session::isReturnTrack (*t); }
     te::LevelMeasurer::Client client;
     te::LevelMeasurer* measurer = nullptr;
