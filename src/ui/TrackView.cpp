@@ -518,6 +518,7 @@ bool Arrange::keyPressed (const KeyPress& k)
 /* ============================================================================ PianoRoll === */
 PianoRoll::PianoRoll (Session& se) : s (se)
 {
+    setWantsKeyboardFocus (true);
     s.addChangeListener (this);
     startTimerHz (30);
 }
@@ -528,8 +529,17 @@ void PianoRoll::changeListenerCallback (ChangeBroadcaster*)
 {
     auto* c = s.selectedClip();
     auto id = c != nullptr ? c->itemID : te::EditItemID();
-    if (id != shownClip) { shownClip = id; fitToClip(); }
+    if (id != shownClip) { shownClip = id; sel.clear(); fitToClip(); }
     repaint();
+}
+
+/* undo can take notes away: keep only those still in the clip */
+void PianoRoll::prune()
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr) { sel.clear(); return; }
+    auto& notes = c->getSequence().getNotes();
+    sel.removeIf ([&notes] (te::MidiNote* n) { return ! notes.contains (n); });
 }
 
 void PianoRoll::fitToClip()
@@ -559,6 +569,7 @@ te::MidiNote* PianoRoll::noteAt (Point<float> p) const
 
 void PianoRoll::paint (Graphics& g)
 {
+    prune();
     using namespace theme;
     auto window = getTopLevelComponent()->getLocalBounds();
     auto a = area();
@@ -615,8 +626,9 @@ void PianoRoll::paint (Graphics& g)
             g.setGradientFill (ColourGradient (GLOW.interpolatedWith (Colours::white, 0.35f * v), r.getX(), r.getY(),
                                                GLOW.darker (0.6f - 0.3f * v), r.getX(), r.getBottom(), false));
             g.fillRoundedRectangle (r, 2.5f);
-            g.setColour (Colour (0x90000000));
-            g.drawRoundedRectangle (r, 2.5f, 1.0f);
+            const bool on = sel.contains (n);
+            g.setColour (on ? Colours::white : Colour (0x90000000));
+            g.drawRoundedRectangle (r, 2.5f, on ? 1.6f : 1.0f);
         }
 
         /* the playhead, inside the clip */
@@ -663,24 +675,44 @@ void PianoRoll::mouseDown (const MouseEvent& e)
 {
     auto* c = s.selectedClip();
     if (c == nullptr || ! area().contains (e.getPosition())) return;
+    grabKeyboardFocus();
+    prune();
     auto* um = &s.edit->getUndoManager();
+    const bool ctrl = e.mods.isCommandDown() || e.mods.isCtrlDown();
 
+    /* ctrl+drag: a selection frame (ctrl+click on a note: add it / take it away) */
+    if (ctrl && ! e.mods.isPopupMenu())
+    {
+        bandStart = e.position;
+        band = {};
+        banding = true;
+        bandBase = e.mods.isShiftDown() ? sel : Array<te::MidiNote*>();
+        bandToggle = noteAt (e.position);
+        return;
+    }
     if (auto* n = noteAt (e.position))
     {
-        if (e.mods.isPopupMenu() || e.mods.isAltDown()) { c->getSequence().removeNote (*n, um); drag = nullptr; repaint(); return; }
+        if (e.mods.isAltDown()) { c->getSequence().removeNote (*n, um); sel.removeAllInstancesOf (n); drag = nullptr; repaint(); return; }
+        if (! sel.contains (n)) { if (! e.mods.isShiftDown()) sel.clear(); sel.add (n); }
+        if (e.mods.isPopupMenu()) { noteMenu(); return; }
         drag = n;
         mode = e.position.x > beatToX ((n->getStartBeat() + n->getLengthBeats()).inBeats()) - 7 ? resize : move;
     }
     else
     {
-        if (e.mods.isPopupMenu()) return;
+        if (e.mods.isPopupMenu()) { noteMenu(); return; }
+        if (! sel.isEmpty()) { sel.clear(); repaint(); return; }   /* first click on empty space: deselect */
         const double b = snap (xToBeat (e.position.x));
         if (b < 0 || b >= c->getLengthInBeats().inBeats()) return;
-        drag = c->getSequence().addNote (yToNote (e.position.y), te::BeatPosition::fromBeats (b), te::BeatDuration::fromBeats (grid), 100, 0, um);
+        drag = c->getSequence().addNote (yToNote (e.position.y), te::BeatPosition::fromBeats (b), te::BeatDuration::fromBeats (lastLen), 100, 0, um);
+        sel.clear();
+        sel.add (drag);
         mode = resize;
     }
     grabBeat = xToBeat (e.position.x);
     grabNote = yToNote (e.position.y);
+    starts.clear();
+    for (auto* n : sel) starts.add ({ n->getStartBeat().inBeats(), n->getLengthBeats().inBeats(), n->getNoteNumber() });
     startBeat = drag->getStartBeat().inBeats();
     startLen = drag->getLengthBeats().inBeats();
     startNote = drag->getNoteNumber();
@@ -688,24 +720,200 @@ void PianoRoll::mouseDown (const MouseEvent& e)
 
 void PianoRoll::mouseDrag (const MouseEvent& e)
 {
+    if (banding)
+    {
+        band = Rectangle<float> (bandStart, e.position);
+        Array<te::MidiNote*> now = bandBase;
+        if (auto* c = s.selectedClip())
+            for (auto* n : c->getSequence().getNotes())
+            {
+                Rectangle<float> r (beatToX (n->getStartBeat().inBeats()), noteToY (n->getNoteNumber()),
+                                    jmax (3.0f, (float) n->getLengthBeats().inBeats() * pxPerBeat), noteH);
+                if (r.intersects (band)) now.addIfNotAlreadyThere (n);
+            }
+        sel = now;
+        repaint();
+        return;
+    }
     if (drag == nullptr) return;
     auto* um = &s.edit->getUndoManager();
     const double d = xToBeat (e.position.x) - grabBeat;
     if (mode == move)
     {
-        const double st = jmax (0.0, startBeat + std::round (d / grid) * grid);
-        drag->setStartAndLength (te::BeatPosition::fromBeats (st), te::BeatDuration::fromBeats (startLen), um);
-        drag->setNoteNumber (jlimit (0, 127, startNote + yToNote (e.position.y) - grabNote), um);
+        double step = std::round (d / grid) * grid;
+        int dn = yToNote (e.position.y) - grabNote;
+        for (auto& st : starts) { step = jmax (step, -st.start); dn = jlimit (-st.note, 127 - st.note, dn); }
+        for (int i = 0; i < sel.size(); ++i)
+        {
+            sel[i]->setStartAndLength (te::BeatPosition::fromBeats (starts[i].start + step), te::BeatDuration::fromBeats (starts[i].len), um);
+            sel[i]->setNoteNumber (starts[i].note + dn, um);
+        }
     }
     else if (mode == resize)
     {
-        const double len = jmax (grid, std::round ((startLen + d) / grid) * grid);
-        drag->setStartAndLength (te::BeatPosition::fromBeats (startBeat), te::BeatDuration::fromBeats (len), um);
+        const double dl = std::round (d / grid) * grid;
+        for (int i = 0; i < sel.size(); ++i)
+            sel[i]->setStartAndLength (te::BeatPosition::fromBeats (starts[i].start), te::BeatDuration::fromBeats (jmax (grid, starts[i].len + dl)), um);
+        lastLen = jmax (grid, startLen + dl);
     }
     repaint();
 }
 
-void PianoRoll::mouseUp (const MouseEvent&) { drag = nullptr; mode = none; }
+void PianoRoll::mouseUp (const MouseEvent& e)
+{
+    if (banding && band.getWidth() < 3 && band.getHeight() < 3 && bandToggle != nullptr)
+    {
+        sel = bandBase.isEmpty() ? sel : bandBase;
+        if (sel.contains (bandToggle)) sel.removeAllInstancesOf (bandToggle); else sel.add (bandToggle);
+    }
+    ignoreUnused (e);
+    banding = false;
+    bandToggle = nullptr;
+    drag = nullptr;
+    mode = none;
+    repaint();
+}
+
+void PianoRoll::paintOverChildren (Graphics& g)
+{
+    if (! banding) return;
+    g.setColour (theme::GLOW.withAlpha (0.12f)); g.fillRect (band);
+    g.setColour (theme::GLOW.withAlpha (0.8f)); g.drawRect (band, 1.0f);
+}
+
+/* ------- editing the selected notes ------- */
+void PianoRoll::selectAll()
+{
+    sel.clear();
+    if (auto* c = s.selectedClip()) for (auto* n : c->getSequence().getNotes()) sel.add (n);
+    repaint();
+}
+
+void PianoRoll::deleteSelected()
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr) return;
+    for (auto* n : sel) c->getSequence().removeNote (*n, &s.edit->getUndoManager());
+    sel.clear();
+    repaint();
+}
+
+void PianoRoll::copySelected()
+{
+    noteClip.clear();
+    double first = 1.0e9;
+    for (auto* n : sel) first = jmin (first, n->getStartBeat().inBeats());
+    for (auto* n : sel) noteClip.add ({ n->getStartBeat().inBeats() - first, n->getLengthBeats().inBeats(), n->getNoteNumber(), n->getVelocity() });
+}
+
+void PianoRoll::paste (double at)
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr || noteClip.isEmpty()) return;
+    auto* um = &s.edit->getUndoManager();
+    sel.clear();
+    for (auto& n : noteClip)
+        if (at + n.start < c->getLengthInBeats().inBeats())
+            sel.add (c->getSequence().addNote (n.note, te::BeatPosition::fromBeats (at + n.start), te::BeatDuration::fromBeats (n.len), n.vel, 0, um));
+    repaint();
+}
+
+double PianoRoll::selectionEnd() const
+{
+    double e = 0;
+    for (auto* n : sel) e = jmax (e, (n->getStartBeat() + n->getLengthBeats()).inBeats());
+    return std::ceil (e / grid - 1.0e-6) * grid;
+}
+
+double PianoRoll::selectionStart() const
+{
+    double b = 1.0e9;
+    for (auto* n : sel) b = jmin (b, n->getStartBeat().inBeats());
+    return b;
+}
+
+void PianoRoll::transposeSelected (int st)
+{
+    for (auto* n : sel) n->setNoteNumber (jlimit (0, 127, n->getNoteNumber() + st), &s.edit->getUndoManager());
+    repaint();
+}
+
+void PianoRoll::nudgeSelected (double beats)
+{
+    for (auto* n : sel) if (n->getStartBeat().inBeats() + beats < 0) return;
+    for (auto* n : sel) n->setStartAndLength (n->getStartBeat() + te::BeatDuration::fromBeats (beats), n->getLengthBeats(), &s.edit->getUndoManager());
+    repaint();
+}
+
+void PianoRoll::quantizeSelected()
+{
+    for (auto* n : sel)
+        n->setStartAndLength (te::BeatPosition::fromBeats (std::round (n->getStartBeat().inBeats() / grid) * grid), n->getLengthBeats(), &s.edit->getUndoManager());
+    repaint();
+}
+
+void PianoRoll::setVelocity (int v)
+{
+    for (auto* n : sel) n->setVelocity (v, &s.edit->getUndoManager());
+    repaint();
+}
+
+void PianoRoll::noteMenu()
+{
+    prune();
+    const bool any = ! sel.isEmpty();
+    PopupMenu m;
+    m.addItem ("Select all\tCtrl+A", [this] { selectAll(); });
+    m.addSeparator();
+    m.addItem ("Cut\tCtrl+X", any, false, [this] { copySelected(); deleteSelected(); });
+    m.addItem ("Copy\tCtrl+C", any, false, [this] { copySelected(); });
+    m.addItem ("Paste at playhead\tCtrl+V", ! noteClip.isEmpty(), false, [this] { paste (playheadInClip()); });
+    m.addItem ("Duplicate\tCtrl+D", any, false, [this] { copySelected(); paste (selectionEnd()); });
+    m.addItem ("Delete\tDel", any, false, [this] { deleteSelected(); });
+    m.addSeparator();
+    m.addItem ("Quantize to grid\tQ", any, false, [this] { quantizeSelected(); });
+    PopupMenu tr;
+    for (int st : { 12, 7, 5, 1, -1, -5, -7, -12 }) tr.addItem ((st > 0 ? "+" : "") + String (st), [this, st] { transposeSelected (st); });
+    m.addSubMenu ("Transpose", tr, any);
+    PopupMenu vel;
+    for (int v : { 127, 110, 100, 80, 60, 40 }) vel.addItem (String (v), [this, v] { setVelocity (v); });
+    m.addSubMenu ("Velocity", vel, any);
+    PopupMenu gr;
+    for (auto [name, g] : { std::pair<const char*, double> { "1/4", 1.0 }, { "1/8", 0.5 }, { "1/16", 0.25 }, { "1/32", 0.125 } })
+        gr.addItem (name, true, grid == g, [this, g] { grid = g; repaint(); });
+    m.addSeparator();
+    m.addSubMenu ("Grid", gr);
+    m.showMenuAsync ({});
+}
+
+double PianoRoll::playheadInClip() const
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr) return 0;
+    const double rel = s.beatsNow() - beatOf (*s.edit, c->getEditTimeRange().getStart());
+    return jlimit (0.0, c->getLengthInBeats().inBeats(), std::floor (rel / grid) * grid);
+}
+
+bool PianoRoll::keyPressed (const KeyPress& k)
+{
+    prune();
+    const auto cmd = ModifierKeys::commandModifier, shift = ModifierKeys::shiftModifier;
+    if (k == KeyPress ('a', cmd, 0)) { selectAll(); return true; }
+    if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) { deleteSelected(); return true; }
+    if (k == KeyPress ('c', cmd, 0)) { copySelected(); return true; }
+    if (k == KeyPress ('x', cmd, 0)) { copySelected(); deleteSelected(); return true; }
+    if (k == KeyPress ('v', cmd, 0)) { paste (playheadInClip()); return true; }
+    if (k == KeyPress ('d', cmd, 0)) { copySelected(); paste (selectionEnd()); return true; }
+    if (k == KeyPress ('q', 0, 0)) { quantizeSelected(); return true; }
+    if (k == KeyPress (KeyPress::upKey, 0, 0)) { transposeSelected (1); return true; }
+    if (k == KeyPress (KeyPress::downKey, 0, 0)) { transposeSelected (-1); return true; }
+    if (k == KeyPress (KeyPress::upKey, shift, 0)) { transposeSelected (12); return true; }
+    if (k == KeyPress (KeyPress::downKey, shift, 0)) { transposeSelected (-12); return true; }
+    if (k == KeyPress (KeyPress::leftKey, 0, 0)) { nudgeSelected (-grid); return true; }
+    if (k == KeyPress (KeyPress::rightKey, 0, 0)) { nudgeSelected (grid); return true; }
+    if (k == KeyPress::escapeKey) { sel.clear(); repaint(); return true; }
+    return false;
+}
 
 void PianoRoll::mouseMove (const MouseEvent& e)
 {

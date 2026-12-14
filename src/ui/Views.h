@@ -117,7 +117,7 @@ private:
 class PianoRoll : public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
-    String getTooltip() override { return "Click: note  |  drag: move  |  drag the end: length  |  right-click: delete  |  wheel: scroll  |  ctrl+wheel: zoom"; }
+    String getTooltip() override { return "Click: note  |  ctrl+drag: select a frame  |  ctrl+A: all  |  drag: move (all selected)  |  right-click: edit menu  |  arrows: transpose / nudge"; }
     explicit PianoRoll (Session&);
     ~PianoRoll() override;
     void paint (Graphics&) override;
@@ -142,6 +142,34 @@ private:
 
     te::MidiNote* drag = nullptr;
     enum { none, move, resize } mode = none;
+    /* the selection: the notes the next edit acts on */
+    Array<te::MidiNote*> sel, bandBase;
+    struct Start { double start, len; int note; };
+    Array<Start> starts;
+    struct Copied { double start, len; int note, vel; };
+    Array<Copied> noteClip;
+    bool banding = false;
+    Point<float> bandStart;
+    Rectangle<float> band;
+    te::MidiNote* bandToggle = nullptr;
+    double lastLen = 0.25;
+public:
+    bool keyPressed (const KeyPress&) override;
+    void paintOverChildren (Graphics&) override;
+private:
+    void selectAll();
+    void deleteSelected();
+    void copySelected();
+    void paste (double atBeat);
+    double selectionEnd() const;
+    double selectionStart() const;
+    double playheadInClip() const;
+    void transposeSelected (int);
+    void nudgeSelected (double);
+    void quantizeSelected();
+    void setVelocity (int);
+    void noteMenu();
+    void prune();
     double grabBeat = 0, startBeat = 0, startLen = 0;
     int grabNote = 0, startNote = 0;
     te::EditItemID shownClip;
