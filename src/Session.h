@@ -15,6 +15,7 @@
 #include "Surface.h"
 #include "Reference.h"
 class MasterPlugin;
+class KitPlugin;
 
 class Session : public ChangeBroadcaster
 {
@@ -133,6 +134,14 @@ public:
        step. Stored with the pattern, played as step automation written onto the parameter. */
     te::Plugin* beatInstrument() const;                               /* the BEAT track's sound source */
     void setBeatInstrument (const PluginDescription*);                /* null: back to the built-in kit */
+    /* D4WN KIT: the built-in drum sampler of the BEAT track (a pad per lane) */
+    KitPlugin* kit() const;
+    KitPlugin* ensureKit();                                           /* an old song's sampler becomes a kit */
+    te::Plugin::Ptr newKit (bool withDrums);
+    int freeLaneNote() const;
+    bool sliceLoop (const File&, const std::vector<double>& startsSeconds, double loopSeconds, double bpm, bool replace);
+    void duplicateLane (int ch);
+    void laneToOwnTrack (int ch);
     /* SWTD Link: a SWTD drum machine as BEAT instrument names the rack's lanes, gives each voice its own knobs and
        hands over its pattern; its own sequencer goes quiet, the rack plays it */
     const std::vector<swtd::link::Voice>& linkVoices() const { return link; }

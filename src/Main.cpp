@@ -5,6 +5,7 @@
 #include "ui/PluginWindow.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
+#include "KitPlugin.h"
 #include "BinaryData.h"
 #include "ui/BugReport.h"
 
@@ -35,6 +36,7 @@ public:
         engine->getPluginManager().createBuiltInType<PerformPlugin>();
         engine->getPluginManager().createBuiltInType<GatePlugin>();
         engine->getPluginManager().createBuiltInType<PumpPlugin>();
+        engine->getPluginManager().createBuiltInType<KitPlugin>();
         engine->getPluginManager().createBuiltInType<ReferencePlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--appicon")   /* the program icon (resources/d4wn-icon.png): the sun of the logo on a dark tile */
@@ -81,7 +83,10 @@ public:
                 Session s (*engine);
                 s.setupSong (Session::beats | Session::synths, Session::Mode::pro);
                 s.revealExports = false;
-                const File dir (File::getCurrentWorkingDirectory().getChildFile (args[1]));
+                /* its own folder only: never the folder it was started from (an empty argument wiped it once) */
+                const File dir (args.size() > 1 && args[1].trim().isNotEmpty()
+                                    ? File::getCurrentWorkingDirectory().getChildFile (args[1]).getChildFile ("d4wn-export-test")
+                                    : File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-export-test"));
                 dir.deleteRecursively();
                 if (SystemStats::getEnvironmentVariable ("D4WN_BLOCK", {}).isNotEmpty())
                 {

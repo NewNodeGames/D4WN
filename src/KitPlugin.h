@@ -1,0 +1,203 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* D4WN KIT: the BEAT track's built-in drum sampler. One PAD per lane (by its MIDI note), each a region of a sample
+ * file with its own knobs (KitDsp). Slices of a loop are pads that share one file. Saved in the song. */
+#pragma once
+#include "Common.h"
+#include "KitDsp.h"
+
+class KitPlugin : public te::Plugin
+{
+public:
+    explicit KitPlugin (te::PluginCreationInfo info) : te::Plugin (info) { refresh(); }
+    ~KitPlugin() override { notifyListenersOfDeletion(); }
+    static const char* getPluginName() { return "D4WN Kit"; }
+    static inline const char* xmlTypeName = "d4wnKit";
+    String getName() const override { return "D4WN KIT"; }
+    String getPluginType() override { return xmlTypeName; }
+    String getShortName (int) override { return "KIT"; }
+    String getSelectableDescription() override { return "D4WN kit"; }
+    bool isSynth() override { return true; }
+    bool takesMidiInput() override { return true; }
+    bool takesAudioInput() override { return false; }
+    bool producesAudioWhenNoAudioInput() override { return true; }
+    int getNumOutputChannelsGivenInputs (int) override { return 2; }
+    te::Plugin::BusLayout getBusses() const override { return te::Plugin::BusLayout::singleStereoInOut(); }
+    void initialise (const te::PluginInitialisationInfo& info) override { const ScopedLock sl (lock); dsp.prepare (info.sampleRate); sr = info.sampleRate; }
+    void deinitialise() override {}
+    void reset() override { const ScopedLock sl (lock); dsp.allOff(); }
+    void restorePluginStateFromValueTree (const ValueTree& v) override
+    {
+        while (state.getNumChildren() > 0) state.removeChild (0, nullptr);
+        te::copyValueTree (state, v, nullptr);
+        refresh();
+    }
+
+    /* ------------------------------------------------------------------------------------------ pads --- */
+    static inline const Identifier padType { "PAD" };
+    ValueTree padTree (int note) const
+    {
+        for (auto c : state) if (c.hasType (padType) && (int) c["note"] == note) return c;
+        return {};
+    }
+    ValueTree ensurePad (int note)
+    {
+        auto p = padTree (note);
+        if (! p.isValid()) { p = ValueTree (padType); p.setProperty ("note", note, nullptr); state.appendChild (p, nullptr); }
+        return p;
+    }
+    void setPadFile (int note, const File& f, const String& name = {})
+    {
+        auto p = ensurePad (note);
+        p.setProperty ("file", f.getFullPathName(), nullptr);
+        p.setProperty ("name", name.isNotEmpty() ? name : f.getFileNameWithoutExtension(), nullptr);
+        refresh();
+    }
+    void removePad (int note) { auto p = padTree (note); if (p.isValid()) { state.removeChild (p, nullptr); refresh(); } }
+    float knob (int note, int k) const { auto p = padTree (note); return p.isValid() ? (float) p.getProperty (kit::knobId (k), kit::knobDefault (k)) : kit::knobDefault (k); }
+    void setKnob (int note, int k, float v) { ensurePad (note).setProperty (kit::knobId (k), jlimit (0.0f, 1.0f, v), nullptr); refresh(); }
+    var flag (int note, const char* id, var def) const { auto p = padTree (note); return p.isValid() ? p.getProperty (id, def) : def; }
+    void setFlag (int note, const char* id, var v) { ensurePad (note).setProperty (id, v, nullptr); refresh(); }
+    File padFile (int note) const { return File (flag (note, "file", String()).toString()); }
+    kit::SampleRef sampleOf (int note) const { const ScopedLock sl (lock); const int i = dsp.padForNote (note); return i >= 0 ? dsp.pads[(size_t) i].smp : nullptr; }
+    /* a copy of one pad under another note (for "duplicate lane") */
+    void copyPad (int from, int to)
+    {
+        auto p = padTree (from);
+        removePad (to);
+        if (! p.isValid()) return;
+        auto c = p.createCopy();
+        c.setProperty ("note", to, nullptr);
+        state.appendChild (c, nullptr);
+        refresh();
+    }
+    /* NORMALIZE: the region's peak to 0 dB, through GAIN */
+    void normalise (int note)
+    {
+        auto s = sampleOf (note);
+        if (s == nullptr) return;
+        const int len = s->buf.getNumSamples();
+        const int a = (int) (std::min (knob (note, kit::START), knob (note, kit::END)) * len), b = (int) (std::max (knob (note, kit::START), knob (note, kit::END)) * len);
+        float pk = 0;
+        for (int c = 0; c < s->buf.getNumChannels(); ++c) pk = std::max (pk, s->buf.getMagnitude (c, a, jmax (1, b - a)));
+        if (pk < 1.0e-5f) return;
+        setKnob (note, kit::GAIN, jlimit (0.0f, 1.0f, (-Decibels::gainToDecibels (pk) + 36.0f) / 48.0f));
+    }
+
+    /* the sample files, shared between pads (all the slices of one loop) */
+    static kit::SampleRef load (const File& f)
+    {
+        static std::map<String, std::weak_ptr<const kit::Sample>> cache;
+        auto key = f.getFullPathName() + "|" + String (f.getLastModificationTime().toMilliseconds());
+        if (auto s = cache[key].lock()) return s;
+        AudioFormatManager fm;
+        fm.registerBasicFormats();
+        std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f));
+        if (r == nullptr || r->lengthInSamples < 2) return nullptr;
+        auto s = std::make_shared<kit::Sample>();
+        const int n = (int) std::min<juce::int64> (r->lengthInSamples, (juce::int64) r->sampleRate * 600);
+        s->buf.setSize (jlimit (1, 2, (int) r->numChannels), n + 1);
+        s->buf.clear();
+        r->read (&s->buf, 0, n, 0, true, s->buf.getNumChannels() > 1);
+        s->rate = r->sampleRate;
+        for (int c = 0; c < s->buf.getNumChannels(); ++c) s->peak = std::max (s->peak, s->buf.getMagnitude (c, 0, n));
+        cache[key] = s;
+        return s;
+    }
+
+    /* the state into the engine (message thread) */
+    void refresh()
+    {
+        std::array<kit::Pad, kit::Engine::maxPads> pads;
+        int n = 0;
+        for (auto c : state)
+        {
+            if (! c.hasType (padType) || n >= kit::Engine::maxPads) continue;
+            auto& p = pads[(size_t) n++];
+            p.note = (int) c["note"];
+            const File f (c["file"].toString());
+            if (f.existsAsFile()) p.smp = load (f);
+            for (int k = 0; k < kit::NKNOB; ++k) p.k[k] = (float) c.getProperty (kit::knobId (k), kit::knobDefault (k));
+            p.reverse = (bool) c.getProperty ("reverse", false);
+            p.gate = (bool) c.getProperty ("gate", false);
+            p.filter = jlimit (0, 3, (int) c.getProperty ("filter", 0));
+            p.choke = jlimit (0, 8, (int) c.getProperty ("choke", 0));
+            p.loopBpm = (double) c.getProperty ("fitBpm", 0.0);
+        }
+        const ScopedLock sl (lock);
+        for (int i = 0; i < kit::Engine::maxPads; ++i) dsp.pads[(size_t) i] = pads[(size_t) i];
+        dsp.numPads = n;
+    }
+
+    /* ---------------------------------------------------------------------------------------- audio --- */
+    void applyToBuffer (const te::PluginRenderContext& fc) override
+    {
+        if (fc.destBuffer == nullptr || fc.bufferNumSamples <= 0) return;
+        te::clearChannels (*fc.destBuffer, 0, -1, fc.bufferStartSample, fc.bufferNumSamples);
+        const ScopedLock sl (lock);
+        const int n = fc.bufferNumSamples;
+        const double bpm = edit.tempoSequence.getTempos()[0]->getBpm();
+        float* L = fc.destBuffer->getWritePointer (0, fc.bufferStartSample);
+        float* R = fc.destBuffer->getWritePointer (jmin (1, fc.destBuffer->getNumChannels() - 1), fc.bufferStartSample);
+        /* what happens in this block, at which sample: the MIDI, and notes held back by SWING */
+        struct Ev { int at, pad; float vel; bool on; };
+        Ev evs[256];
+        int ne = 0;
+        for (int i = 0; i < numPending; )
+        {
+            if (pending[i].samplesLeft < n) { if (ne < 256) evs[ne++] = { pending[i].samplesLeft, pending[i].pad, pending[i].vel, true }; pending[i] = pending[--numPending]; }
+            else { pending[i].samplesLeft -= n; ++i; }
+        }
+        if (fc.bufferForMidiMessages != nullptr)
+        {
+            if (fc.bufferForMidiMessages->isAllNotesOff) { dsp.allOff(); numPending = 0; }
+            for (auto& m : *fc.bufferForMidiMessages)
+            {
+                const int at = jlimit (0, n - 1, roundToInt (m.getTimeStamp() * sr));
+                if (m.isNoteOn())
+                {
+                    const int pad = dsp.padForNote (m.getNoteNumber());
+                    if (pad < 0) continue;
+                    int delay = 0;
+                    const float sw = dsp.pads[(size_t) pad].k[kit::SWING];
+                    if (sw > 0.001f && fc.isPlaying)
+                    {
+                        /* SWING: a hit on an off-beat 16th comes up to half a 16th later */
+                        const double b = edit.tempoSequence.toBeats (fc.editTime.getStart() + te::TimeDuration::fromSeconds (m.getTimeStamp())).inBeats() * 4.0;
+                        const double r = std::round (b);
+                        if (std::abs (b - r) < 0.03 && (((long long) r) & 1) != 0) delay = (int) (sw * 0.5 * 15.0 / bpm * sr);
+                    }
+                    if (delay > 0 && at + delay >= n)
+                    {
+                        if (numPending < maxPending) pending[numPending++] = { at + delay - n, pad, m.getFloatVelocity() };
+                    }
+                    else if (ne < 256) evs[ne++] = { at + delay, pad, m.getFloatVelocity(), true };
+                }
+                else if (m.isNoteOff())
+                {
+                    const int pad = dsp.padForNote (m.getNoteNumber());
+                    if (pad >= 0 && ne < 256) evs[ne++] = { at, pad, 0, false };
+                }
+                else if (m.isAllNotesOff() || m.isAllSoundOff()) dsp.allOff();
+            }
+        }
+        std::sort (evs, evs + ne, [] (const Ev& a, const Ev& b) { return a.at < b.at; });
+        int pos = 0;
+        for (int i = 0; i <= ne; ++i)
+        {
+            const int upto = i < ne ? jlimit (pos, n, evs[i].at) : n;
+            if (upto > pos) dsp.render (L + pos, R + pos, upto - pos, bpm);
+            pos = upto;
+            if (i < ne) { if (evs[i].on) dsp.noteOn (evs[i].pad, evs[i].vel); else dsp.noteOff (evs[i].pad); }
+        }
+    }
+
+private:
+    CriticalSection lock;
+    kit::Engine dsp;
+    double sr = 48000.0;
+    struct Pending { int samplesLeft, pad; float vel; };
+    static constexpr int maxPending = 64;
+    Pending pending[maxPending];
+    int numPending = 0;
+};

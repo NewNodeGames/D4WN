@@ -4,6 +4,7 @@
 #include "ui/Theme.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
+#include "KitPlugin.h"
 
 /* ------------------------------------------------------------------------------ the drum kit --- */
 /* the BEAT track's eight sounds, made here (no samples from anyone else): GM notes, so a SWTD drum machine on the
@@ -148,6 +149,7 @@ bool Session::load (const File& f)
     ensureChannelStrip (edit->getMasterPluginList());
     ensureMastering();
     connectLink (false);
+    ensureKit();                                    /* songs from before D4WN KIT: their sampler becomes one */
     for (auto& v : vcas()) setVcaDb (v.id, v.db);   /* the VCA gains pick their level up again */
     enableInputs();
     edit->resetChangedStatus();
@@ -290,21 +292,13 @@ void Session::setUpBeatTrack (te::AudioTrack& t)
     if (clip == nullptr) return;
     clip->repeatSequence = true;   /* the pattern loops over the whole clip, like FL Studio's pattern clips */
 
-    auto kit = drumKit();
-    auto sampler = dynamic_cast<te::SamplerPlugin*> (edit->getPluginCache().createNewPlugin (te::SamplerPlugin::xmlTypeName, {}).get());
-
     for (auto* ch : clip->getChannels())
     {
         const int i = ch->getIndex();
         ch->noteNumber = kitNotes[i % 8];
         ch->name = kitNames[i % 8];
-        if (sampler != nullptr)
-        {
-            sampler->addSound (kit[i % 8].getFullPathName(), kitNames[i % 8], 0.0, 0.0, 1.0f);
-            sampler->setSoundParams (sampler->getNumSounds() - 1, kitNotes[i % 8], kitNotes[i % 8], kitNotes[i % 8]);
-        }
     }
-    if (sampler != nullptr) t.pluginList.insertPlugin (*sampler, 0, nullptr);
+    if (auto k = newKit (true)) t.pluginList.insertPlugin (k, 0, nullptr);
 
     /* a starting groove: four on the floor, backbeat, offbeat hats */
     auto p = clip->getPattern (0);
@@ -903,17 +897,7 @@ void Session::setBeatInstrument (const PluginDescription* d)
     else
     {
         /* the built-in kit again */
-        auto kit = drumKit();
-        if (auto sp = edit->getPluginCache().createNewPlugin (te::SamplerPlugin::xmlTypeName, {}))
-            if (auto* sampler = dynamic_cast<te::SamplerPlugin*> (sp.get()))
-            {
-                for (int i = 0; i < 8; ++i)
-                {
-                    sampler->addSound (kit[i].getFullPathName(), drumName (i), 0.0, 0.0, 1.0f);
-                    sampler->setSoundParams (i, kitNotes[i], kitNotes[i], kitNotes[i]);
-                }
-                t->pluginList.insertPlugin (sp, 0, nullptr);
-            }
+        if (auto k = newKit (true)) t->pluginList.insertPlugin (k, 0, nullptr);
         /* back to the built-in kit's lanes */
         if (auto* c = stepClip())
         {
@@ -2528,4 +2512,175 @@ te::Plugin* Session::streamPlugin() const
 {
     for (auto* p : edit->getMasterPluginList()) if (isStreamPlugin (*p)) return p;
     return nullptr;
+}
+
+/* ------------------------------------------------------------------------------------ D4WN KIT --- */
+KitPlugin* Session::kit() const
+{
+    auto* t = beatTrack();
+    return t != nullptr ? t->pluginList.findFirstPluginOfType<KitPlugin>() : nullptr;
+}
+
+te::Plugin::Ptr Session::newKit (bool withDrums)
+{
+    auto p = edit->getPluginCache().createNewPlugin (KitPlugin::xmlTypeName, {});
+    if (auto* k = dynamic_cast<KitPlugin*> (p.get()); k != nullptr && withDrums)
+    {
+        auto files = drumKit();
+        for (int i = 0; i < 8 && i < files.size(); ++i) k->setPadFile (kitNotes[i], files[i], kitNames[i]);
+        k->setFlag (42, "choke", 1);   /* the closed hat cuts the open one, as on a real kit */
+        k->setFlag (46, "choke", 1);
+    }
+    return p;
+}
+
+KitPlugin* Session::ensureKit()
+{
+    if (auto* k = kit()) return k;
+    auto* t = beatTrack();
+    if (t == nullptr) return nullptr;
+    auto* sp = t->pluginList.findFirstPluginOfType<te::SamplerPlugin>();
+    if (sp == nullptr) return nullptr;
+    auto p = newKit (false);
+    auto* k = dynamic_cast<KitPlugin*> (p.get());
+    if (k == nullptr) return nullptr;
+    for (int i = 0; i < sp->getNumSounds(); ++i)
+        k->setPadFile (sp->getKeyNote (i), sp->getSoundFile (i).getFile(), sp->getSoundName (i));
+    const int at = t->pluginList.indexOf (sp);
+    sp->deleteFromParent();
+    t->pluginList.insertPlugin (p, jmax (0, at), nullptr);
+    placeChordMode();
+    return k;
+}
+
+/* a free note for a new lane: 36 up, not used by another lane */
+int Session::freeLaneNote() const
+{
+    auto* c = stepClip();
+    for (int n = 36; n < 128; ++n)
+    {
+        bool used = false;
+        if (c != nullptr) for (auto* ch : c->getChannels()) used = used || ch->noteNumber.get() == n;
+        if (! used) return n;
+    }
+    return 60;
+}
+
+/* the slicer: every slice a lane (its pad plays that region of the file), the pattern plays the loop as it was */
+bool Session::sliceLoop (const File& f, const std::vector<double>& starts, double loopSeconds, double bpm, bool replace)
+{
+    auto* c = stepClip();
+    auto* k = ensureKit();
+    if (c == nullptr || k == nullptr || starts.empty() || loopSeconds <= 0) return false;
+    const int n = jmin (16, (int) starts.size());
+    const double beats = loopSeconds * bpm / 60.0;
+    const int first = replace ? 0 : c->getChannels().size();
+    if (first + n > 16) { say ("The rack holds 16 lanes: make room or slice with fewer slices"); return false; }
+    if (replace)
+    {
+        for (auto* ch : c->getChannels()) k->removePad (ch->noteNumber.get());
+        while (c->getChannels().size() > 1) c->removeChannel (c->getChannels().size() - 1);
+        c->getPattern (0).clear();
+    }
+    auto p = c->getPattern (0);
+    const int steps = jlimit (16, 64, roundToInt (std::ceil (beats * 4.0 / 16.0) * 16.0));
+    if (p.getNumNotes() < steps) p.setNumNotes (steps);
+    const String base = f.getFileNameWithoutExtension().substring (0, 8);
+    for (int i = 0; i < n; ++i)
+    {
+        const int lane = first + i;
+        if (lane > 0 || ! replace) c->insertNewChannel (lane);
+        p.clearChannel (lane);
+        auto* ch = c->getChannels()[lane];
+        if (ch == nullptr) continue;
+        const int note = replace ? 36 + i : freeLaneNote();
+        ch->noteNumber = note;
+        ch->name = base + " " + String (i + 1);
+        k->setPadFile (note, f, ch->name.get());
+        const double a = starts[(size_t) i] / loopSeconds, b = (i + 1 < (int) starts.size() ? starts[(size_t) i + 1] : loopSeconds) / loopSeconds;
+        k->setKnob (note, kit::START, (float) a);
+        k->setKnob (note, kit::END, (float) b);
+        k->setKnob (note, kit::FADEOUT, 0.06f);
+        k->setFlag (note, "choke", 7);   /* one slice at a time, like a REX loop: faster tempos never smear */
+        const int st = roundToInt (starts[(size_t) i] * bpm / 60.0 * 4.0);
+        if (st < p.getNumNotes()) p.setNote (lane, st, true);
+    }
+    /* the clip at least as long as the loop */
+    const auto need = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (c->getStartBeat().inBeats() + std::ceil (beats / 4.0) * 4.0));
+    if (c->getPosition().getEnd() < need) c->setEnd (need, true);
+    say ("Sliced into " + String (n) + " lanes - the pattern plays the loop, change the steps to flip it");
+    changed();
+    return true;
+}
+
+/* DUPLICATE: the lane, its steps and its sound, as a new lane under it */
+void Session::duplicateLane (int ch)
+{
+    auto* c = stepClip();
+    if (c == nullptr || c->getChannels().size() >= 16 || c->getChannels()[ch] == nullptr) return;
+    auto* src = c->getChannels()[ch];
+    const int note = freeLaneNote(), from = src->noteNumber.get();
+    const String name = src->name.get();
+    auto p = c->getPattern (0);
+    const auto bits = p.getChannel (ch);
+    const auto vel = p.getVelocities (ch);
+    const auto gates = p.getGates (ch);
+    const auto prob = p.getProbabilities (ch);
+    c->insertNewChannel (ch + 1);
+    auto* dst = c->getChannels()[ch + 1];
+    dst->noteNumber = note;
+    dst->name = name + " 2";
+    p.setChannel (ch + 1, bits);
+    p.setVelocities (ch + 1, vel);
+    p.setGates (ch + 1, gates);
+    p.setProbabilities (ch + 1, prob);
+    if (auto* k = kit()) k->copyPad (from, note);
+    changed();
+}
+
+/* OWN TRACK: the lane leaves the rack for a track of its own (its own mixer channel), sound and steps with it */
+void Session::laneToOwnTrack (int ch)
+{
+    auto* c = stepClip();
+    auto* k = kit();
+    if (c == nullptr || k == nullptr || c->getChannels().size() < 2 || c->getChannels()[ch] == nullptr) return;
+    auto* src = c->getChannels()[ch];
+    const int note = src->noteNumber.get();
+    const String name = src->name.get();
+    auto p = c->getPattern (0);
+    const int steps = p.getNumNotes();
+    const auto bits = p.getChannel (ch);
+    const auto vel = p.getVelocities (ch);
+    const auto range = c->getEditTimeRange();
+    const auto noteLen = p.getNoteLength();
+
+    auto ts = tracks();
+    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, beatTrack()), nullptr);
+    if (t == nullptr) return;
+    t->setName (name.toUpperCase());
+    t->setColour (theme::trackColour (ts.size() + 1));
+    auto np = newKit (false);
+    if (auto* nk = dynamic_cast<KitPlugin*> (np.get()))
+    {
+        nk->state.appendChild (k->padTree (note).createCopy(), nullptr);
+        nk->refresh();
+    }
+    t->pluginList.insertPlugin (np, 0, nullptr);
+    ensureChannelStrip (t->pluginList);
+    if (auto* sc = dynamic_cast<te::StepClip*> (t->insertNewClip (te::TrackItem::Type::step, name, range, nullptr)))
+    {
+        sc->repeatSequence = true;
+        while (sc->getChannels().size() > 1) sc->removeChannel (sc->getChannels().size() - 1);
+        auto q = sc->getPattern (0);
+        q.setNumNotes (steps);
+        q.setNoteLength (noteLen);
+        q.clear();
+        if (auto* d = sc->getChannels()[0]) { d->noteNumber = note; d->name = name; }
+        q.setChannel (0, bits);
+        q.setVelocities (0, vel);
+    }
+    c->removeChannel (ch);
+    k->removePad (note);
+    say (name + " has its own track now - its fader is in MIX");
+    changed();
 }
