@@ -422,7 +422,8 @@ private:
             k->set = [ap] (float x) { ap->setNormalisedParameter (x, sendNotification); };
             k->text = [ap] { return ap->getCurrentValueAsString().substring (0, 7); };
             k->resetTo = ap->valueRange.convertTo0to1 (ap->getDefaultValue().value_or (ap->getCurrentValue()));
-            k->setTooltip (ap->getParameterName());
+            k->setTooltip (ap->getParameterName() + "  |  right-click: LEARN a controller knob for it");
+            k->onRightClick = [this, ap] { s.startKnobLearn (p.get(), ap); };
             k->repaint();
         }
         repaint();

@@ -23,6 +23,11 @@ Two parts stay while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
 - **Plugins open inside D4WN**: in TRACK's lower zone, in a tab with the plugin's name (the beat's machine in BEAT's
   plugin view). **OWN WINDOW** takes it out, for a second screen. SETUP: "Plugins open inside D4WN" off = windows.
 
+**LEARN** (key L, SETUP, or right-click a knob in DEVICES): move a knob in the plugin with the mouse, then turn a
+knob on your controller. From then on that controller knob turns it - saved with the track, for any plugin. D4WN
+owns the controller's knobs (they go to the selected track by themselves), so a plugin's own MIDI learn does not get
+them: LEARN is the way. SETUP: "Forget the learned knobs of this track".
+
 ## BEAT
 A step rack like FL Studio: narrow steps, lanes for STEPS, VELOCITY, CHANCE and LENGTH, a step panel on the right
 (click a step) with its knobs and **sound locks** (the instrument's knobs per step). KIT picks the sound: the

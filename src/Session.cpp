@@ -2102,7 +2102,24 @@ void Session::surfaceTick()
     {
         focusSig = sig;
         focusKnobs = bestKnobs (inst, prefer);
+        /* knobs taught with LEARN win over D4WN's own pick (any plugin on the track) */
+        if (t != nullptr)
+            for (int i = 0; i < 8; ++i)
+            {
+                const auto taught = StringArray::fromTokens (t->state.getProperty ("d4wnKnob" + String (i)).toString(), "|", {});
+                if (taught.size() != 2) continue;
+                for (auto* p : t->pluginList.getPlugins())
+                    if (p->itemID.toString() == taught[0])
+                        for (auto* a : p->getAutomatableParameters())
+                            if (a->paramID == taught[1])
+                            {
+                                focusKnobs.removeFirstMatchingValue (a);
+                                while (focusKnobs.size() <= i) focusKnobs.add (nullptr);
+                                focusKnobs.set (i, a);
+                            }
+            }
         for (auto& p : pickedUp) p = false;
+        if (grabNow >= 0) { pickedUp[(size_t) grabNow] = true; grabNow = -1; }
         /* the pads: the drum machine's voices in order, or notes from C1 on a synth */
         auto* sc = beat ? stepClip() : nullptr;
         for (int i = 0; i < 16; ++i)
@@ -2118,11 +2135,38 @@ void Session::surfaceTick()
             say ("KNOBS " + (inst != nullptr ? inst->getName() : String()) + (beat && linked() && isPositiveAndBelow (lp, (int) link.size()) ? " " + link[(size_t) lp].name : String())
                  + ": " + names.joinIntoString ("  "));
     }
+    /* LEARN: which plugin knob moved (on screen), which controller knob turned - in either order */
+    if (knobLearn)
+    {
+        if (learnParam == nullptr)
+        {
+            float best = 0.02f;
+            for (auto& [a, v] : learnSnap)
+                if (std::abs (a->getCurrentNormalisedValue() - v) > best) { best = std::abs (a->getCurrentNormalisedValue() - v); learnParam = a; }
+        }
+        for (int i = 0; i < 8 && learnSlot < 0; ++i)
+            if (sf.knobValue[(size_t) i].exchange (-1) >= 0) learnSlot = i;
+        if (learnParam != nullptr && learnSlot >= 0 && t != nullptr)
+        {
+            for (int i = 0; i < 8; ++i)   /* one knob, one place */
+                if (t->state.getProperty ("d4wnKnob" + String (i)).toString().endsWith ("|" + learnParam->paramID)) t->state.removeProperty ("d4wnKnob" + String (i), nullptr);
+            t->state.setProperty ("d4wnKnob" + String (learnSlot), learnParam->getPlugin()->itemID.toString() + "|" + learnParam->paramID, nullptr);
+            say ("LEARNED: controller knob " + String (learnSlot + 1) + " turns " + learnParam->getParameterName().toUpperCase());
+            knobLearn = false;
+            learnSnap.clear();
+            focusSig = {};
+            grabNow = learnSlot;
+        }
+        else
+            say (learnParam == nullptr ? String ("LEARN: move the knob in the plugin (with the mouse), then turn a knob on your controller")
+                                       : "LEARN: " + learnParam->getParameterName().toUpperCase() + " - now turn a knob on your controller");
+        return;
+    }
     /* turned knobs: with pick-up, so a knob far away from the sound's value does not jump it */
     for (int i = 0; i < 8; ++i)
     {
         const int v = sf.knobValue[(size_t) i].exchange (-1);
-        if (v < 0 || i >= focusKnobs.size()) continue;
+        if (v < 0 || i >= focusKnobs.size() || focusKnobs[i] == nullptr) continue;
         auto* a = focusKnobs[i];
         const float want = (float) v / 127.0f, now = a->getCurrentNormalisedValue();
         auto& last = lastKnob[(size_t) i];
@@ -2685,4 +2729,31 @@ void Session::laneToOwnTrack (int ch)
     k->removePad (note);
     say (name + " has its own track now - its fader is in MIX");
     changed();
+}
+
+/* ------------------------------------------------------------------------------- LEARN --- */
+void Session::startKnobLearn (te::Plugin* p, te::AutomatableParameter* known)
+{
+    auto* t = selectedTrack();
+    if (p != nullptr) if (auto* ot = dynamic_cast<te::AudioTrack*> (p->getOwnerTrack())) { t = ot; selectTrack (ot); }
+    if (t == nullptr) { say ("LEARN: pick a track first"); return; }
+    learnSnap.clear();
+    for (auto* pl : t->pluginList.getPlugins())
+        if (p == nullptr || pl == p)
+            for (auto* a : pl->getAutomatableParameters()) learnSnap.push_back ({ a, a->getCurrentNormalisedValue() });
+    learnParam = known;
+    learnSlot = -1;
+    auto& sf = surface::Shared::get();
+    for (auto& v : sf.knobValue) v = -1;
+    knobLearn = true;
+    say (known != nullptr ? "LEARN: " + known->getParameterName().toUpperCase() + " - now turn a knob on your controller"
+                          : String ("LEARN: move the knob in the plugin (with the mouse), then turn a knob on your controller"));
+}
+
+void Session::forgetLearnedKnobs()
+{
+    if (auto* t = selectedTrack())
+        for (int i = 0; i < 8; ++i) t->state.removeProperty ("d4wnKnob" + String (i), nullptr);
+    focusSig = {};
+    say ("The controller knobs pick the plugin's knobs by themselves again");
 }

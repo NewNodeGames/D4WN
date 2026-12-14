@@ -251,6 +251,17 @@ public:
     te::Renderer::Parameters renderParams (const File&, bool master);
     String focusSig;
     Array<te::AutomatableParameter*> focusKnobs;
+public:
+    /* LEARN: a knob in a plugin + a knob on the controller = they belong together (saved with the track) */
+    void startKnobLearn (te::Plugin* p = nullptr, te::AutomatableParameter* known = nullptr);
+    void forgetLearnedKnobs();
+    bool knobLearning() const { return knobLearn; }
+private:
+    bool knobLearn = false;
+    std::vector<std::pair<te::AutomatableParameter*, float>> learnSnap;
+    te::AutomatableParameter* learnParam = nullptr;
+    int learnSlot = -1, grabNow = -1;   /* the knob just learned takes over at once */
+public:
     std::array<bool, 8> pickedUp {};
     std::array<float, 8> lastKnob { -1, -1, -1, -1, -1, -1, -1, -1 };
     void say (const String& m) { status = m; statusTime = Time::getMillisecondCounter(); }

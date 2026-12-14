@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- LEARN (L, SETUP, or right-click a knob in DEVICES): move a knob in any plugin, turn a knob on the controller - they belong together from then on, saved with the track; works with every plugin, its own MIDI learn is not needed
 - Instrument tiles: the big codes are the same size on every tile (two letters no longer bigger than three), long names on two full lines
 - Windows: Space starts and stops the song even right after turning a knob on a plugin (text boxes in a plugin still get it)
 - MASTERING: the -14 / -10 / -8 buttons light one at a time; the rows no longer run under each other on a narrow screen (LISTEN AND MASTER was half covered)

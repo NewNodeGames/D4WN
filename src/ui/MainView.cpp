@@ -467,6 +467,8 @@ void MainView::openPalette()
     add ("PLAY", "Count-in: 1 bar", "", [this] { session.edit->setCountInMode (te::Edit::CountIn::oneBar); });
     add ("PLAY", "Count-in: off", "", [this] { session.edit->setCountInMode (te::Edit::CountIn::none); });
     add ("PLAY", "Tap tempo", "T", [this] { top.tap(); });
+    add ("EDIT", "LEARN: plugin knob to controller knob", "L", [this] { session.startKnobLearn(); });
+    add ("EDIT", "Forget the learned controller knobs", "", [this] { session.forgetLearnedKnobs(); });
     add ("PLAY", "Loop on / off", "", [this] { auto& t = session.edit->getTransport(); t.looping = ! t.looping.get(); });
     add ("PLAY", "R3W1ND: catch the last minutes", "", [this] { session.catchLastMinutes(); });
     add ("EDIT", "Undo", "Ctrl+Z", [this] { session.edit->getUndoManager().undo(); });
@@ -514,6 +516,7 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress::F3Key) { setView (2); return true; }
     if (k == KeyPress::F5Key) { setView (4); return true; }
     if (k == KeyPress::F6Key) { chordBarShown = ! chordBarShown; resized(); top.repaint(); return true; }
+    if (k == KeyPress ('l', 0, 0)) { session.startKnobLearn(); return true; }
     if (k == KeyPress::F7Key) { inspectorShown = ! inspectorShown; resized(); return true; }
     if (k == KeyPress::F8Key) { devicesShown = ! devicesShown; resized(); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }

@@ -6,6 +6,7 @@
 #include "Safety.h"
 #include "MasterPlugin.h"
 #include "KitPlugin.h"
+#include "Surface.h"
 #include "BinaryData.h"
 #include "ui/BugReport.h"
 
@@ -426,6 +427,27 @@ private:
                 String steps;
                 if (c != nullptr) for (int ch = 0; ch < c->getChannels().size(); ++ch) for (int st = 0; st < c->getPattern (0).getNumNotes(); ++st) if (c->getPattern (0).getNote (ch, st)) steps << ch << ":" << st << " ";
                 std::printf ("slice: %s, %d lanes, steps %s\n", ok ? "ok" : "FAILED", c != nullptr ? c->getChannels().size() : 0, steps.toRawUTF8());
+            }
+            if (args.contains ("learn"))
+            {
+                /* LEARN: a knob moved in the plugin + controller knob 3 turned = knob 3 drives that parameter */
+                auto& sf = surface::Shared::get();
+                sf.active = true;
+                auto* synth = v.session.tracks()[1];
+                v.session.selectTrack (synth);
+                v.session.surfaceTick();
+                auto* inst = instrumentOf (*synth);
+                auto* target = inst != nullptr ? inst->getAutomatableParameters()[5] : nullptr;
+                v.session.startKnobLearn();
+                if (target != nullptr) target->setNormalisedParameter (target->getCurrentNormalisedValue() > 0.5f ? 0.1f : 0.9f, sendNotification);
+                sf.knobValue[2] = 64;
+                v.session.surfaceTick();
+                v.session.surfaceTick();
+                sf.knobValue[2] = 127;
+                v.session.surfaceTick();
+                std::printf ("learn: taught %s, knob 3 -> %s, value now %.2f\n", synth->state.getProperty ("d4wnKnob2").toString().toRawUTF8(),
+                             target != nullptr ? target->getParameterName().toRawUTF8() : "?", target != nullptr ? target->getCurrentNormalisedValue() : -1.0f);
+                sf.active = false;
             }
             if (args.contains ("icons"))
             {
