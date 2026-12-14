@@ -28,6 +28,7 @@ public:
         engine->getPluginManager().createBuiltInType<SafetyPlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--shot") { shot (args); return; }
+        if (args[0] == "--render") { render (args); return; }
         window = std::make_unique<Window> (*engine);
     }
 
@@ -107,6 +108,53 @@ private:
             out.deleteFile();
             if (auto os = out.createOutputStream()) PNGImageFormat().writeImageToStream (img, *os);
         }
+        quit();
+    }
+
+    /* D4WN --render <plugin.vst3|builtin> <out.wav>: a song with beats, the 4OSC synth and (if given) a plugin
+       playing a GM drum pattern, rendered offline through the whole master chain; fails if silent or broken */
+    void render (const StringArray& args)
+    {
+        int code = 1;
+        {
+            Session s (*engine);
+            s.setupSong (Session::beats | Session::synths, Session::Mode::pro);
+            if (args[1] != "builtin")
+            {
+                auto& pm = engine->getPluginManager();
+                OwnedArray<PluginDescription> found;
+                for (auto* f : pm.pluginFormatManager.getFormats())
+                    if (f->getName() == "VST3") pm.knownPluginList.scanAndAddFile (args[1], true, found, *f);
+                std::printf ("plugin: %s\n", found.isEmpty() ? "NOT LOADED" : found[0]->name.toRawUTF8());
+                if (! found.isEmpty())
+                    if (auto* t = s.addTrack (found[0]))
+                        if (auto* c = s.addClip (*t, te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (16)))
+                            for (int b = 0; b < 32; ++b)
+                            {
+                                auto at = te::BeatPosition::fromBeats (b * 0.5);
+                                if (b % 2 == 0) c->getSequence().addNote (36, at, te::BeatDuration::fromBeats (0.25), 110, 0, nullptr);
+                                if (b % 4 == 2) c->getSequence().addNote (38, at, te::BeatDuration::fromBeats (0.25), 100, 0, nullptr);
+                                c->getSequence().addNote (42, at, te::BeatDuration::fromBeats (0.2), 80, 0, nullptr);
+                            }
+            }
+            const File out (File::getCurrentWorkingDirectory().getChildFile (args[2]));
+            out.deleteFile();
+            const bool ok = te::Renderer::renderToFile (*s.edit, out, false);
+            AudioFormatManager fm; fm.registerBasicFormats();
+            std::unique_ptr<AudioFormatReader> rd (fm.createReaderFor (out));
+            float peak = 0; double sum = 0; bool finite = true;
+            if (rd != nullptr)
+            {
+                AudioBuffer<float> b ((int) rd->numChannels, (int) rd->lengthInSamples);
+                rd->read (&b, 0, b.getNumSamples(), 0, true, true);
+                for (int c = 0; c < b.getNumChannels(); ++c)
+                    for (int i = 0; i < b.getNumSamples(); ++i) { const float v = b.getSample (c, i); finite &= std::isfinite (v); peak = jmax (peak, std::abs (v)); sum += v * v; }
+                std::printf ("render: %s, %.1f s, peak %.3f (%.1f dBFS), rms %.4f\n", ok ? "ok" : "FAILED", rd->lengthInSamples / rd->sampleRate,
+                             peak, Decibels::gainToDecibels (peak), std::sqrt (sum / (double) jmax ((int64) 1, rd->lengthInSamples * rd->numChannels)));
+            }
+            code = (ok && rd != nullptr && finite && peak > 0.01f && peak <= 0.7080f) ? 0 : 1;
+        }
+        setApplicationReturnValue (code);
         quit();
     }
 

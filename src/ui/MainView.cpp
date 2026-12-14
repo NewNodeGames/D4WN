@@ -6,6 +6,7 @@
 MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this), rig (session)
 {
     addAndMakeVisible (top);
+    addAndMakeVisible (help);
     addChildComponent (beat);
     addChildComponent (track);
     addChildComponent (mix);
@@ -26,6 +27,46 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     setWantsKeyboardFocus (true);
     setView (0);
     applyMode();
+    swtdScan = std::make_unique<SwtdScan> (engine);
+    swtdScan->onDone = [this] (int n) { session.ensureMastering(); session.changed(); Logger::writeToLog ("SWTD plugins found: " + String (n)); };
+}
+
+static FileSearchPath swtdFolders()
+{
+    FileSearchPath p;
+   #if JUCE_WINDOWS
+    p.add (File::getSpecialLocation (File::globalApplicationsDirectory).getChildFile ("Common Files/VST3/SWTDR34MZ"));
+    p.add (File::getSpecialLocation (File::windowsLocalAppData).getChildFile ("Programs/Common/VST3/SWTDR34MZ"));
+   #elif JUCE_MAC
+    p.add (File ("~/Library/Audio/Plug-Ins/VST3/SWTDR34MZ"));
+    p.add (File ("/Library/Audio/Plug-Ins/VST3/SWTDR34MZ"));
+   #else
+    p.add (File ("~/.vst3/SWTDR34MZ"));
+   #endif
+    p.removeNonExistentPaths();
+    return p;
+}
+
+MainView::SwtdScan::SwtdScan (te::Engine& e) : engine (e)
+{
+    auto folders = swtdFolders();
+    auto& pm = engine.getPluginManager();
+    for (auto* f : pm.pluginFormatManager.getFormats())
+        if (f->getName() == "VST3" && folders.getNumPaths() > 0)
+            scanner = std::make_unique<PluginDirectoryScanner> (pm.knownPluginList, *f, folders, true,
+                                                                Session::songsFolder().getChildFile ("plugin-scan.crash"), false);
+    if (scanner != nullptr) startTimer (1500);
+}
+
+void MainView::SwtdScan::timerCallback()
+{
+    startTimer (40);
+    String name;
+    if (scanner != nullptr && scanner->scanNextFile (true, name)) { ++found; return; }
+    stopTimer();
+    int n = 0;
+    for (auto& d : engine.getPluginManager().knownPluginList.getTypes()) if (Session::isSwtd (d)) ++n;
+    if (onDone) onDone (n);
 }
 
 /* a new song starts with one screen, like GarageBand: what do you want to make, and how much do you want to see.
@@ -223,6 +264,7 @@ void MainView::resized()
 {
     auto r = getLocalBounds();
     top.setBounds (r.removeFromTop (66));
+    help.setBounds (r.removeFromBottom (22));
     for (Component* c : { (Component*) &beat, (Component*) &track, (Component*) &mix, (Component*) &rig })
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
@@ -305,4 +347,25 @@ void MainView::audioSettings()
     o.dialogBackgroundColour = theme::COAT;
     o.useNativeTitleBar = true;
     o.launchAsync();
+}
+
+void MainView::HelpLine::timerCallback()
+{
+    String t;
+    auto& d = Desktop::getInstance();
+    if (auto* c = d.findComponentAt (d.getMousePosition()))
+        for (auto* p = c; p != nullptr && t.isEmpty(); p = p->getParentComponent())
+            if (auto* tc = dynamic_cast<TooltipClient*> (p)) t = tc->getTooltip();
+    if (t != text) { text = t; repaint(); }
+}
+
+void MainView::HelpLine::paint (Graphics& g)
+{
+    g.fillAll (Colour (0xff0b0c0f));
+    g.setColour (theme::LINE);
+    g.drawHorizontalLine (0, 0, (float) getWidth());
+    g.setColour (theme::GLOW);
+    g.fillRect (10, 8, 5, 5);
+    theme::print (g, text.isNotEmpty() ? text : String ("Space: play  |  R: record  |  F1-F4: workspaces  |  the bug button sends a report straight to us"),
+                  getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (10), Justification::centredLeft, 11.5f, text.isNotEmpty() ? theme::TEXT.withAlpha (0.85f) : theme::DIM);
 }

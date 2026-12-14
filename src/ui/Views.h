@@ -54,9 +54,10 @@ private:
 };
 
 /* --------------------------------------------------------------------------- arrangement --- */
-class Arrange : public Component, private Timer, private ChangeListener
+class Arrange : public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
+    String getTooltip() override { return "Double-click a lane: new clip  |  drag a clip: move (shift: fine)  |  Del: delete  |  ruler: jump  |  ctrl+wheel: zoom  |  right-click a track: options"; }
     Arrange (Session&, Host&);
     ~Arrange() override;
     bool compact = false;               /* in BEAT: smaller rows, no record buttons */
@@ -98,9 +99,10 @@ private:
 };
 
 /* ---------------------------------------------------------------------------- piano roll --- */
-class PianoRoll : public Component, private Timer, private ChangeListener
+class PianoRoll : public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
+    String getTooltip() override { return "Click: note  |  drag: move  |  drag the end: length  |  right-click: delete  |  wheel: scroll  |  ctrl+wheel: zoom"; }
     explicit PianoRoll (Session&);
     ~PianoRoll() override;
     void paint (Graphics&) override;
@@ -135,9 +137,10 @@ private:
 };
 
 /* --------------------------------------------------------------------------- channel rack --- */
-class ChannelRack : public Component, private Timer, private ChangeListener
+class ChannelRack : public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
+    String getTooltip() override { return lane == 0 ? "Click a step: on/off  |  drag across: paint  |  right-click: clear  |  click a name: listen, right-click it: load a sample" : "Drag up and down on a step to set its value"; }
     ChannelRack (Session&);
     ~ChannelRack() override;
     void paint (Graphics&) override;
@@ -280,12 +283,26 @@ private:
     TrackView track;
     MixView mix;
     RigView rig;
-    TooltipWindow tips { this, 600 };
+    /* the help line at the bottom: says what is under the mouse, always (no pop-ups in the way) */
+    struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; };
+    HelpLine help;
     friend class StartCard;
     std::unique_ptr<FileChooser> chooser;
     std::unique_ptr<Component> startCard, bugCard;
     void scanPlugins();
     void audioSettings();
+    /* our own plugins are found by themselves: P0RT4L puts them in <VST3>/SWTDR34MZ, D4WN scans that folder
+       quietly after start, one file per tick, so the window never freezes */
+    struct SwtdScan : Timer
+    {
+        explicit SwtdScan (te::Engine&);
+        void timerCallback() override;
+        te::Engine& engine;
+        std::unique_ptr<PluginDirectoryScanner> scanner;
+        int found = 0;
+        std::function<void (int)> onDone;
+    };
+    std::unique_ptr<SwtdScan> swtdScan;
 public:
     void reportBug();
     void lowerZone (int w) { track.setLower (w); }

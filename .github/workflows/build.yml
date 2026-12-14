@@ -41,11 +41,12 @@ jobs:
         run: cmake --build build --config Release --parallel 4
       - name: Tests
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Screenshots (Linux)
+      - name: Screenshots and render test (Linux)
         if: runner.os == 'Linux'
         run: |
           mkdir -p shots && cd shots
-          for v in 0 1 2; do timeout 120 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --shot view$v.png $v 1600 960 select; done
+          for v in 0 1 2 3; do timeout 120 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --shot view$v.png $v 1600 960 select; done
+          timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --render builtin render.wav
           ls -la
       - uses: actions/upload-artifact@v4
         with:
