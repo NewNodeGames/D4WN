@@ -158,6 +158,12 @@ void TopBar::paint (Graphics& g)
     g.setColour (theme::GLOW.withAlpha (0.55f));
     g.setFont (theme::font (10.0f));
     g.drawText ("BPM", bpmArea.reduced (10, 3).removeFromBottom (12), Justification::centredRight);
+    /* how hard the computer works (audio thread): turns orange from 70 %, red from 90 % */
+    {
+        const float cpu = (float) s.engine.getDeviceManager().getCpuUsage();
+        g.setColour (cpu > 0.9f ? theme::REC : cpu > 0.7f ? theme::WARN : theme::GLOW.withAlpha (0.55f));
+        g.drawText ("CPU " + String (roundToInt (cpu * 100)) + "%", bpmArea.reduced (10, 3).removeFromBottom (12), Justification::centredLeft);
+    }
     g.drawText ("BAR . BEAT . TICK", posArea.reduced (12, 3).removeFromBottom (12), Justification::centredLeft);
     if (toastUntil != 0)
     {

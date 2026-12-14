@@ -348,6 +348,7 @@ private:
                         t->insertWaveClip ("Kick " + String (bar + 1), f, { { te::TimePosition::fromSeconds (bar * 1.94), te::TimeDuration::fromSeconds (0.6) }, {} }, false);
                 }
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
+            if (args.contains ("palette")) v.openPalette();
             if (args[5] == "beginner") { v.session.setMode (Session::Mode::beginner); v.applyMode(); }
             if (args[5] == "select" || args[6] == "select") v.session.selectClip (dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]));
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));

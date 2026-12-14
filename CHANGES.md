@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Ctrl+K: find anything - every command, instrument, effect and chord set by typing, Enter does it; "?" lists all keys
+- CPU meter in the display
 - EXPORT in the FILE menu: the song as WAV with the mastering (Ctrl+E), or stems, one WAV per track; progress in the help line
 - Track menu: duplicate track, bounce to audio (a new audio track, the original muted)
 - Metronome: CLICK button and C key; right-click for count-in, only while recording, accent, volume

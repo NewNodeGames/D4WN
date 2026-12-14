@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Views.h"
+#include "CommandPalette.h"
 #include "BugReport.h"
 
 MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this), rig (session), live (session)
@@ -337,10 +338,73 @@ void MainView::resized()
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
     if (bugCard) bugCard->setBounds (getLocalBounds());
+    if (palette) palette->setBounds (getLocalBounds());
+}
+
+void MainView::openPalette()
+{
+    using Cmd = CommandPalette::Cmd;
+    Array<Cmd> c;
+    auto add = [&] (const String& g, const String& n, const String& k, std::function<void()> f) { c.add ({ n, k, g, std::move (f) }); };
+    add ("VIEW", "BEAT: steps and kit", "F1", [this] { setView (0); });
+    add ("VIEW", "TRACK: arrangement", "F2", [this] { setView (1); });
+    add ("VIEW", "MIX: the mixer", "F3", [this] { setView (2); });
+    add ("VIEW", "LIVE: clips and scenes", "F5", [this] { setView (4); });
+    add ("VIEW", "CHORD MODE bar", "F6", [this] { chordBarShown = ! chordBarShown; resized(); });
+    add ("VIEW", "Key editor", "", [this] { setView (1); track.setLower (0); });
+    add ("VIEW", "MOD: modulators", "", [this] { setView (1); track.setLower (2); });
+    add ("VIEW", "Mastering", "", [this] { setView (2); mix.openMastering (true); });
+    add ("FILE", "New song", "", [this] { whenSaved ([this] { session.newSong(); askMode(); }); });
+    add ("FILE", "Open a song", "", [this] { top.onOpen(); });
+    add ("FILE", "Save", "Ctrl+S", [this] { saveSong (false); });
+    add ("FILE", "Save as", "Ctrl+Shift+S", [this] { saveSong (true); });
+    add ("FILE", "Export the song (WAV, mastered)", "Ctrl+E", [this] { exportDialog (false); });
+    add ("FILE", "Export stems (one WAV per track)", "", [this] { exportDialog (true); });
+    add ("PLAY", "Play / stop", "Space", [this] { session.togglePlay(); });
+    add ("PLAY", "Record", "R", [this] { session.toggleRecord(); });
+    add ("PLAY", "Metronome on / off", "C", [this] { session.edit->clickTrackEnabled = ! session.edit->clickTrackEnabled.get(); top.repaint(); });
+    add ("PLAY", "Count-in: 1 bar", "", [this] { session.edit->setCountInMode (te::Edit::CountIn::oneBar); });
+    add ("PLAY", "Count-in: off", "", [this] { session.edit->setCountInMode (te::Edit::CountIn::none); });
+    add ("PLAY", "Tap tempo", "T", [this] { top.tap(); });
+    add ("PLAY", "Loop on / off", "", [this] { auto& t = session.edit->getTransport(); t.looping = ! t.looping.get(); });
+    add ("PLAY", "R3W1ND: catch the last minutes", "", [this] { session.catchLastMinutes(); });
+    add ("EDIT", "Undo", "Ctrl+Z", [this] { session.edit->getUndoManager().undo(); });
+    add ("EDIT", "Redo", "Ctrl+Shift+Z", [this] { session.edit->getUndoManager().redo(); });
+    add ("EDIT", "Duplicate clips", "Ctrl+D", [this] { session.duplicateClips (1); });
+    add ("EDIT", "Split clips at the playhead", "Alt+X", [this] { session.splitClipsAtPlayhead(); });
+    add ("EDIT", "Glue clips", "G", [this] { session.glueClips(); });
+    add ("EDIT", "Quantize clips", "Q", [this] { session.quantizeClips (0.25); });
+    add ("TRACK", "Audio track (mic, guitar, hardware)", "", [this] { session.addAudioTrack(); session.changed(); });
+    add ("TRACK", "Bounce the selected track to audio", "", [this] { if (auto* t = session.selectedTrack()) session.bounceInPlace (*t); });
+    add ("TRACK", "PUMP on all synth tracks", "", [this] { if (auto* t = session.selectedTrack()) session.pumpAllLike (*t); });
+    add ("TRACK", "PUMP off everywhere", "", [this] { session.pumpAllOff(); });
+    add ("CHORDS", "CHORD MODE on / off", "", [this] { session.setChordMode (! session.chordModeOn()); chordBarShown = true; resized(); });
+    for (auto& set : chordmode::builtInSets())
+        if (! set.hidden)
+            add ("CHORDS", "Chord set: " + String (set.name), "", [this, set] { chordmode::Shared::get().setSet (set); chordBarShown = true; resized(); session.changed(); });
+    for (auto& d : session.swtdInstruments()) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { session.addTrack (&d); });
+    for (auto& d : session.otherInstruments()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { session.addTrack (&d); });
+    add ("INSTRUMENT", "New track: 4OSC", "", [this] { session.addTrack (nullptr); });
+    for (auto& d : session.swtdEffects()) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
+    for (auto& d : session.otherEffects()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
+    add ("SETUP", "Audio and MIDI", "", [this] { audioSettings(); });
+    add ("SETUP", "Find plugins", "", [this] { scanPlugins(); });
+    if (session.surfaceName.isNotEmpty()) add ("SETUP", "Controller " + session.surfaceName + ": teach the knobs again", "", [this] { session.surfaceRelearn(); });
+    add ("SETUP", "Report a bug or an idea", "", [this] { reportBug(); });
+    add ("KEYS", "Find anything (this)", "Ctrl+K", {});
+    add ("KEYS", "Piano roll: select all / copy / paste / duplicate", "Ctrl+A/C/V/D", {});
+    add ("KEYS", "Piano roll: transpose / octave", "Up/Down, Shift", {});
+    add ("KEYS", "Piano roll: frame select", "Ctrl+drag", {});
+    add ("KEYS", "Arrangement: copy a clip", "Alt+drag", {});
+    add ("KEYS", "Clips: mute", "Shift+M", {});
+    palette = std::make_unique<CommandPalette> (c, [this] { MessageManager::callAsync ([this] { palette.reset(); grabKeyboardFocus(); }); });
+    addAndMakeVisible (*palette);
+    palette->setBounds (getLocalBounds());
 }
 
 bool MainView::keyPressed (const KeyPress& k)
 {
+    if (k == KeyPress ('k', ModifierKeys::commandModifier, 0) || k.getTextCharacter() == '?') { openPalette(); return true; }
     if (k == KeyPress::spaceKey) { session.togglePlay(); return true; }
     if (k == KeyPress::F1Key) { setView (0); return true; }
     if (k == KeyPress::F2Key) { setView (1); return true; }

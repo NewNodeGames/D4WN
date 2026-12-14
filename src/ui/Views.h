@@ -594,7 +594,7 @@ private:
     bool chordBarShown = false;
     friend class StartCard;
     std::unique_ptr<FileChooser> chooser;
-    std::unique_ptr<Component> startCard, bugCard;
+    std::unique_ptr<Component> startCard, bugCard, palette;
     void scanPlugins();
     void audioSettings();
     /* our own plugins are found by themselves: P0RT4L puts them in <VST3>/SWTDR34MZ, D4WN scans that folder
@@ -620,6 +620,7 @@ public:
     void whenSaved (std::function<void()> then);
     void offerRestore();
     void exportDialog (bool stems);
+    void openPalette();
 private:
     struct SurfaceTimer : Timer
     {
