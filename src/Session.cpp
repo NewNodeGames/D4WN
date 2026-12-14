@@ -587,7 +587,7 @@ void Session::ensureChannelStrip (te::PluginList& list)
     for (auto* p : list)
         if (isStripPlugin (*p))
         {
-            hasEq |= dynamic_cast<te::EqualiserPlugin*> (p) != nullptr;
+            hasEq |= dynamic_cast<StripEqPlugin*> (p) != nullptr;
             hasComp |= dynamic_cast<te::CompressorPlugin*> (p) != nullptr;
         }
     /* before the volume fader (or at the start of the master chain) */
@@ -597,7 +597,7 @@ void Session::ensureChannelStrip (te::PluginList& list)
         else if (list[i]->isSynth() || dynamic_cast<te::SamplerPlugin*> (list[i]) != nullptr) at = i + 1;
 
     if (! hasEq)
-        if (auto p = edit->getPluginCache().createNewPlugin (te::EqualiserPlugin::xmlTypeName, {}))
+        if (auto p = edit->getPluginCache().createNewPlugin (StripEqPlugin::xmlTypeName, {}))
         {
             p->state.setProperty (stripID, true, nullptr);
             p->setEnabled (false);
@@ -619,7 +619,7 @@ template <typename T> static T* findStrip (te::PluginList& l)
     return nullptr;
 }
 
-te::EqualiserPlugin* Session::eqOf (te::AudioTrack* t) const { return findStrip<te::EqualiserPlugin> (t != nullptr ? t->pluginList : edit->getMasterPluginList()); }
+StripEqPlugin* Session::eqOf (te::AudioTrack* t) const { return findStrip<StripEqPlugin> (t != nullptr ? t->pluginList : edit->getMasterPluginList()); }
 te::CompressorPlugin* Session::compOf (te::AudioTrack* t) const { return findStrip<te::CompressorPlugin> (t != nullptr ? t->pluginList : edit->getMasterPluginList()); }
 
 int Session::compType (te::CompressorPlugin& c) { return (int) c.state.getProperty (compTypeID, 0); }

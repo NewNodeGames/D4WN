@@ -109,7 +109,7 @@ private:
     float dbToY (float db) const { return (float) getHeight() * 0.5f - db / range * ((float) getHeight() * 0.5f - 6); }
     float yToDb (float y) const { return ((float) getHeight() * 0.5f - y) / ((float) getHeight() * 0.5f - 6) * range; }
 
-    static std::tuple<te::AutomatableParameter*, te::AutomatableParameter*, te::AutomatableParameter*> params (te::EqualiserPlugin& eq, int i)
+    static std::tuple<te::AutomatableParameter*, te::AutomatableParameter*, te::AutomatableParameter*> params (StripEqPlugin& eq, int i)
     {
         switch (i)
         {

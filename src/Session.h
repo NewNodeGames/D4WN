@@ -6,6 +6,7 @@
 #pragma once
 #include "Common.h"
 #include "SwtdLink.h"
+#include "StripEq.h"
 class MasterPlugin;
 
 class Session : public ChangeBroadcaster
@@ -97,7 +98,7 @@ public:
     enum CompType { glue = 0, drums, synth, vox, numCompTypes };
     static const char* compTypeName (int);
     void ensureChannelStrip (te::PluginList&);
-    te::EqualiserPlugin* eqOf (te::AudioTrack*) const;           /* null track: the master */
+    StripEqPlugin* eqOf (te::AudioTrack*) const;           /* null track: the master */
     te::CompressorPlugin* compOf (te::AudioTrack*) const;
     static int compType (te::CompressorPlugin&);
     static float compAmount (te::CompressorPlugin&);

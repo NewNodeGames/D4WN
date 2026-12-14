@@ -28,6 +28,7 @@ public:
 
         engine->getPluginManager().createBuiltInType<SafetyPlugin>();
         engine->getPluginManager().createBuiltInType<MasterPlugin>();
+        engine->getPluginManager().createBuiltInType<StripEqPlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--shot") { shot (args); return; }
         if (args[0] == "--render") { render (args); return; }
@@ -93,6 +94,14 @@ private:
             if (args[5] == "voice") { v.session.setupSong (Session::voice | Session::synths, Session::Mode::beginner); v.applyMode(); v.setView (args[2].getIntValue()); }
             if (args[5] == "bug") v.reportBug();
             if (args[5] == "master") v.openMastering();
+            if (args.contains ("eq"))
+                if (auto* eq = v.session.eqOf (v.session.tracks()[1]))
+                {
+                    eq->setEnabled (true);
+                    eq->loGain->setParameter (6.0f, sendNotification); eq->midGain1->setParameter (-8.0f, sendNotification);
+                    eq->midGain2->setParameter (5.0f, sendNotification); eq->midQ2->setParameter (2.0f, sendNotification); eq->hiGain->setParameter (-6.0f, sendNotification);
+                    std::printf ("eq: 50 Hz %.1f, 400 Hz %.1f, 2500 Hz %.1f, 15 kHz %.1f dB\n", eq->getDBGainAtFrequency (50), eq->getDBGainAtFrequency (400), eq->getDBGainAtFrequency (2500), eq->getDBGainAtFrequency (15000));
+                }
             if (args.contains ("arranger"))
             {
                 v.session.addSection (0, 16); v.session.addSection (16, 16); v.session.addSection (32, 32);
