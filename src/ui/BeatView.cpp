@@ -527,7 +527,50 @@ void ChannelRack::channelMenu (int ch)
 }
 
 /* ============================================================================== BeatView === */
-BeatView::BeatView (Session& s, Host& h) : rack (s), playlist (s, h)
+void DockedPlugin::show (te::Plugin* p)
+{
+    if (p == plugin.get() && editor != nullptr) return;
+    clear();
+    plugin = p;
+    auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
+    auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+    if (inst == nullptr || ! inst->hasEditor()) return;
+    if (p->windowState != nullptr) p->windowState->closeWindowExplicitly();   /* one editor at a time */
+    editor.reset (inst->createEditorIfNeeded());
+    if (editor != nullptr) { addAndMakeVisible (*editor); resized(); }
+}
+
+void DockedPlugin::clear()
+{
+    if (editor != nullptr && plugin != nullptr)
+        if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get()))
+            if (auto* inst = ext->getAudioPluginInstance()) inst->editorBeingDeleted (editor.get());
+    editor.reset();
+    plugin = nullptr;
+}
+
+void DockedPlugin::resized()
+{
+    if (editor == nullptr) return;
+    auto area = getLocalBounds().reduced (8);
+    /* fill the space if the editor can be resized, keep its own size and centre it if not */
+    if (editor->isResizable())
+    {
+        const double ratio = (double) editor->getWidth() / jmax (1, editor->getHeight());
+        int w = area.getWidth(), h = (int) (w / ratio);
+        if (h > area.getHeight()) { h = area.getHeight(); w = (int) (h * ratio); }
+        editor->setSize (w, h);
+    }
+    editor->setCentrePosition (area.getCentre());
+}
+
+void DockedPlugin::paint (Graphics& g)
+{
+    g.fillAll (theme::BG);
+    if (editor == nullptr) theme::print (g, "This instrument has no editor", getLocalBounds().toFloat(), Justification::centred, 15.0f, theme::DIM);
+}
+
+BeatView::BeatView (Session& se, Host& h) : s (se), rack (se), playlist (se, h)
 {
     playlist.compact = true;
     rack.onTogglePlaylist = [this] { showPlaylist = ! showPlaylist; playlist.setVisible (showPlaylist); bar.setVisible (showPlaylist); resized(); };
@@ -535,16 +578,66 @@ BeatView::BeatView (Session& s, Host& h) : rack (s), playlist (s, h)
     addAndMakeVisible (rack);
     addAndMakeVisible (playlist);
     addAndMakeVisible (bar);
+    addChildComponent (docked);
+    for (auto* b : { &rackTab, &pluginTab }) { addChildComponent (b); b->textHeight = 11.5f; }
+    rackTab.isOn = [this] { return ! pluginMode; };
+    pluginTab.isOn = [this] { return pluginMode; };
+    rackTab.onClick = [this] { setPluginMode (false); };
+    pluginTab.onClick = [this] { setPluginMode (true); };
+    rackTab.setTooltip ("D4WN's step sequencer");
+    pluginTab.setTooltip ("The drum machine's own panel, right here instead of a floating window");
     layout.setItemLayout (0, 160, -1.0, -0.6);
     layout.setItemLayout (1, 6, 6, 6);
     layout.setItemLayout (2, 100, -1.0, -0.4);
+    s.addChangeListener (this);
+}
+
+BeatView::~BeatView() { s.removeChangeListener (this); docked.clear(); }
+
+bool BeatView::hasDockable() const { return dynamic_cast<te::ExternalPlugin*> (s.beatInstrument()) != nullptr; }
+
+void BeatView::setPluginMode (bool on)
+{
+    pluginMode = on && hasDockable();
+    if (pluginMode) docked.show (s.beatInstrument()); else docked.clear();
+    docked.setVisible (pluginMode);
+    rack.setVisible (! pluginMode);
+    rackTab.repaint(); pluginTab.repaint();
+    resized();
+}
+
+void BeatView::changeListenerCallback (ChangeBroadcaster*)
+{
+    const bool dockable = hasDockable();
+    const bool wasVisible = pluginTab.isVisible();
+    rackTab.setVisible (dockable);
+    pluginTab.setVisible (dockable);
+    if (dockable)
+    {
+        auto* inst = s.beatInstrument();
+        pluginTab.text = inst->getName().toUpperCase();
+        /* our own drum machines open in their own panel by default: the workflow the user already knows */
+        if (! wasVisible && Session::isSwtdPlugin (*inst)) setPluginMode (true);
+        else if (pluginMode && docked.shown() != inst) setPluginMode (true);
+    }
+    else if (pluginMode) setPluginMode (false);
+    resized();
 }
 
 void BeatView::paint (Graphics& g) { g.fillAll (theme::BG); }
 
 void BeatView::resized()
 {
-    if (! showPlaylist) { rack.setBounds (getLocalBounds()); return; }
-    Component* comps[] = { &rack, &bar, &playlist };
-    layout.layOutComponents (comps, 3, 0, 0, getWidth(), getHeight(), true, true);
+    auto r = getLocalBounds();
+    if (rackTab.isVisible())
+    {
+        auto tabs = r.removeFromTop (34).reduced (10, 4);
+        rackTab.setBounds (tabs.removeFromLeft (110));
+        tabs.removeFromLeft (2);
+        pluginTab.setBounds (tabs.removeFromLeft (150));
+    }
+    Component* top = pluginMode ? (Component*) &docked : (Component*) &rack;
+    if (! showPlaylist) { top->setBounds (r); return; }
+    Component* comps[] = { top, &bar, &playlist };
+    layout.layOutComponents (comps, 3, r.getX(), r.getY(), r.getWidth(), r.getHeight(), true, true);
 }

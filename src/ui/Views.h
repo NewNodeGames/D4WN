@@ -274,16 +274,37 @@ private:
 };
 
 /* ------------------------------------------------------------------------ the workspaces --- */
-class BeatView : public Component
+/* hosts a plugin's own editor inside a workspace instead of a floating window (our drum machines dock into BEAT) */
+class DockedPlugin : public Component
+{
+public:
+    void show (te::Plugin*);
+    void clear();
+    void resized() override;
+    void paint (Graphics&) override;
+    te::Plugin* shown() const { return plugin.get(); }
+private:
+    te::Plugin::Ptr plugin;
+    std::unique_ptr<AudioProcessorEditor> editor;
+};
+
+class BeatView : public Component, private ChangeListener
 {
 public:
     BeatView (Session&, Host&);
+    ~BeatView() override;
     void paint (Graphics&) override;
     void resized() override;
 private:
+    Session& s;
     ChannelRack rack;
     Arrange playlist;
-    bool showPlaylist = true;
+    DockedPlugin docked;
+    bool showPlaylist = true, pluginMode = false;
+    CapButton rackTab { "D4WN RACK", 91 }, pluginTab { "PLUGIN", 92 };
+    bool hasDockable() const;
+    void setPluginMode (bool);
+    void changeListenerCallback (ChangeBroadcaster*) override;
     StretchableLayoutManager layout;
     StretchableLayoutResizerBar bar { &layout, 1, false };
 };

@@ -403,6 +403,12 @@ bool Session::isSwtd (const PluginDescription& d)
     return d.manufacturerName.containsIgnoreCase ("swtdr34mz") || d.manufacturerName.containsIgnoreCase ("SWTD");
 }
 
+bool Session::isSwtdPlugin (te::Plugin& p)
+{
+    if (auto* ext = dynamic_cast<te::ExternalPlugin*> (&p)) return isSwtd (ext->desc);
+    return false;
+}
+
 static Array<PluginDescription> pick (te::Engine& e, bool swtd, bool instruments)
 {
     Array<PluginDescription> out;

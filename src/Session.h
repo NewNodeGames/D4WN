@@ -51,6 +51,7 @@ public:
     Array<PluginDescription> swtdInstruments() const, otherInstruments() const, swtdEffects() const, otherEffects() const;
     void addEffect (te::AudioTrack&, const PluginDescription&);
     static bool isSwtd (const PluginDescription&);
+    static bool isSwtdPlugin (te::Plugin&);
 
     /* transport */
     void togglePlay();
