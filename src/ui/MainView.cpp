@@ -56,20 +56,71 @@ static FileSearchPath swtdFolders()
     return p;
 }
 
+/* the SWTD plugins, by file name: so they are found wherever in the VST3 folder they were put (no other plugin is touched) */
+static bool looksSwtd (const File& f)
+{
+    static const char* names[] = { "HERZRASEN", "DRUMFRUIT", "HEXENKESSEL", "T000R", "FRANZB", "COLLAPSE", "HD-0815", "PILSNER", "DAMPF", "DAUERWELLE",
+        "PROBLEM", "TREEGONE", "SUPERLOVA", "PIPAPO", "PEEK", "HERRIN", "ULIS", "SUEDPOL", "SÜDPOL", "HOLZWEG", "U-BOOT", "SAUNA", "JEIN", "JD-NEIN",
+        "DR34MLESS", "SCHULTZ", "KIRRE", "MATRATZE", "SUPER-GEMEIN", "SUPER GEMEIN", "YR-1998", "UNFASSBAR", "OASE", "OBERB", "KONSEQUENT", "DURST",
+        "SCH1T", "HARTERMIST", "CRUISE", "HOLYMOLY", "SOLARIUM", "REEVES", "FIKH", "F1VE", "FAKE5", "FR4NKY", "DROHNE", "DOPPELKOPF", "BA-55", "TIMEZONE",
+        "SCHALL", "STR34M1X", "PUMP3", "V0LN4", "V0LT", "CL0N3", "M1CR0", "R3PL1C4", "T0X1C", "DRECKSCHLEUDER", "MIKROWELLE", "H4ND", "SWTD" };
+    const auto n = f.getFileNameWithoutExtension().toUpperCase();
+    for (auto* w : names) if (n.contains (w)) return true;
+    return false;
+}
+
+static Array<File> looseSwtdPlugins()
+{
+    Array<File> roots;
+   #if JUCE_WINDOWS
+    roots.add (File::getSpecialLocation (File::globalApplicationsDirectory).getChildFile ("Common Files/VST3"));
+    roots.add (File::getSpecialLocation (File::windowsLocalAppData).getChildFile ("Programs/Common/VST3"));
+   #elif JUCE_MAC
+    roots.add (File ("~/Library/Audio/Plug-Ins/VST3"));
+    roots.add (File ("/Library/Audio/Plug-Ins/VST3"));
+   #else
+    roots.add (File ("~/.vst3"));
+    roots.add (File ("/usr/lib/vst3"));
+    roots.add (File ("/usr/local/lib/vst3"));
+   #endif
+    Array<File> out;
+    for (auto& r : roots)
+        if (r.isDirectory())
+            for (auto& f : r.findChildFiles (File::findFilesAndDirectories, true, "*.vst3"))
+                if (f.getRelativePathFrom (r).upToFirstOccurrenceOf (".vst3", false, true).containsChar ('/') == false || f.getParentDirectory().getFileName().toUpperCase().contains ("SWTD"))
+                    if (looksSwtd (f) || f.getParentDirectory().getFileName().toUpperCase().contains ("SWTD")) out.addIfNotAlreadyThere (f);
+    return out;
+}
+
 MainView::SwtdScan::SwtdScan (te::Engine& e) : engine (e)
 {
+    /* the loose ones first, file by file; the SWTDR34MZ folders after them */
+    StringArray known;
+    for (auto& d : engine.getPluginManager().knownPluginList.getTypes()) known.add (d.fileOrIdentifier);
+    for (auto& f : looseSwtdPlugins())
+        if (! known.contains (f.getFullPathName())) files.add (f);
     auto folders = swtdFolders();
     auto& pm = engine.getPluginManager();
     for (auto* f : pm.pluginFormatManager.getFormats())
         if (f->getName() == "VST3" && folders.getNumPaths() > 0)
             scanner = std::make_unique<PluginDirectoryScanner> (pm.knownPluginList, *f, folders, true,
                                                                 Session::songsFolder().getChildFile ("plugin-scan.crash"), false);
-    if (scanner != nullptr) startTimer (1500);
+    if (scanner != nullptr || ! files.isEmpty()) startTimer (1500);
 }
 
 void MainView::SwtdScan::timerCallback()
 {
     startTimer (40);
+    if (! files.isEmpty())
+    {
+        auto& pm = engine.getPluginManager();
+        const auto f = files.removeAndReturn (0);
+        OwnedArray<PluginDescription> got;
+        for (auto* fmt : pm.pluginFormatManager.getFormats())
+            if (fmt->getName() == "VST3") pm.knownPluginList.scanAndAddFile (f.getFullPathName(), true, got, *fmt);
+        found += got.size();
+        return;
+    }
     String name;
     if (scanner != nullptr && scanner->scanNextFile (true, name)) { ++found; return; }
     stopTimer();

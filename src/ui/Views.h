@@ -652,6 +652,7 @@ private:
         void timerCallback() override;
         te::Engine& engine;
         std::unique_ptr<PluginDirectoryScanner> scanner;
+        Array<File> files;          /* SWTD plugins lying loose in the VST3 folder, found by name */
         int found = 0;
         std::function<void (int)> onDone;
     };
