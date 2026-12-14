@@ -146,6 +146,17 @@ public:
     void moveSection (te::Clip&, bool later);        /* swaps it with its neighbour */
     void loopSection (te::Clip&);
 
+    /* CHORD TRACK: chords over the song; MIDI can be fitted to them, and a chord clip made from them */
+    struct Chord { double start = 0, len = 4; int root = 0, quality = 0; };
+    static const StringArray& qualityNames();                 /* "", "m", "7", "maj7", "m7", "sus2", "sus4", "dim", "aug" */
+    static String chordName (const Chord&);
+    static Array<int> chordTones (const Chord&);               /* pitch classes 0..11, root first */
+    Array<Chord> chords() const;
+    void setChords (const Array<Chord>&);
+    void addChord (double startBeat, double lenBeats);
+    void fitClipsToChords();                                   /* the selected MIDI clips' notes move to the nearest chord tone */
+    void chordClip (te::AudioTrack&);                          /* a MIDI clip on the track: every chord as a voiced chord */
+
     /* CLIP EDITING (arrangement): a selection of clips and what Cubase does with it */
     Array<te::Clip*> selectedClips() const;
     bool isClipSelected (te::Clip*) const;

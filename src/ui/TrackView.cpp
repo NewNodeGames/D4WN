@@ -123,7 +123,7 @@ void Arrange::paint (Graphics& g)
 
     /* the arranger lane: the song's sections */
     {
-        auto lane = getLocalBounds().withTrimmedLeft (headerW).withTop (timeH).withHeight (rulerH - timeH);
+        auto lane = getLocalBounds().withTrimmedLeft (headerW).withTop (timeH).withHeight (arrH);
         g.setColour (Colour (0xff0b0c0f));
         g.fillRect (lane);
         Graphics::ScopedSaveState ss (g);
@@ -139,10 +139,31 @@ void Arrange::paint (Graphics& g)
             print (g, "double-click: add a section (INTRO, VERSE, DROP ...)", lane.toFloat().reduced (8, 0), Justification::centredLeft, 10.5f, DIM);
     }
 
+    /* the chord lane */
+    {
+        auto lane = getLocalBounds().withTrimmedLeft (headerW).withTop (chordY).withHeight (rulerH - chordY);
+        g.setColour (Colour (0xff090a0c));
+        g.fillRect (lane);
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (lane);
+        for (auto& c : s.chords())
+        {
+            auto r = chordRect (c).reduced (1, 2);
+            g.setColour (Colour (0xff1a1d22));
+            g.fillRoundedRectangle (r, 3);
+            g.setColour (GLOW.withAlpha (0.5f));
+            g.fillRect (r.withWidth (2.0f));
+            print (g, Session::chordName (c), r.reduced (7, 0), Justification::centredLeft, 11.0f, TEXT);
+        }
+        if (s.chords().isEmpty())
+            print (g, "double-click: add a chord  |  right-click: chord tools", lane.toFloat().reduced (8, 0), Justification::centredLeft, 10.5f, DIM);
+    }
+
     /* the headers */
     auto head = getLocalBounds().withWidth (headerW);
     coat (g, head, window, 18);
-    print (g, "ARRANGER", Rectangle<float> (12, (float) timeH, (float) headerW - 24, (float) (rulerH - timeH)), Justification::centredLeft, 10.5f, DIM);
+    print (g, "ARRANGER", Rectangle<float> (12, (float) timeH, (float) headerW - 24, (float) arrH), Justification::centredLeft, 10.5f, DIM);
+    print (g, "CHORDS", Rectangle<float> (12, (float) chordY, (float) headerW - 24, (float) (rulerH - chordY)), Justification::centredLeft, 10.5f, DIM);
     {
         Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (head.withTrimmedTop (rulerH));
@@ -255,7 +276,14 @@ void Arrange::mouseDown (const MouseEvent& e)
     auto ts = s.tracks();
     const int row = rowAt (e.y);
 
-    if (e.y >= timeH && e.y < rulerH && e.x >= headerW)
+    if (e.y >= chordY && e.y < rulerH && e.x >= headerW)
+    {
+        const int ci = chordAt (e.position);
+        if (ci >= 0) chordMenu (ci);
+        else if (e.mods.isPopupMenu()) chordMenu (-1);
+        return;
+    }
+    if (e.y >= timeH && e.y < chordY && e.x >= headerW)
     {
         if (auto* sec = sectionAt (e.position))
         {
@@ -453,7 +481,7 @@ Rectangle<float> Arrange::sectionRect (te::Clip& c) const
 {
     auto r = c.getEditTimeRange();
     const float x0 = beatToX (beatOf (*s.edit, r.getStart())), x1 = beatToX (beatOf (*s.edit, r.getEnd()));
-    return { x0, (float) timeH, x1 - x0, (float) (rulerH - timeH) };
+    return { x0, (float) timeH, x1 - x0, (float) arrH };
 }
 
 te::Clip* Arrange::sectionAt (Point<float> p) const
@@ -464,7 +492,17 @@ te::Clip* Arrange::sectionAt (Point<float> p) const
 
 void Arrange::mouseDoubleClick (const MouseEvent& e)
 {
-    if (e.x >= headerW && e.y >= timeH && e.y < rulerH && sectionAt (e.position) == nullptr)
+    if (e.x >= headerW && e.y >= chordY && e.y < rulerH)
+    {
+        if (chordAt (e.position) >= 0) return;
+        /* a new chord on the bar under the mouse, up to the next chord (at most a bar) */
+        const double start = std::floor (xToBeat ((float) e.x) / 4) * 4;
+        double len = 4;
+        for (auto& c : s.chords()) if (c.start > start) len = jmin (len, c.start - start);
+        if (len > 0) { s.addChord (start, len); chordMenu (chordAt (e.position)); }
+        return;
+    }
+    if (e.x >= headerW && e.y >= timeH && e.y < chordY && sectionAt (e.position) == nullptr)
     {
         /* a new section from the bar under the mouse up to the next section (at most 8 bars) */
         double start = std::floor (xToBeat ((float) e.x) / 4) * 4, len = 32;
@@ -587,7 +625,7 @@ void PianoRoll::paint (Graphics& g)
         return;
     }
     print (g, "KEY EDITOR  -  " + c->getTrack()->getName() + "  /  " + c->getName(), getLocalBounds().withHeight (headH).toFloat().reduced (12, 0), Justification::centredLeft, 13.0f);
-    print (g, "click: note   drag: move   edge: length   right-click: delete   wheel: scroll   ctrl+wheel: zoom",
+    print (g, "click: note   ctrl+drag: select   ctrl+A: all   drag: move   edge: length   right-click: menu   ctrl+wheel: zoom",
            getLocalBounds().withHeight (headH).toFloat().reduced (12, 0), Justification::centredRight, 11.0f, DIM);
 
     {
@@ -1152,4 +1190,59 @@ void Arrange::itemDropped (const SourceDetails& d)
     if (t != nullptr && (s.isInstrumentTrack (*t) || t == s.beatTrack())) s.setInstrument (*t, desc);
     else s.addTrack (desc);
     repaint();
+}
+
+/* ------------------------------------------------------------------------- chord lane --- */
+Rectangle<float> Arrange::chordRect (const Session::Chord& c) const
+{
+    const float x0 = beatToX (c.start), x1 = beatToX (c.start + c.len);
+    return { x0, (float) chordY, x1 - x0, (float) (rulerH - chordY) };
+}
+
+int Arrange::chordAt (Point<float> p) const
+{
+    auto cs = s.chords();
+    for (int i = 0; i < cs.size(); ++i) if (chordRect (cs[i]).contains (p)) return i;
+    return -1;
+}
+
+void Arrange::chordMenu (int index)
+{
+    auto cs = s.chords();
+    PopupMenu m;
+    if (isPositiveAndBelow (index, cs.size()))
+    {
+        static const char* roots[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+        PopupMenu root, q, len;
+        for (int r = 0; r < 12; ++r)
+            root.addItem (roots[r], true, cs[index].root == r, [this, index, r] { auto c = s.chords(); c.getReference (index).root = r; s.setChords (c); });
+        static const char* qn[] = { "major", "minor", "7", "maj7", "m7", "sus2", "sus4", "dim", "aug" };
+        for (int k = 0; k < 9; ++k)
+            q.addItem (qn[k], true, cs[index].quality == k, [this, index, k] { auto c = s.chords(); c.getReference (index).quality = k; s.setChords (c); });
+        for (auto [name, b] : { std::pair<const char*, double> { "1 beat", 1.0 }, { "2 beats", 2.0 }, { "1 bar", 4.0 }, { "2 bars", 8.0 }, { "4 bars", 16.0 } })
+            len.addItem (name, true, std::abs (cs[index].len - b) < 1.0e-6, [this, index, b] { auto c = s.chords(); c.getReference (index).len = b; s.setChords (c); });
+        m.addSectionHeader (Session::chordName (cs[index]));
+        m.addSubMenu ("Root", root);
+        m.addSubMenu ("Type", q);
+        m.addSubMenu ("Length", len);
+        m.addItem ("Delete chord", [this, index] { auto c = s.chords(); c.remove (index); s.setChords (c); });
+        m.addSeparator();
+    }
+    m.addItem ("Make a chord clip on the selected track", ! cs.isEmpty(), false, [this] {
+        auto* t = s.selectedTrack();
+        auto cs2 = s.chords();
+        const double a = cs2.getFirst().start, b = cs2.getLast().start + cs2.getLast().len;
+        bool busy = false;   /* clips already there: the chords get a track of their own instead of covering them */
+        if (t != nullptr)
+            for (auto* c : t->getClips())
+            {
+                const double cs0 = s.edit->tempoSequence.toBeats (c->getEditTimeRange().getStart()).inBeats(), ce = s.edit->tempoSequence.toBeats (c->getEditTimeRange().getEnd()).inBeats();
+                busy = busy || (cs0 < b && ce > a);
+            }
+        if (t == nullptr || busy || ! Session::isInstrumentTrack (*t) || t == s.beatTrack()) { t = s.addTrack (nullptr); if (t != nullptr) t->setName ("CHORDS"); }
+        if (t != nullptr) s.chordClip (*t);
+    });
+    m.addItem ("Fit the selected MIDI clips to the chords", ! cs.isEmpty() && ! s.selectedClips().isEmpty(), false, [this] { s.fitClipsToChords(); });
+    m.addItem ("Clear all chords", ! cs.isEmpty(), false, [this] { s.setChords ({}); });
+    m.showMenuAsync ({});
 }

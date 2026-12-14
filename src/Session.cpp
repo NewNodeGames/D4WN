@@ -1411,3 +1411,133 @@ void Session::legatoClips()
         }
     changed();
 }
+
+/* ------------------------------------------------------------------------------------ chord track --- */
+static const Identifier chordsID ("D4WN_CHORDS"), chordID ("CHORD");
+
+const StringArray& Session::qualityNames()
+{
+    static const StringArray q { "", "m", "7", "maj7", "m7", "sus2", "sus4", "dim", "aug" };
+    return q;
+}
+
+String Session::chordName (const Chord& c)
+{
+    static const char* roots[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+    return String (roots[((c.root % 12) + 12) % 12]) + qualityNames()[jlimit (0, qualityNames().size() - 1, c.quality)];
+}
+
+Array<int> Session::chordTones (const Chord& c)
+{
+    static const std::vector<std::vector<int>> iv { { 0, 4, 7 }, { 0, 3, 7 }, { 0, 4, 7, 10 }, { 0, 4, 7, 11 }, { 0, 3, 7, 10 },
+                                                    { 0, 2, 7 }, { 0, 5, 7 }, { 0, 3, 6 }, { 0, 4, 8 } };
+    Array<int> out;
+    for (int i : iv[(size_t) jlimit (0, 8, c.quality)]) out.add ((c.root + i) % 12);
+    return out;
+}
+
+Array<Session::Chord> Session::chords() const
+{
+    Array<Chord> out;
+    for (auto v : edit->state.getChildWithName (chordsID))
+        out.add ({ (double) v["start"], (double) v["len"], (int) v["root"], (int) v["q"] });
+    std::sort (out.begin(), out.end(), [] (auto& a, auto& b) { return a.start < b.start; });
+    return out;
+}
+
+void Session::setChords (const Array<Chord>& cs)
+{
+    auto um = &edit->getUndoManager();
+    auto t = edit->state.getOrCreateChildWithName (chordsID, um);
+    t.removeAllChildren (um);
+    for (auto& c : cs)
+    {
+        ValueTree v (chordID);
+        v.setProperty ("start", c.start, nullptr); v.setProperty ("len", c.len, nullptr);
+        v.setProperty ("root", c.root, nullptr); v.setProperty ("q", c.quality, nullptr);
+        t.appendChild (v, um);
+    }
+    changed();
+}
+
+void Session::addChord (double start, double len)
+{
+    auto cs = chords();
+    /* a good next chord: a fourth up from the one before (C -> F -> Bb ...), minor after major now and then */
+    Chord c { start, len, 0, 0 };
+    for (auto& x : cs) if (x.start < start) { c.root = (x.root + 5) % 12; c.quality = x.quality; }
+    cs.add (c);
+    setChords (cs);
+}
+
+void Session::fitClipsToChords()
+{
+    auto cs = chords();
+    if (cs.isEmpty()) return;
+    auto* um = &edit->getUndoManager();
+    for (auto* cl : selectedClips())
+        if (auto* m = dynamic_cast<te::MidiClip*> (cl))
+        {
+            const double clipStart = edit->tempoSequence.toBeats (m->getEditTimeRange().getStart()).inBeats() - m->getOffsetInBeats().inBeats();
+            for (auto* n : m->getSequence().getNotes())
+            {
+                const double at = clipStart + n->getStartBeat().inBeats();
+                const Chord* ch = nullptr;
+                for (auto& c : cs) if (at >= c.start - 1.0e-6 && at < c.start + c.len) ch = &c;
+                if (ch == nullptr) continue;
+                const auto tones = chordTones (*ch);
+                int best = n->getNoteNumber(), bestD = 99;
+                for (int d = 0; d <= 6 && bestD == 99; ++d)
+                    for (int sgn : { -1, 1 })
+                    {
+                        const int p = n->getNoteNumber() + sgn * d;
+                        if (tones.contains (((p % 12) + 12) % 12)) { best = p; bestD = d; break; }
+                    }
+                if (best != n->getNoteNumber()) n->setNoteNumber (jlimit (0, 127, best), um);
+            }
+        }
+    changed();
+}
+
+void Session::chordClip (te::AudioTrack& t)
+{
+    auto cs = chords();
+    if (cs.isEmpty()) return;
+    const double start = cs.getFirst().start, end = cs.getLast().start + cs.getLast().len;
+    auto* clip = addClip (t, te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (end - start));
+    if (clip == nullptr) return;
+    clip->setName ("Chords");
+    auto& seq = clip->getSequence();
+    seq.clear (nullptr);
+    int prevTop = 64;
+    for (auto& c : cs)
+    {
+        /* close voicing around middle C, nearest to the chord before (smooth voice leading) */
+        const auto tones = chordTones (c);
+        int bestBase = 48;
+        int bestCost = INT_MAX;
+        for (int base = 44; base <= 56; ++base)
+        {
+            if (((base % 12) + 12) % 12 != tones[0]) continue;
+            for (int inv = 0; inv < tones.size(); ++inv)
+            {
+                int top = base + ((tones[(inv + tones.size() - 1) % tones.size()] - tones[0] + 12) % 12) + (inv > 0 ? 12 : 0);
+                const int cost = std::abs (top - prevTop);
+                if (cost < bestCost) { bestCost = cost; bestBase = base + inv * 100; }
+            }
+        }
+        const int inv = bestBase / 100, base = bestBase % 100;
+        int top = 0;
+        for (int i = 0; i < tones.size(); ++i)
+        {
+            int p = base + ((tones[i] - tones[0] + 12) % 12);
+            if (i < inv) p += 12;
+            top = jmax (top, p);
+            seq.addNote (p, te::BeatPosition::fromBeats (c.start - start), te::BeatDuration::fromBeats (c.len), 96, 0, nullptr);
+        }
+        seq.addNote (base - 12, te::BeatPosition::fromBeats (c.start - start), te::BeatDuration::fromBeats (c.len), 100, 0, nullptr);   /* the root below */
+        prevTop = top;
+    }
+    selectClip (clip);
+    changed();
+}

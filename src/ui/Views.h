@@ -78,7 +78,10 @@ private:
     Host& host;
     float pxPerBeat = 22.0f, scrollBeats = 0;
     int scrollY = 0;
-    static constexpr int headerW = 210, timeH = 26, rulerH = 48;   /* ruler (time) + arranger lane */
+    static constexpr int headerW = 210, timeH = 26, arrH = 22, chordY = timeH + arrH, rulerH = chordY + 22;   /* ruler, arranger lane, chord lane */
+    int chordAt (Point<float>) const;
+    Rectangle<float> chordRect (const Session::Chord&) const;
+    void chordMenu (int index);
     Rectangle<float> sectionRect (te::Clip&) const;
     te::Clip* sectionAt (Point<float>) const;
     int rowH() const { return compact ? 40 : 58; }

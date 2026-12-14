@@ -141,6 +141,26 @@ private:
                     std::printf ("clipops: dup %d, paste %d, split %d, glue %d\n", afterDup, afterPaste, afterSplit, count());
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("chords"))
+            {
+                Array<Session::Chord> cs;
+                for (auto c : { Session::Chord { 0, 4, 9, 1 }, Session::Chord { 4, 4, 5, 0 }, Session::Chord { 8, 4, 0, 0 }, Session::Chord { 12, 4, 7, 0 } }) cs.add (c);
+                v.session.setChords (cs);
+                if (auto* synth = v.session.tracks()[1])
+                {
+                    v.session.selectOnly (synth->getClips()[0]);
+                    v.session.fitClipsToChords();
+                    v.session.selectTrack (synth);
+                    v.session.chordClip (*synth);
+                    if (auto* c = dynamic_cast<te::MidiClip*> (synth->getClips().getLast()))
+                    {
+                        String notes;
+                        for (auto* n : c->getSequence().getNotes()) notes << n->getNoteNumber() << " ";
+                        std::printf ("chords: %s | clip at %.1f: %s\n", (Session::chordName (cs[0]) + " " + Session::chordName (cs[1]) + " " + Session::chordName (cs[2]) + " " + Session::chordName (cs[3])).toRawUTF8(),
+                                     c->getEditTimeRange().getStart().inSeconds(), notes.toRawUTF8());
+                    }
+                }
+            }
             if (args.contains ("arranger"))
             {
                 v.session.addSection (0, 16); v.session.addSection (16, 16); v.session.addSection (32, 32);

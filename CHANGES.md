@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Chord track: chords over the song (double-click), a chord clip with smooth voicings from them, and MIDI clips fitted to them
 - Instruments on the right as big icons: click for a new track, drag onto a track to swap
 - The bug button sends reports straight into the Discord bug-reports forum
 - Channel EQ without crackle when you drag it
