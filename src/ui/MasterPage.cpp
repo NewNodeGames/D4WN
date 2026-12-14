@@ -1,0 +1,181 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* The MASTERING page in MIX: D4WN MASTER as six modules side by side (EQ, DYNAMICS, GLUE, EXCITER, WIDTH,
+ * MAXIMIZER), one-click characters, a loudness target that D4WN reaches by itself while the song plays, and the
+ * meters that matter (loudness, peak, gain reduction). */
+#include "Views.h"
+#include "../MasterPlugin.h"
+
+using namespace theme;
+
+namespace
+{
+    struct Def { int knob; const char* label; float lo, hi, reset; const char* unit; };
+    const char* moduleNames[6] = { "EQ", "DYNAMICS", "GLUE", "EXCITER", "WIDTH", "MAXIMIZER" };
+    const char* moduleSubs[6] = { "weight and air", "3 bands, each its own", "bus compressor, SSL style", "sparkle on top", "wide, bass stays mono", "loud, never clips" };
+    const std::vector<std::vector<Def>> moduleKnobs = {
+        { { MasterPlugin::lowEnd, "LOW END", -6, 6, 0, "dB" }, { MasterPlugin::air, "AIR", -6, 6, 0, "dB" } },
+        { { MasterPlugin::dynamics, "AMOUNT", 0, 1, 0.3f, "%" } },
+        { { MasterPlugin::glue, "AMOUNT", 0, 1, 0.3f, "%" } },
+        { { MasterPlugin::exciter, "AMOUNT", 0, 1, 0.2f, "%" } },
+        { { MasterPlugin::width, "WIDTH", 0, 2, 1.0f, "%" } },
+        { { MasterPlugin::drive, "DRIVE", 0, 12, 3.0f, "dB" } } };
+    const char* presetNames[5] = { "CLUB", "HIP HOP", "POP", "WARM", "OPEN" };
+}
+
+MasterPage::MasterPage (Session& se) : s (se)
+{
+    for (int m = 0; m < 6; ++m)
+        for (auto& d : moduleKnobs[(size_t) m])
+        {
+            auto* k = knobs.add (new ArtKnob (64.0f, (uint32) (1300 + d.knob)));
+            addAndMakeVisible (k);
+            k->get = [this, d] { auto* mp = s.masterPlugin(); return mp != nullptr ? (mp->knob (d.knob).load() - d.lo) / (d.hi - d.lo) : 0.0f; };
+            k->set = [this, d] (float v) { if (auto* mp = s.masterPlugin()) mp->set (d.knob, d.lo + v * (d.hi - d.lo)); };
+            k->resetTo = (d.reset - d.lo) / (d.hi - d.lo);
+            k->bipolar = d.lo < 0;
+            k->text = [this, d] {
+                auto* mp = s.masterPlugin();
+                const float v = mp != nullptr ? mp->knob (d.knob).load() : 0.0f;
+                return String (d.unit) == "%" ? String ((int) std::round (v * 100)) + " %" : (v > 0 ? "+" : "") + String (v, 1) + " dB";
+            };
+            knobModule.add (m);
+            knobLabel.add (d.label);
+        }
+    for (int m = 0; m < 6; ++m)
+    {
+        auto* b = powers.add (new CapButton ("", (uint32) (1400 + m)));
+        addAndMakeVisible (b);
+        b->isOn = [this, m] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isOn (m); };
+        b->onClick = [this, m] { if (auto* mp = s.masterPlugin()) { mp->setOn (m, ! mp->isOn (m)); repaint(); } };
+        b->setTooltip (String ("Switch ") + moduleNames[m] + " on or off");
+    }
+    for (int i = 0; i < 5; ++i)
+    {
+        auto* b = presets.add (new CapButton (presetNames[i], (uint32) (1500 + i)));
+        addAndMakeVisible (b);
+        b->textHeight = 12.0f;
+        b->isOn = [this, i] { return lastPreset == i; };
+        b->onClick = [this, i] { if (auto* mp = s.masterPlugin()) { mp->preset (i); lastPreset = i; repaint(); } };
+        b->setTooltip ("A starting point for this kind of music: then adjust to taste");
+    }
+    addAndMakeVisible (autoBtn);
+    autoBtn.textHeight = 12.0f;
+    autoBtn.isOn = [this] { return autoLoud; };
+    autoBtn.onClick = [this] { autoLoud = ! autoLoud; };
+    autoBtn.setTooltip ("Play the loudest part of the song: D4WN turns DRIVE until the target loudness is reached");
+    addAndMakeVisible (back);
+    back.onClick = [this] { if (onClose) onClose(); };
+    for (int i = 0; i < 3; ++i)
+    {
+        auto* b = targets.add (new CapButton (i == 0 ? "-14 STREAMING" : i == 1 ? "-10 LOUD" : "-8 CLUB", (uint32) (1600 + i)));
+        addAndMakeVisible (b);
+        b->textHeight = 11.0f;
+        b->isOn = [this, i] { return target == (i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f); };
+        b->onClick = [this, i] { target = i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f; };
+    }
+    startTimerHz (15);
+}
+
+void MasterPage::timerCallback()
+{
+    if (! isShowing()) return;
+    auto* mp = s.masterPlugin();
+    if (mp != nullptr && autoLoud && s.edit->getTransport().isPlaying())
+    {
+        /* creep DRIVE towards the target loudness, a little at a time */
+        const float loud = mp->meters.loudness.load();
+        if (loud > -60.0f)
+        {
+            const float diff = target - loud;
+            if (std::abs (diff) > 0.5f) mp->set (MasterPlugin::drive, jlimit (0.0f, 12.0f, mp->knob (MasterPlugin::drive).load() + jlimit (-0.3f, 0.3f, diff * 0.1f)));
+        }
+    }
+    repaint (meterArea().expanded (4));
+    for (auto* k : knobs) k->repaint();
+}
+
+Rectangle<int> MasterPage::moduleArea (int m) const
+{
+    auto r = getLocalBounds().reduced (16).withTrimmedTop (120);
+    const int w = (r.getWidth() - 5 * 10) / 6;
+    return { r.getX() + m * (w + 10), r.getY(), w, jmin (300, r.getHeight()) };
+}
+
+Rectangle<int> MasterPage::meterArea() const
+{
+    auto r = getLocalBounds().reduced (16);
+    return r.withTop (moduleArea (0).getBottom() + 16).withHeight (jmin (120, r.getBottom() - moduleArea (0).getBottom() - 16));
+}
+
+void MasterPage::resized()
+{
+    auto head = getLocalBounds().reduced (16).removeFromTop (40);
+    back.setBounds (head.removeFromRight (90));
+    head.removeFromRight (16);
+    for (int i = 2; i >= 0; --i) { targets[i]->setBounds (head.removeFromRight (118)); head.removeFromRight (4); }
+    head.removeFromRight (8);
+    autoBtn.setBounds (head.removeFromRight (150));
+    auto row = getLocalBounds().reduced (16).withTrimmedTop (54).removeFromTop (34);
+    row.removeFromLeft (110);
+    for (auto* b : presets) { b->setBounds (row.removeFromLeft (96)); row.removeFromLeft (6); }
+
+    for (int m = 0; m < 6; ++m)
+    {
+        auto a = moduleArea (m);
+        powers[m]->setBounds (a.getRight() - 34, a.getY() + 10, 24, 20);
+        Array<ArtKnob*> mine;
+        for (int i = 0; i < knobs.size(); ++i) if (knobModule[i] == m) mine.add (knobs[i]);
+        auto kArea = a.withTrimmedTop (70).withTrimmedBottom (20);
+        const int kh = kArea.getHeight() / jmax (1, mine.size());
+        for (int i = 0; i < mine.size(); ++i)
+            mine[i]->setBounds (kArea.withY (kArea.getY() + i * kh).withHeight (kh).withSizeKeepingCentre (90, jmin (kh, 96)));
+    }
+}
+
+void MasterPage::paint (Graphics& g)
+{
+    g.fillAll (BG);
+    auto head = getLocalBounds().reduced (16).removeFromTop (40).toFloat();
+    g.setColour (TEXT);
+    auto f = mono (24.0f); f.setExtraKerningFactor (0.08f);
+    g.setFont (f);
+    g.drawText ("MASTERING", head.removeFromLeft (190), Justification::centredLeft);
+    print (g, "D4WN MASTER", head.withWidth (140), Justification::centredLeft, 12.0f, DIM);
+    print (g, "CHARACTER", Rectangle<float> (16, 54 + 16, 100, 34), Justification::centredLeft, 11.0f, DIM);
+
+    auto* mp = s.masterPlugin();
+    for (int m = 0; m < 6; ++m)
+    {
+        auto a = moduleArea (m).toFloat();
+        const bool on = mp != nullptr && mp->isOn (m);
+        g.setColour (COAT);
+        g.fillRoundedRectangle (a, 8);
+        g.setColour (on ? GLOW.withAlpha (0.5f) : LINE);
+        g.drawRoundedRectangle (a.reduced (0.5f), 8, 1.0f);
+        print (g, moduleNames[m], a.reduced (14, 0).withY (a.getY() + 10).withHeight (20), Justification::centredLeft, 14.0f, on ? TEXT : DIM);
+        print (g, moduleSubs[m], a.reduced (14, 0).withY (a.getY() + 32).withHeight (16), Justification::centredLeft, 10.5f, DIM);
+    }
+    for (int i = 0; i < knobs.size(); ++i)
+    {
+        auto kb = knobs[i]->getBounds().toFloat();
+        print (g, knobLabel[i], kb.withY (kb.getY() - 4).withHeight (14), Justification::centred, 10.5f, DIM);
+    }
+
+    /* meters: loudness against the target, peak, gain reduction */
+    auto m = meterArea().toFloat();
+    if (m.getHeight() < 40 || mp == nullptr) return;
+    g.setColour (COAT);
+    g.fillRoundedRectangle (m, 8);
+    const float loud = mp->meters.loudness.load(), peak = mp->meters.peakDb.load(), gr = mp->meters.gainReductionDb.load();
+    auto cols = m.reduced (20, 14);
+    const float w = cols.getWidth() / 3;
+    auto draw = [&] (int i, const String& name, const String& value, Colour c) {
+        auto r = cols.withX (cols.getX() + i * w).withWidth (w);
+        print (g, name, r.removeFromTop (16), Justification::centredLeft, 10.5f, DIM);
+        glowText (g, value, r.withHeight (40), Justification::centredLeft, 30.0f, c);
+    };
+    draw (0, "LOUDNESS (LUFS)  target " + String ((int) target), loud < -60 ? String ("--") : String (loud, 1), std::abs (loud - target) < 1.0f ? GLOW : WARN);
+    draw (1, "PEAK (dBFS)", peak < -60 ? String ("--") : String (peak, 1), peak > -3.1f ? WARN : GLOW);
+    draw (2, "LIMITER", gr < 0.05f ? String ("0.0") : "-" + String (gr, 1), gr > 6 ? WARN : GLOW);
+}

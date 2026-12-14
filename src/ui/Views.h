@@ -191,6 +191,29 @@ private:
 };
 
 /* ------------------------------------------------------------------------------ mixer --- */
+/* the MASTERING page in MIX (D4WN MASTER) */
+class MasterPage : public Component, private Timer
+{
+public:
+    explicit MasterPage (Session&);
+    void paint (Graphics&) override;
+    void resized() override;
+    std::function<void()> onClose;
+private:
+    Session& s;
+    OwnedArray<ArtKnob> knobs;
+    Array<int> knobModule;
+    StringArray knobLabel;
+    OwnedArray<CapButton> powers, presets, targets;
+    CapButton autoBtn { "AUTO LOUDNESS", 1700 }, back { "MIXER", 1701 };
+    bool autoLoud = false;
+    float target = -14.0f;
+    int lastPreset = 4;
+    Rectangle<int> moduleArea (int) const;
+    Rectangle<int> meterArea() const;
+    void timerCallback() override;
+};
+
 class MixStrip;
 class MixView : public Component, private Timer, private ChangeListener
 {
@@ -209,6 +232,10 @@ private:
     std::unique_ptr<MixStrip> master;
     Array<te::EditItemID> shown;
     int stripW() const { return compact ? 76 : 118; }
+    std::unique_ptr<MasterPage> masterPage;
+public:
+    void openMastering (bool);
+private:
     void rebuild();
     void timerCallback() override;
     void changeListenerCallback (ChangeBroadcaster*) override;
@@ -376,6 +403,7 @@ private:
     };
     std::unique_ptr<SwtdScan> swtdScan;
 public:
+    void openMastering() { mix.openMastering (true); }
     void reportBug();
     void lowerZone (int w) { track.setLower (w); }
     void askMode();

@@ -61,7 +61,8 @@ target_sources(SwtdDaw PRIVATE
     src/ui/MixView.cpp
     src/ui/MainView.cpp
     src/ui/RigView.cpp
-    src/ui/LiveView.cpp)
+    src/ui/LiveView.cpp
+    src/ui/MasterPage.cpp)
 
 target_compile_definitions(SwtdDaw PRIVATE
     DAW_APP_NAME="${DAW_APP_NAME}"
@@ -103,3 +104,6 @@ enable_testing()
 add_executable(SafetyTest tests/safety_test.cpp)
 target_compile_features(SafetyTest PRIVATE cxx_std_20)
 add_test(NAME safety COMMAND SafetyTest)
+add_executable(MasterTest tests/master_test.cpp)
+target_compile_features(MasterTest PRIVATE cxx_std_20)
+add_test(NAME master COMMAND MasterTest)

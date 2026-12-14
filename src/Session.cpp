@@ -3,6 +3,7 @@
 #include "Session.h"
 #include "ui/Theme.h"
 #include "Safety.h"
+#include "MasterPlugin.h"
 
 /* ------------------------------------------------------------------------------ the drum kit --- */
 /* the BEAT track's eight sounds, made here (no samples from anyone else): GM notes, so a SWTD drum machine on the
@@ -527,13 +528,29 @@ void Session::setMode (Mode m)
     changed();
 }
 
-bool Session::isMasteringPlugin (const te::Plugin& p) { return p.getName().containsIgnoreCase ("STR34M1X"); }
+bool Session::isMasteringPlugin (const te::Plugin& p) { return p.getName().containsIgnoreCase ("STR34M1X") || dynamic_cast<const MasterPlugin*> (&p) != nullptr; }
+bool Session::isStreamPlugin (const te::Plugin& p) { return p.getName().containsIgnoreCase ("STR34M1X"); }
+
+MasterPlugin* Session::masterPlugin() const
+{
+    for (auto* p : edit->getMasterPluginList()) if (auto* m = dynamic_cast<MasterPlugin*> (p)) return m;
+    return nullptr;
+}
 
 void Session::ensureMastering()
 {
     auto& list = edit->getMasterPluginList();
+    /* D4WN MASTER right after the master's own EQ/COMP, then STR34M1X, then the ear protection */
+    if (masterPlugin() == nullptr)
+        if (auto p = edit->getPluginCache().createNewPlugin (MasterPlugin::xmlTypeName, {}))
+        {
+            int at = 0;
+            for (int i = 0; i < list.size(); ++i) if (isStripPlugin (*list[i])) at = i + 1;
+            list.insertPlugin (p, at, nullptr);
+            if (auto* m = dynamic_cast<MasterPlugin*> (p.get())) m->preset (4);
+        }
     bool has = false;
-    for (auto* p : list) has |= isMasteringPlugin (*p);
+    for (auto* p : list) has |= isStreamPlugin (*p);
     if (! has)
         for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
             if (d.name.containsIgnoreCase ("STR34M1X"))

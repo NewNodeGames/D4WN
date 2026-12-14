@@ -5,6 +5,7 @@
  * only read and change the song through here. */
 #pragma once
 #include "Common.h"
+class MasterPlugin;
 
 class Session : public ChangeBroadcaster
 {
@@ -87,7 +88,9 @@ public:
 
     /* the mastering chain on the master bus: STR34M1X is built in when it is installed */
     void ensureMastering();
-    static bool isMasteringPlugin (const te::Plugin&);
+    static bool isMasteringPlugin (const te::Plugin&);   /* not removable: D4WN MASTER, STR34M1X */
+    static bool isStreamPlugin (const te::Plugin&);
+    MasterPlugin* masterPlugin() const;
 
     /* every channel has a built-in strip: a parametric EQ and a compressor with four characters, off until switched on */
     enum CompType { glue = 0, drums, synth, vox, numCompTypes };

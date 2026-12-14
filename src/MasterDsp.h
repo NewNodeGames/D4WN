@@ -1,0 +1,224 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* D4WN MASTER: the mastering chain on the master bus, in the order a mastering engineer would use it:
+ *   1. EQ       low end (a shelf that gives weight), tilt-ish high shelf, and a low cut below 25 Hz
+ *   2. DYNAMICS three-band compressor (crossovers 150 Hz and 3 kHz, Linkwitz-Riley), tames each range on its own
+ *   3. GLUE     bus compressor in the SSL manner: 2:1 or 4:1, 10 ms attack, auto release, side chain high-passed
+ *   4. EXCITER  "air": the top band saturated and mixed back in
+ *   5. WIDTH    mid/side width; everything below 120 Hz mono (tight bass)
+ *   6. MAXIMIZER drive into a look-ahead limiter with a ceiling
+ * Pure C++ so the tests can run it without an engine. */
+#pragma once
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <vector>
+
+struct MasterParams
+{
+    std::atomic<float> lowEnd { 0.0f };      /* dB, -6..+6 at 70 Hz shelf */
+    std::atomic<float> air { 0.0f };         /* dB, -6..+6 at 10 kHz shelf */
+    std::atomic<float> dynamics { 0.3f };    /* 0..1 how much the three bands are levelled */
+    std::atomic<float> glue { 0.3f };        /* 0..1 */
+    std::atomic<float> exciter { 0.2f };     /* 0..1 */
+    std::atomic<float> width { 1.1f };       /* 0..2 */
+    std::atomic<float> drive { 3.0f };       /* dB into the limiter, 0..12 */
+    std::atomic<float> ceilingDb { -3.2f };  /* just under the ear protection at -3 dBFS */
+    std::atomic<bool> on[6] { true, true, true, true, true, true };
+};
+
+struct MasterMeters
+{
+    std::atomic<float> loudness { -70.0f };  /* short-term, roughly LUFS (K-weighted, 3 s) */
+    std::atomic<float> peakDb { -70.0f };
+    std::atomic<float> gainReductionDb { 0.0f };
+};
+
+class MasterDsp
+{
+public:
+    void prepare (double sr)
+    {
+        fs = sr;
+        lookahead = (int) (0.002 * sr);
+        for (auto& d : delay) d.assign ((size_t) lookahead + 1, 0.0f);
+        delayPos = 0;
+        reset();
+    }
+
+    void reset()
+    {
+        for (auto* b : { &lowShelf, &highShelf, &lowCut, &kShelf, &kHp }) for (auto& s : *b) s = {};
+        for (auto& b : xLo) for (auto& s : b) s = {};
+        for (auto& b : xHi) for (auto& s : b) s = {};
+        for (auto& s : monoLo) s = {};
+        for (auto& e : bandEnv) e = 0;
+        glueEnv = 0; limGain = 1; loudAcc = 0; loudN = 0;
+        for (auto& s : glueHp) s = {};
+    }
+
+    void process (float** ch, int nCh, int n, const MasterParams& p, MasterMeters& m)
+    {
+        if (nCh < 2) return;
+        updateFilters (p);
+        float* L = ch[0]; float* R = ch[1];
+        float peak = 0, grMax = 0;
+        const float dyn = p.dynamics.load(), glue = p.glue.load(), exc = p.exciter.load(), width = p.width.load();
+        const float drive = std::pow (10.0f, p.drive.load() / 20.0f), ceiling = std::pow (10.0f, p.ceilingDb.load() / 20.0f);
+        const bool onEq = p.on[0], onDyn = p.on[1], onGlue = p.on[2], onExc = p.on[3], onWidth = p.on[4], onMax = p.on[5];
+
+        for (int i = 0; i < n; ++i)
+        {
+            float x[2] = { L[i], R[i] };
+
+            /* 1 EQ */
+            for (int c = 0; c < 2; ++c)
+            {
+                x[c] = lowCut[c].run (x[c], cLowCut);
+                if (onEq) { x[c] = lowShelf[c].run (x[c], cLow); x[c] = highShelf[c].run (x[c], cHigh); }
+            }
+
+            /* split into three bands (LR4 = two Butterworth stages each) */
+            float band[3][2];
+            for (int c = 0; c < 2; ++c)
+            {
+                const float lo = xLo[1][c].run (xLo[0][c].run (x[c], cLp150), cLp150);
+                const float rest = x[c] - lo;
+                const float mid = xHi[1][c].run (xHi[0][c].run (rest, cLp3k), cLp3k);
+                band[0][c] = lo; band[1][c] = mid; band[2][c] = rest - mid;
+            }
+
+            /* 2 DYNAMICS: each band levelled towards its own threshold */
+            if (onDyn && dyn > 0.001f)
+                for (int b = 0; b < 3; ++b)
+                {
+                    const float lvl = std::max (std::abs (band[b][0]), std::abs (band[b][1]));
+                    const float coef = lvl > bandEnv[b] ? bandAtt[b] : bandRel[b];
+                    bandEnv[b] = lvl + coef * (bandEnv[b] - lvl);
+                    const float thr = std::pow (10.0f, (-12.0f - 18.0f * dyn) / 20.0f);
+                    float g = 1.0f;
+                    if (bandEnv[b] > thr) g = std::pow (bandEnv[b] / thr, 1.0f / 3.0f - 1.0f);     /* 3:1 */
+                    const float makeup = 1.0f + dyn * 0.6f;
+                    band[b][0] *= g * makeup; band[b][1] *= g * makeup;
+                }
+
+            /* 4 EXCITER on the top band, before summing */
+            if (onExc && exc > 0.001f)
+                for (int c = 0; c < 2; ++c)
+                {
+                    const float h = band[2][c];
+                    band[2][c] = h + exc * 0.6f * (std::tanh (h * 4.0f) / 4.0f * 2.5f - h * 0.9f);
+                }
+            for (int c = 0; c < 2; ++c) x[c] = band[0][c] + band[1][c] + band[2][c];
+
+            /* 3 GLUE: SSL-style bus compressor, side chain without the lowest end */
+            if (onGlue && glue > 0.001f)
+            {
+                const float sc = std::max (std::abs (glueHp[0].run (x[0], cGlueHp)), std::abs (glueHp[1].run (x[1], cGlueHp)));
+                const float coef = sc > glueEnv ? glueAtt : glueRel;
+                glueEnv = sc + coef * (glueEnv - sc);
+                const float thr = std::pow (10.0f, (-6.0f - 18.0f * glue) / 20.0f);
+                const float ratio = glue > 0.6f ? 4.0f : 2.0f;
+                float g = 1.0f;
+                if (glueEnv > thr) g = std::pow (glueEnv / thr, 1.0f / ratio - 1.0f);
+                const float makeup = std::pow (10.0f, glue * 4.0f / 20.0f);
+                x[0] *= g * makeup; x[1] *= g * makeup;
+            }
+
+            /* 5 WIDTH, bass in mono */
+            if (onWidth)
+            {
+                float mid = 0.5f * (x[0] + x[1]), side = 0.5f * (x[0] - x[1]);
+                side = monoLo[1].run (monoLo[0].run (side, cMono), cMono) * width;   /* high-passed side: no stereo bass */
+                x[0] = mid + side; x[1] = mid - side;
+            }
+
+            /* 6 MAXIMIZER: drive, then a look-ahead limiter (2 ms) to the ceiling */
+            if (onMax)
+            {
+                x[0] *= drive; x[1] *= drive;
+                delay[0][(size_t) delayPos] = x[0]; delay[1][(size_t) delayPos] = x[1];
+                const float lvl = std::max (std::abs (x[0]), std::abs (x[1]));
+                const float need = lvl > ceiling ? ceiling / lvl : 1.0f;
+                limGain = need < limGain ? need : limGain + (1.0f - limGain) * limRel;
+                const int rd = (delayPos + 1) % (lookahead + 1);
+                delayPos = rd;
+                x[0] = std::clamp (delay[0][(size_t) rd] * limGain, -ceiling, ceiling);
+                x[1] = std::clamp (delay[1][(size_t) rd] * limGain, -ceiling, ceiling);
+                grMax = std::max (grMax, -20.0f * std::log10 (std::max (1e-6f, limGain)));
+            }
+
+            L[i] = x[0]; R[i] = x[1];
+            peak = std::max ({ peak, std::abs (x[0]), std::abs (x[1]) });
+
+            /* loudness: K-weighting (high shelf + high pass), mean square over ~3 s */
+            for (int c = 0; c < 2; ++c)
+            {
+                const float k = kHp[c].run (kShelf[c].run (x[c], cKShelf), cKHp);
+                loudAcc += (double) k * k;
+            }
+            if (++loudN >= (int) (fs * 0.4))
+            {
+                const double ms = loudAcc / loudN;
+                loudMs = loudMs * 0.85 + ms * 0.15;          /* ~3 s window, block by block */
+                m.loudness = (float) (-0.691 + 10.0 * std::log10 (std::max (1e-10, loudMs)));
+                loudAcc = 0; loudN = 0;
+            }
+        }
+        m.peakDb = 20.0f * std::log10 (std::max (1e-6f, peak));
+        m.gainReductionDb = grMax;
+    }
+
+private:
+    struct Coefs { float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0; };
+    struct Biquad
+    {
+        float z1 = 0, z2 = 0;
+        float run (float x, const Coefs& c) { const float y = c.b0 * x + z1; z1 = c.b1 * x - c.a1 * y + z2; z2 = c.b2 * x - c.a2 * y; return y; }
+    };
+    double fs = 48000;
+    Coefs cLow, cHigh, cLowCut, cLp150, cLp3k, cMono, cGlueHp, cKShelf, cKHp;
+    std::array<Biquad, 2> lowShelf, highShelf, lowCut, kShelf, kHp, glueHp, monoLo;
+    std::array<std::array<Biquad, 2>, 2> xLo, xHi;
+    float bandEnv[3] {}, bandAtt[3] {}, bandRel[3] {}, glueEnv = 0, glueAtt = 0, glueRel = 0, limGain = 1, limRel = 0;
+    std::vector<float> delay[2];
+    int lookahead = 96, delayPos = 0, loudN = 0;
+    double loudAcc = 0, loudMs = 0;
+    float lastLow = 99, lastHigh = 99;
+
+    static float tc (double sr, double ms) { return (float) std::exp (-1.0 / (0.001 * ms * sr)); }
+
+    /* RBJ cookbook */
+    Coefs shelf (bool low, double f, double gainDb, double q = 0.707) const
+    {
+        const double A = std::pow (10.0, gainDb / 40.0), w = 2 * M_PI * f / fs, cs = std::cos (w), sn = std::sin (w);
+        const double al = sn / (2 * q), sq = 2 * std::sqrt (A) * al;
+        double b0, b1, b2, a0, a1, a2;
+        if (low) { b0 = A * ((A + 1) - (A - 1) * cs + sq); b1 = 2 * A * ((A - 1) - (A + 1) * cs); b2 = A * ((A + 1) - (A - 1) * cs - sq);
+                   a0 = (A + 1) + (A - 1) * cs + sq; a1 = -2 * ((A - 1) + (A + 1) * cs); a2 = (A + 1) + (A - 1) * cs - sq; }
+        else     { b0 = A * ((A + 1) + (A - 1) * cs + sq); b1 = -2 * A * ((A - 1) + (A + 1) * cs); b2 = A * ((A + 1) + (A - 1) * cs - sq);
+                   a0 = (A + 1) - (A - 1) * cs + sq; a1 = 2 * ((A - 1) - (A + 1) * cs); a2 = (A + 1) - (A - 1) * cs - sq; }
+        return { (float) (b0 / a0), (float) (b1 / a0), (float) (b2 / a0), (float) (a1 / a0), (float) (a2 / a0) };
+    }
+    Coefs pass (bool lowpass, double f, double q = 0.70710678) const
+    {
+        const double w = 2 * M_PI * f / fs, cs = std::cos (w), al = std::sin (w) / (2 * q), a0 = 1 + al;
+        if (lowpass) return { (float) ((1 - cs) / 2 / a0), (float) ((1 - cs) / a0), (float) ((1 - cs) / 2 / a0), (float) (-2 * cs / a0), (float) ((1 - al) / a0) };
+        return { (float) ((1 + cs) / 2 / a0), (float) (-(1 + cs) / a0), (float) ((1 + cs) / 2 / a0), (float) (-2 * cs / a0), (float) ((1 - al) / a0) };
+    }
+
+    void updateFilters (const MasterParams& p)
+    {
+        if (cLp150.b0 == 1 && cLp150.b1 == 0)
+        {
+            cLowCut = pass (false, 25); cLp150 = pass (true, 150); cLp3k = pass (true, 3000); cMono = pass (false, 120);
+            cGlueHp = pass (false, 100); cKShelf = shelf (false, 1500, 4.0); cKHp = pass (false, 38, 0.5);
+            bandAtt[0] = tc (fs, 30); bandRel[0] = tc (fs, 250); bandAtt[1] = tc (fs, 15); bandRel[1] = tc (fs, 150);
+            bandAtt[2] = tc (fs, 5); bandRel[2] = tc (fs, 80);
+            glueAtt = tc (fs, 10); glueRel = tc (fs, 300); limRel = 1.0f - tc (fs, 60);
+        }
+        if (p.lowEnd != lastLow) { lastLow = p.lowEnd; cLow = shelf (true, 70, lastLow); }
+        if (p.air != lastHigh) { lastHigh = p.air; cHigh = shelf (false, 10000, lastHigh); }
+    }
+};

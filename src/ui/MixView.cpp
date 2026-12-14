@@ -260,13 +260,18 @@ public:
         g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
 
         if (t == nullptr && ! compact)
-            print (g, "MASTERING", Rectangle<float> (0, 5, (float) getWidth(), 14), Justification::centred, 10.5f, GLOW);
+        {
+            auto mr = Rectangle<float> (6, 5, (float) getWidth() - 12, 15);
+            g.setColour (GLOW.withAlpha (0.15f));
+            g.fillRoundedRectangle (mr, 4);
+            print (g, "OPEN MASTERING", mr, Justification::centred, 10.5f, GLOW);
+        }
 
         if (! compact)
         {
             if (auto* c = s.compOf (t)) compType.text = Session::compTypeName (Session::compType (*c));
             auto plugins = inserts();
-            const bool hasMastering = t != nullptr || std::any_of (plugins.begin(), plugins.end(), [] (auto* p) { return Session::isMasteringPlugin (*p); });
+            const bool hasMastering = t != nullptr || std::any_of (plugins.begin(), plugins.end(), [] (auto* p) { return Session::isStreamPlugin (*p); });
             for (int i = 0; i < slots(); ++i)
             {
                 auto r = slot (i);
@@ -345,6 +350,7 @@ public:
     void mouseDown (const MouseEvent& e) override
     {
         if (t != nullptr && e.y > getHeight() - nameH()) { s.selectTrack (t); return; }
+        if (t == nullptr && ! compact && e.y < 22) { if (onOpenMastering) onOpenMastering(); return; }
         if (compact) return;
         auto plugins = inserts();
         for (int i = 0; i < slots(); ++i)
@@ -376,6 +382,8 @@ public:
         }
     }
 
+public:
+    std::function<void()> onOpenMastering;
 private:
     Session& s;
     Host& host;
@@ -462,6 +470,7 @@ void MixView::rebuild()
         content.addAndMakeVisible (strips.add (new MixStrip (s, host, t, i++, compact)));
     }
     master = std::make_unique<MixStrip> (s, host, nullptr, 99, compact);
+    master->onOpenMastering = [this] { openMastering (true); };
     addAndMakeVisible (*master);
     resized();
 }
@@ -473,9 +482,22 @@ void MixView::timerCallback()
     if (master) master->tick();
 }
 
+void MixView::openMastering (bool open)
+{
+    if (open && masterPage == nullptr)
+    {
+        masterPage = std::make_unique<MasterPage> (s);
+        masterPage->onClose = [this] { MessageManager::callAsync ([sp = Component::SafePointer<MixView> (this)] { if (sp != nullptr) sp->openMastering (false); }); };
+        addAndMakeVisible (*masterPage);
+    }
+    else if (! open) masterPage.reset();
+    resized();
+}
+
 void MixView::resized()
 {
     auto r = getLocalBounds();
+    if (masterPage != nullptr) { masterPage->setBounds (r); masterPage->toFront (false); return; }
     const int w = stripW();
     if (master) master->setBounds (r.removeFromRight (compact ? 92 : 150));
     r.removeFromRight (4);

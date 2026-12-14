@@ -3,6 +3,7 @@
 #include "ui/Views.h"
 #include "ui/PluginWindow.h"
 #include "Safety.h"
+#include "MasterPlugin.h"
 #include "BinaryData.h"
 #include "ui/BugReport.h"
 
@@ -26,6 +27,7 @@ public:
         engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), nullptr);
 
         engine->getPluginManager().createBuiltInType<SafetyPlugin>();
+        engine->getPluginManager().createBuiltInType<MasterPlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--shot") { shot (args); return; }
         if (args[0] == "--render") { render (args); return; }
@@ -90,6 +92,7 @@ private:
             if (args[5] == "start") v.askMode();
             if (args[5] == "voice") { v.session.setupSong (Session::voice | Session::synths, Session::Mode::beginner); v.applyMode(); v.setView (args[2].getIntValue()); }
             if (args[5] == "bug") v.reportBug();
+            if (args[5] == "master") v.openMastering();
             if (auto kit = SystemStats::getEnvironmentVariable ("D4WN_KIT", {}); kit.isNotEmpty())
             {
                 auto& pm = engine->getPluginManager();
