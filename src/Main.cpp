@@ -1,0 +1,90 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "ui/Views.h"
+#include "ui/PluginWindow.h"
+
+/* D4WN --shot <file.png> <view 0|1|2> [w h]: renders a view to a PNG without a window (for checks and CI) */
+class D4wnApp : public JUCEApplication
+{
+public:
+    const String getApplicationName() override { return DAW_APP_NAME; }
+    const String getApplicationVersion() override { return DAW_VERSION; }
+    bool moreThanOneInstanceAllowed() override { return false; }
+
+    void initialise (const String& cmd) override
+    {
+        LookAndFeel::setDefaultLookAndFeel (&look);
+        engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), nullptr);
+
+        auto args = StringArray::fromTokens (cmd, true);
+        if (args[0] == "--shot") { shot (args); return; }
+        window = std::make_unique<Window> (*engine);
+    }
+
+    void shutdown() override
+    {
+        window.reset();
+        engine.reset();
+        theme::releaseCaches();
+        LookAndFeel::setDefaultLookAndFeel (nullptr);
+    }
+
+    void systemRequestedQuit() override { quit(); }
+
+private:
+    struct Window : public DocumentWindow
+    {
+        explicit Window (te::Engine& e) : DocumentWindow (String (DAW_APP_NAME) + " " + DAW_VERSION, theme::BG, allButtons)
+        {
+            setUsingNativeTitleBar (true);
+            setContentOwned (new MainView (e), false);
+            setResizable (true, false);
+            setResizeLimits (1100, 680, 10000, 10000);
+            /* a pleasant first size: at most 1600 x 960 and 85 % of the screen */
+            auto area = Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+            centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
+            if (auto saved = settings().getValue ("window"); saved.isNotEmpty())
+                if (auto r = Rectangle<int>::fromString (saved); ! r.isEmpty())
+                    setBounds (r.getIntersection (area));
+            setVisible (true);
+            getContentComponent()->grabKeyboardFocus();
+            if (auto* mv = dynamic_cast<MainView*> (getContentComponent()))
+                if (mv->session.mode() == Session::Mode::unset) mv->askMode();
+        }
+        ~Window() override { settings().setValue ("window", getBounds().toString()); clearContentComponent(); }
+        void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
+
+        static PropertiesFile& settings()
+        {
+            static PropertiesFile::Options o = [] { PropertiesFile::Options x; x.applicationName = "D4WN"; x.filenameSuffix = ".settings"; x.osxLibrarySubFolder = "Application Support"; return x; }();
+            static PropertiesFile f (o);
+            return f;
+        }
+    };
+
+    void shot (const StringArray& args)
+    {
+        const File out (File::getCurrentWorkingDirectory().getChildFile (args[1]));
+        const int w = args[3].getIntValue() > 0 ? args[3].getIntValue() : 1600, h = args[4].getIntValue() > 0 ? args[4].getIntValue() : 960;
+        {
+            MainView v (*engine);
+            v.setBounds (0, 0, w, h);
+            v.setView (args[2].getIntValue());
+            if (args[5] == "start") v.askMode();
+            if (args[5] == "beginner") { v.session.setMode (Session::Mode::beginner); v.applyMode(); }
+            if (args[5] == "select" || args[6] == "select") v.session.selectClip (dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]));
+            v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));
+            MessageManager::getInstance()->runDispatchLoopUntil (200);
+            auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+            out.deleteFile();
+            if (auto os = out.createOutputStream()) PNGImageFormat().writeImageToStream (img, *os);
+        }
+        quit();
+    }
+
+    D4wnLook look;
+    std::unique_ptr<te::Engine> engine;
+    std::unique_ptr<Window> window;
+};
+
+START_JUCE_APPLICATION (D4wnApp)

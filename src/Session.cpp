@@ -1,0 +1,415 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "Session.h"
+
+/* ------------------------------------------------------------------------------ the drum kit --- */
+/* the BEAT track's eight sounds, made here (no samples from anyone else): GM notes, so a SWTD drum machine on the
+   same track plays the same pattern */
+static const int kitNotes[8] = { 36, 38, 39, 42, 46, 45, 37, 56 };
+static const char* kitNames[8] = { "Kick", "Snare", "Clap", "Closed Hat", "Open Hat", "Tom", "Rim", "Bell" };
+
+String drumName (int channel) { return isPositiveAndBelow (channel, 8) ? kitNames[channel] : "Channel " + String (channel + 1); }
+
+static void renderDrum (int which, AudioBuffer<float>& b, double sr)
+{
+    Random rnd (1234 + which);
+    float ph = 0, ph2 = 0, lp = 0, hp = 0, prev = 0;
+    const int n = b.getNumSamples();
+    auto* out = b.getWritePointer (0);
+
+    for (int i = 0; i < n; ++i)
+    {
+        const float t = (float) (i / sr);
+        const float noise = rnd.nextFloat() * 2 - 1;
+        float v = 0;
+
+        switch (which)
+        {
+            case 0: { /* kick: a sweep, a click, a little drive */
+                float f = 45 + 110 * std::exp (-t * 28);
+                ph += f / (float) sr;
+                v = std::sin (MathConstants<float>::twoPi * ph) * std::exp (-t * 6.5f);
+                v += noise * std::exp (-t * 400) * 0.3f;
+                v = std::tanh (v * 1.8f) * 0.9f;
+                break; }
+            case 1: { /* snare: body and bright noise */
+                ph += 190.0f / (float) sr; ph2 += 330.0f / (float) sr;
+                hp = noise - prev; prev = noise;
+                v = (std::sin (MathConstants<float>::twoPi * ph) * 0.5f + std::sin (MathConstants<float>::twoPi * ph2) * 0.25f) * std::exp (-t * 22)
+                    + hp * 0.45f * std::exp (-t * 14);
+                break; }
+            case 2: { /* clap: three bursts and a tail */
+                float env = 0;
+                for (float s : { 0.0f, 0.011f, 0.023f }) if (t >= s) env = jmax (env, std::exp (-(t - s) * 180));
+                if (t >= 0.023f) env = jmax (env, 0.6f * std::exp (-(t - 0.023f) * 16));
+                lp += 0.35f * (noise - lp);
+                v = (noise - lp) * env * 1.1f;
+                break; }
+            case 3: case 4: { /* hats: metallic squares through a high-pass */
+                float m = 0;
+                for (float f : { 2120.0f, 3280.0f, 4890.0f, 6110.0f, 7230.0f, 8150.0f })
+                    m += std::fmod (t * f, 1.0f) < 0.5f ? 1.0f : -1.0f;
+                m = m / 6 + noise * 0.6f;
+                hp = m - prev; prev = m;
+                v = hp * 0.5f * std::exp (-t * (which == 3 ? 60.0f : 7.5f));
+                break; }
+            case 5: { /* tom */
+                float f = 95 + 60 * std::exp (-t * 18);
+                ph += f / (float) sr;
+                v = std::sin (MathConstants<float>::twoPi * ph) * std::exp (-t * 9) * 0.85f;
+                break; }
+            case 6: { /* rim */
+                ph += 1700.0f / (float) sr;
+                v = (std::sin (MathConstants<float>::twoPi * ph) * 0.7f + noise * 0.3f) * std::exp (-t * 120);
+                break; }
+            default: { /* bell: two detuned squares, band-limited */
+                float m = (std::fmod (t * 540.0f, 1.0f) < 0.5f ? 1.0f : -1.0f) + (std::fmod (t * 800.0f, 1.0f) < 0.5f ? 1.0f : -1.0f);
+                lp += 0.25f * (m - lp);
+                v = lp * 0.3f * std::exp (-t * 12);
+                break; }
+        }
+        out[i] = v;
+    }
+}
+
+Array<File> Session::drumKit()
+{
+    auto dir = songsFolder().getChildFile ("Kit");
+    dir.createDirectory();
+    Array<File> files;
+    const double sr = 48000;
+    const float lens[8] = { 0.6f, 0.35f, 0.5f, 0.12f, 0.6f, 0.6f, 0.08f, 0.4f };
+
+    for (int i = 0; i < 8; ++i)
+    {
+        auto f = dir.getChildFile (String (i + 1) + " " + kitNames[i] + " v1.wav");   /* v1: bump when the sounds change */
+        files.add (f);
+        if (f.existsAsFile()) continue;
+
+        AudioBuffer<float> b (1, (int) (lens[i] * sr));
+        renderDrum (i, b, sr);
+        if (auto os = f.createOutputStream())
+        {
+            WavAudioFormat wav;
+            std::unique_ptr<AudioFormatWriter> w (wav.createWriterFor (os.get(), sr, 1, 24, {}, 0));
+            if (w != nullptr) { os.release(); w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+        }
+    }
+    return files;
+}
+
+/* --------------------------------------------------------------------------------- session --- */
+File Session::songsFolder()
+{
+    auto d = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN");
+    d.createDirectory();
+    return d;
+}
+
+Session::Session (te::Engine& e) : engine (e)
+{
+    file = songsFolder().getChildFile ("Untitled.d4wn");
+    newSong();
+}
+
+Session::~Session()
+{
+    if (edit != nullptr) edit->getTransport().stop (false, true);
+}
+
+void Session::newSong()
+{
+    if (edit != nullptr) edit->getTransport().stop (false, true);
+    edit.reset();
+    file = songsFolder().getChildFile ("Untitled.d4wn");
+    edit = te::createEmptyEdit (engine, file);
+    edit->playInStopEnabled = true;
+    buildDefaultSong();
+    ensureMastering();
+    enableInputs();
+    changed();
+}
+
+bool Session::load (const File& f)
+{
+    auto loaded = te::loadEditFromFile (engine, f);
+    if (loaded == nullptr) return false;
+    if (edit != nullptr) edit->getTransport().stop (false, true);
+    edit = std::move (loaded);
+    file = f;
+    selTrack = selClip = {};
+    ensureMastering();
+    enableInputs();
+    changed();
+    return true;
+}
+
+void Session::save()
+{
+    te::EditFileOperations (*edit).writeToFile (file, false);
+}
+
+void Session::buildDefaultSong()
+{
+    setBpm (124.0);
+    edit->ensureNumberOfAudioTracks (2);
+    auto ts = tracks();
+
+    ts[0]->setName ("BEAT");
+    setUpBeatTrack (*ts[0]);
+
+    ts[1]->setName ("SYNTH");
+    if (auto p = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {}))
+        ts[1]->pluginList.insertPlugin (p, 0, nullptr);
+
+    /* four bars of chords, so there is something to hear and to edit */
+    if (auto* c = addClip (*ts[1], te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (16)))
+    {
+        const int chords[4][3] = { { 57, 60, 64 }, { 53, 57, 60 }, { 55, 59, 62 }, { 52, 55, 59 } };
+        for (int bar = 0; bar < 4; ++bar)
+            for (int k : chords[bar])
+                c->getSequence().addNote (k, te::BeatPosition::fromBeats (bar * 4), te::BeatDuration::fromBeats (3.5), 90, 0, nullptr);
+    }
+
+    auto& tr = edit->getTransport();
+    tr.setLoopRange ({ 0s, edit->tempoSequence.toTime (te::BeatPosition::fromBeats (16)) });
+    tr.looping = true;
+    selectTrack (ts[1]);
+}
+
+void Session::setUpBeatTrack (te::AudioTrack& t)
+{
+    const te::TimeRange bar { 0s, edit->tempoSequence.toTime (te::BeatPosition::fromBeats (16)) };
+    auto* clip = dynamic_cast<te::StepClip*> (t.insertNewClip (te::TrackItem::Type::step, "Pattern 1", bar, nullptr));
+    if (clip == nullptr) return;
+    clip->repeatSequence = true;   /* the pattern loops over the whole clip, like FL Studio's pattern clips */
+
+    auto kit = drumKit();
+    auto sampler = dynamic_cast<te::SamplerPlugin*> (edit->getPluginCache().createNewPlugin (te::SamplerPlugin::xmlTypeName, {}).get());
+
+    for (auto* ch : clip->getChannels())
+    {
+        const int i = ch->getIndex();
+        ch->noteNumber = kitNotes[i % 8];
+        ch->name = kitNames[i % 8];
+        if (sampler != nullptr)
+        {
+            sampler->addSound (kit[i % 8].getFullPathName(), kitNames[i % 8], 0.0, 0.0, 1.0f);
+            sampler->setSoundParams (sampler->getNumSounds() - 1, kitNotes[i % 8], kitNotes[i % 8], kitNotes[i % 8]);
+        }
+    }
+    if (sampler != nullptr) t.pluginList.insertPlugin (*sampler, 0, nullptr);
+
+    /* a starting groove: four on the floor, backbeat, offbeat hats */
+    auto p = clip->getPattern (0);
+    for (int s = 0; s < 16; ++s)
+    {
+        p.setNote (0, s, s % 4 == 0);
+        p.setNote (1, s, s % 8 == 4);
+        p.setNote (3, s, s % 2 == 0 && s % 4 != 0);
+        p.setNote (4, s, s % 4 == 2);
+    }
+}
+
+void Session::enableInputs()
+{
+    auto& dm = engine.getDeviceManager();
+    for (auto& m : dm.getMidiInDevices())
+    {
+        m->setMonitorMode (te::InputDevice::MonitorMode::automatic);
+        m->setEnabled (true);
+    }
+    edit->getTransport().ensureContextAllocated();
+    if (auto* t = selectedTrack()) selectTrack (t);
+}
+
+/* ---------------------------------------------------------------------------------- tracks --- */
+Array<te::AudioTrack*> Session::tracks() const { return te::getAudioTracks (*edit); }
+te::AudioTrack* Session::beatTrack() const { return tracks()[0]; }
+
+te::StepClip* Session::stepClip() const
+{
+    if (auto* t = beatTrack())
+        for (auto* c : t->getClips())
+            if (auto* s = dynamic_cast<te::StepClip*> (c)) return s;
+    return nullptr;
+}
+
+te::AudioTrack* Session::selectedTrack() const
+{
+    if (auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, selTrack))) return t;
+    return tracks()[0];
+}
+
+void Session::selectTrack (te::AudioTrack* t)
+{
+    if (t == nullptr) return;
+    selTrack = t->itemID;
+    /* the keyboard always plays the selected track (like FL Studio and Cubase) */
+    for (auto* in : edit->getAllInputDevices())
+        if (in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice)
+            [[maybe_unused]] auto r = in->setTarget (t->itemID, true, nullptr, 0);
+    changed();
+}
+
+te::MidiClip* Session::selectedClip() const { return dynamic_cast<te::MidiClip*> (te::findClipForID (*edit, selClip)); }
+
+void Session::selectClip (te::MidiClip* c)
+{
+    selClip = c != nullptr ? c->itemID : te::EditItemID();
+    if (c != nullptr)
+        if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack())) { selectTrack (t); return; }
+    changed();
+}
+
+te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
+{
+    auto ts = tracks();
+    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, ts.getLast()), nullptr);
+    if (t == nullptr) return nullptr;
+
+    te::Plugin::Ptr p = instrument != nullptr
+        ? edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *instrument)
+        : edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
+    if (p != nullptr) t->pluginList.insertPlugin (p, 0, nullptr);
+    t->setName (instrument != nullptr ? instrument->name.toUpperCase() : "SYNTH " + String (ts.size()));
+    selectTrack (t.get());
+    return t.get();
+}
+
+void Session::deleteTrack (te::AudioTrack* t)
+{
+    if (t == nullptr || t == beatTrack()) return;
+    if (t->itemID == selTrack) selTrack = {};
+    edit->deleteTrack (t);
+    changed();
+}
+
+te::MidiClip* Session::addClip (te::AudioTrack& t, te::BeatPosition start, te::BeatDuration length)
+{
+    auto& ts = edit->tempoSequence;
+    auto c = t.insertMIDIClip ("Clip", { ts.toTime (start), ts.toTime (start + length) }, nullptr);
+    return c.get();
+}
+
+/* --------------------------------------------------------------------------------- plugins --- */
+bool Session::isSwtd (const PluginDescription& d)
+{
+    return d.manufacturerName.containsIgnoreCase ("swtdr34mz") || d.manufacturerName.containsIgnoreCase ("SWTD");
+}
+
+static Array<PluginDescription> pick (te::Engine& e, bool swtd, bool instruments)
+{
+    Array<PluginDescription> out;
+    for (auto& d : e.getPluginManager().knownPluginList.getTypes())
+        if (Session::isSwtd (d) == swtd && d.isInstrument == instruments)
+            out.add (d);
+    std::sort (out.begin(), out.end(), [] (auto& a, auto& b) { return a.name.compareIgnoreCase (b.name) < 0; });
+    return out;
+}
+
+Array<PluginDescription> Session::swtdInstruments() const  { return pick (engine, true, true); }
+Array<PluginDescription> Session::otherInstruments() const { return pick (engine, false, true); }
+Array<PluginDescription> Session::swtdEffects() const      { return pick (engine, true, false); }
+Array<PluginDescription> Session::otherEffects() const     { return pick (engine, false, false); }
+
+void Session::addEffect (te::AudioTrack& t, const PluginDescription& d)
+{
+    if (auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+    {
+        /* before the track's own volume/pan and meter */
+        int at = t.pluginList.size();
+        for (int i = 0; i < t.pluginList.size(); ++i)
+            if (dynamic_cast<te::VolumeAndPanPlugin*> (t.pluginList[i]) != nullptr) { at = i; break; }
+        t.pluginList.insertPlugin (p, at, nullptr);
+    }
+    changed();
+}
+
+/* ------------------------------------------------------------------------------- transport --- */
+void Session::togglePlay()
+{
+    auto& tr = edit->getTransport();
+    if (tr.isPlaying()) tr.stop (false, false);
+    else tr.play (false);
+    changed();
+}
+
+void Session::stop()
+{
+    auto& tr = edit->getTransport();
+    if (tr.isPlaying()) tr.stop (false, false);
+    else tr.setPosition (0s);   /* stop again: back to the start */
+    changed();
+}
+
+void Session::toggleRecord()
+{
+    auto& tr = edit->getTransport();
+    if (tr.isRecording()) tr.stop (false, false);
+    else tr.record (false);
+    changed();
+}
+
+void Session::setArmed (te::AudioTrack& t, bool arm)
+{
+    for (auto* in : edit->getAllInputDevices())
+        if (in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice
+            || in->getInputDevice().getDeviceType() == te::InputDevice::waveDevice)
+        {
+            if (arm && ! in->getTargets().contains (t.itemID))
+                [[maybe_unused]] auto r = in->setTarget (t.itemID, in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice, nullptr, 0);
+            if (in->getTargets().contains (t.itemID))
+                in->setRecordingEnabled (t.itemID, arm);
+        }
+    changed();
+}
+
+bool Session::isArmed (te::AudioTrack& t) const
+{
+    for (auto* in : edit->getAllInputDevices())
+        if (in->isRecordingEnabled (t.itemID)) return true;
+    return false;
+}
+
+double Session::bpm() const { return edit->tempoSequence.getTempos()[0]->getBpm(); }
+void Session::setBpm (double b) { edit->tempoSequence.getTempos()[0]->setBpm (jlimit (40.0, 300.0, b)); }
+double Session::beatsNow() const { return edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats(); }
+
+te::BeatDuration Session::loopLength() const
+{
+    auto r = edit->getTransport().getLoopRange();
+    auto& ts = edit->tempoSequence;
+    return ts.toBeats (r.getEnd()) - ts.toBeats (r.getStart());
+}
+
+/* ------------------------------------------------------------------------------ mode, mastering --- */
+static const Identifier modeID ("d4wnMode");
+
+Session::Mode Session::mode() const
+{
+    auto v = edit->state.getProperty (modeID).toString();
+    return v == "beginner" ? Mode::beginner : v == "pro" ? Mode::pro : Mode::unset;
+}
+
+void Session::setMode (Mode m)
+{
+    edit->state.setProperty (modeID, m == Mode::beginner ? "beginner" : m == Mode::pro ? "pro" : "", nullptr);
+    changed();
+}
+
+bool Session::isMasteringPlugin (const te::Plugin& p) { return p.getName().containsIgnoreCase ("STR34M1X"); }
+
+void Session::ensureMastering()
+{
+    auto& list = edit->getMasterPluginList();
+    for (auto* p : list) if (isMasteringPlugin (*p)) return;
+    for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
+        if (d.name.containsIgnoreCase ("STR34M1X"))
+        {
+            if (auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+                list.insertPlugin (p, -1, nullptr);
+            changed();
+            return;
+        }
+}

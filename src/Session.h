@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* The song being worked on: one Tracktion Edit. Track 0 is the BEAT track (a step clip and the built-in drum
+ * sampler, like FL Studio's channel rack); the other tracks are instrument / audio tracks (like Cubase). The views
+ * only read and change the song through here. */
+#pragma once
+#include "Common.h"
+
+class Session : public ChangeBroadcaster
+{
+public:
+    explicit Session (te::Engine&);
+    ~Session() override;
+
+    te::Engine& engine;
+    std::unique_ptr<te::Edit> edit;
+    File file;
+
+    /* tracks */
+    Array<te::AudioTrack*> tracks() const;
+    te::AudioTrack* beatTrack() const;
+    te::StepClip* stepClip() const;
+    te::AudioTrack* selectedTrack() const;
+    void selectTrack (te::AudioTrack*);
+    te::MidiClip* selectedClip() const;
+    void selectClip (te::MidiClip*);
+    te::AudioTrack* addTrack (const PluginDescription* instrument);   /* null: the built-in 4OSC synth */
+    void deleteTrack (te::AudioTrack*);
+    te::MidiClip* addClip (te::AudioTrack&, te::BeatPosition start, te::BeatDuration length);
+
+    /* plugins: our own (swtdr34mz) first */
+    Array<PluginDescription> swtdInstruments() const, otherInstruments() const, swtdEffects() const, otherEffects() const;
+    void addEffect (te::AudioTrack&, const PluginDescription&);
+    static bool isSwtd (const PluginDescription&);
+
+    /* transport */
+    void togglePlay();
+    void stop();
+    void toggleRecord();
+    void setArmed (te::AudioTrack&, bool);
+    bool isArmed (te::AudioTrack&) const;
+    double bpm() const;
+    void setBpm (double);
+    double beatsNow() const;          /* the playhead in beats */
+    te::BeatDuration loopLength() const;
+
+    /* files */
+    void save();
+    bool load (const File&);
+    void newSong();
+    static File songsFolder();
+
+    /* BEGINNER keeps it as simple as GarageBand, PRO shows everything (Cubase); chosen per song at the start */
+    enum class Mode { unset, beginner, pro };
+    Mode mode() const;
+    void setMode (Mode);
+    bool pro() const { return mode() != Mode::beginner; }
+
+    /* the mastering chain on the master bus: STR34M1X is built in when it is installed */
+    void ensureMastering();
+    static bool isMasteringPlugin (const te::Plugin&);
+
+    void changed() { sendChangeMessage(); }
+
+private:
+    te::EditItemID selTrack, selClip;
+    void buildDefaultSong();
+    void setUpBeatTrack (te::AudioTrack&);
+    void enableInputs();
+    static Array<File> drumKit();
+    JUCE_DECLARE_NON_COPYABLE (Session)
+};
+
+String drumName (int channel);

@@ -1,0 +1,93 @@
+# The D4WN - a desktop app built on Tracktion Engine (GPL-3.0) and JUCE 8.
+# Tracktion Engine (with its JUCE) comes from GitHub, or -DDAW_TE_DIR=/path/to/tracktion_engine.
+cmake_minimum_required(VERSION 3.22)
+
+file(READ VERSION DAW_VERSION)
+string(STRIP "${DAW_VERSION}" DAW_VERSION)
+project(SwtdDaw VERSION ${DAW_VERSION} LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "" FORCE)
+endif()
+
+set(DAW_APP_NAME "D4WN" CACHE STRING "the app name")
+set(DAW_TE_DIR "" CACHE PATH "a tracktion_engine checkout with modules/juce (empty: from GitHub)")
+set(TE_ADD_EXAMPLES OFF CACHE BOOL "" FORCE)
+
+if(NOT DAW_TE_DIR)
+    include(FetchContent)
+    FetchContent_Declare(tracktion
+        GIT_REPOSITORY https://github.com/Tracktion/tracktion_engine.git
+        GIT_TAG a0d03c5d7f2c6c24c7c25f6e8ead39e7cccf2d99   # Tracktion Engine 3.5.0 (tools/get_engine.sh pins the same)
+        GIT_SUBMODULES modules/juce
+        SOURCE_SUBDIR do_not_add)
+    FetchContent_MakeAvailable(tracktion)
+    set(DAW_TE_DIR ${tracktion_SOURCE_DIR})
+endif()
+add_subdirectory(${DAW_TE_DIR}/modules/juce juce)
+add_subdirectory(${DAW_TE_DIR}/modules tracktion)
+
+juce_add_gui_app(SwtdDaw
+    PRODUCT_NAME "${DAW_APP_NAME}"
+    COMPANY_NAME "swtdr34mz"
+    BUNDLE_ID "io.github.swtdr34mz.d4wn"
+    VERSION ${DAW_VERSION}
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "Recording audio"
+    NEEDS_CURL FALSE
+    NEEDS_WEB_BROWSER FALSE
+    PLUGINHOST_AU TRUE)
+
+juce_add_binary_data(D4wnData SOURCES
+    fonts/FiraSans-Bold.ttf
+    fonts/FiraSans-SemiBold.ttf
+    res/swtdr34mz-tag.png)
+
+target_sources(SwtdDaw PRIVATE
+    src/Main.cpp
+    src/Session.cpp
+    src/ui/Art.cpp
+    src/ui/Theme.cpp
+    src/ui/TopBar.cpp
+    src/ui/BeatView.cpp
+    src/ui/TrackView.cpp
+    src/ui/MixView.cpp
+    src/ui/MainView.cpp)
+
+target_compile_definitions(SwtdDaw PRIVATE
+    DAW_APP_NAME="${DAW_APP_NAME}"
+    DAW_VERSION="${DAW_VERSION}"
+    JUCE_PLUGINHOST_VST3=1
+    JUCE_PLUGINHOST_AU=1
+    $<$<PLATFORM_ID:Linux>:JUCE_PLUGINHOST_LV2=1>
+    JUCE_MODAL_LOOPS_PERMITTED=1
+    JUCE_STRICT_REFCOUNTEDPOINTER=1
+    JUCE_USE_CURL=0
+    JUCE_WEB_BROWSER=0
+    JUCE_DISPLAY_SPLASH_SCREEN=0
+    TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1)
+
+target_link_libraries(SwtdDaw PRIVATE
+    tracktion::tracktion_core
+    tracktion::tracktion_engine
+    tracktion::tracktion_graph
+    juce::juce_audio_devices
+    juce::juce_audio_processors
+    juce::juce_audio_utils
+    juce::juce_recommended_config_flags
+    D4wnData)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+    target_compile_options(SwtdDaw PRIVATE -Wno-unknown-pragmas)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(SwtdDaw PRIVATE "-latomic")
+endif()
+if(APPLE)
+    target_compile_options(SwtdDaw PRIVATE "-fno-aligned-allocation")
+endif()

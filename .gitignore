@@ -1,0 +1,4 @@
+build/
+deps/
+shots/
+*.d4wn

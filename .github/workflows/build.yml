@@ -1,0 +1,54 @@
+name: build
+# Linux and Windows on every push and PR; the Mac only for releases, manual runs and PRs labelled "mac".
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON((github.event_name == 'release' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || contains(github.event.pull_request.labels.*.name, 'mac')) && '[{"os":"ubuntu-24.04","name":"linux"},{"os":"windows-2022","name":"windows"},{"os":"macos-15","name":"mac"}]' || '[{"os":"ubuntu-24.04","name":"linux"},{"os":"windows-2022","name":"windows"}]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libasound2-dev libfreetype6-dev libfontconfig1-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libxcomposite-dev libxext-dev libxrender-dev libgl1-mesa-dev xvfb
+      - name: Tracktion Engine
+        shell: bash
+        run: tools/get_engine.sh deps/tracktion_engine
+      - name: Configure
+        shell: bash
+        run: |
+          EXTRA=""
+          if [ "${{ runner.os }}" = "macOS" ]; then EXTRA="-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"; fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDAW_TE_DIR=$PWD/deps/tracktion_engine $EXTRA
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Screenshots (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p shots && cd shots
+          for v in 0 1 2; do timeout 120 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --shot view$v.png $v 1600 960 select; done
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: D4WN-${{ matrix.name }}
+          path: |
+            build/SwtdDaw_artefacts/Release/
+            shots/
+          if-no-files-found: warn

@@ -1,0 +1,239 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* The three workspaces:
+ *   BEAT  - FL Studio style: the channel rack (step sequencer) on top, the playlist below, split.
+ *   TRACK - Cubase style: the arrangement with track headers on top, the key editor (piano roll) as the lower zone.
+ *   MIX   - the mixer: one strip per track and the master, inserts with our plugins first. */
+#pragma once
+#include "../Session.h"
+#include "Theme.h"
+
+/* shared: what the views need from the window */
+struct Host
+{
+    virtual ~Host() = default;
+    virtual void showInstrumentMenu (std::function<void (const PluginDescription*)> picked) = 0;
+    virtual void showEffectMenu (std::function<void (const PluginDescription&)> picked) = 0;
+};
+
+void openPluginWindow (te::Plugin&);
+te::Plugin* instrumentOf (te::AudioTrack&);
+
+/* ------------------------------------------------------------------------------- top bar --- */
+class TopBar : public Component, private Timer
+{
+public:
+    TopBar (Session&);
+    std::function<void (int)> onView;
+    std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode;
+    void applyMode();
+    int view = 0;
+    void paint (Graphics&) override;
+    void resized() override;
+    void mouseDown (const MouseEvent&) override;
+    void mouseDrag (const MouseEvent&) override;
+    void mouseDoubleClick (const MouseEvent&) override;
+private:
+    Session& s;
+    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, loop { "LOOP", 14 };
+    CapButton beat { "BEAT", 21 }, track { "TRACK", 22 }, mix { "MIX", 23 };
+    CapButton mode { "PRO", 36 }, plugins { "PLUGINS", 31 }, fileNew { "NEW", 32 }, open { "OPEN", 33 }, save { "SAVE", 34 }, audio { "AUDIO", 35 };
+    Rectangle<float> display, bpmArea, posArea;
+    double dragBpm = 0;
+    double shownBeat = -1, shownBpm = -1;
+    void timerCallback() override
+    {
+        auto b = s.beatsNow(), t = s.bpm();
+        if (b != shownBeat || t != shownBpm) { shownBeat = b; shownBpm = t; repaint (display.toNearestInt().expanded (4)); }
+        play.repaint(); rec.repaint();
+    }
+};
+
+/* --------------------------------------------------------------------------- arrangement --- */
+class Arrange : public Component, private Timer, private ChangeListener
+{
+public:
+    Arrange (Session&, Host&);
+    ~Arrange() override;
+    bool compact = false;               /* in BEAT: smaller rows, no record buttons */
+    void paint (Graphics&) override;
+    void mouseDown (const MouseEvent&) override;
+    void mouseDrag (const MouseEvent&) override;
+    void mouseUp (const MouseEvent&) override;
+    void mouseDoubleClick (const MouseEvent&) override;
+    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
+    bool keyPressed (const KeyPress&) override;
+private:
+    Session& s;
+    Host& host;
+    float pxPerBeat = 22.0f, scrollBeats = 0;
+    int scrollY = 0;
+    static constexpr int headerW = 210, rulerH = 26;
+    int rowH() const { return compact ? 40 : 58; }
+    Rectangle<int> lanes() const { return getLocalBounds().withTrimmedLeft (headerW).withTrimmedTop (rulerH); }
+    Rectangle<int> rowOf (int i) const { return { 0, rulerH + i * rowH() - scrollY, getWidth(), rowH() }; }
+    Rectangle<int> addButton() const;
+    float beatToX (double b) const { return (float) headerW + (float) (b - scrollBeats) * pxPerBeat; }
+    double xToBeat (float x) const { return scrollBeats + (x - (float) headerW) / pxPerBeat; }
+    int rowAt (int y) const;
+    te::Clip* clipAt (Point<int>, te::AudioTrack*) const;
+    Rectangle<float> clipRect (te::Clip&, int row) const;
+    Rectangle<float> headerButton (int row, int which) const;   /* 0 mute, 1 solo, 2 record */
+
+    te::Clip::Ptr dragClip;
+    double dragStartBeat = 0, dragOffset = 0;
+    bool draggingRuler = false;
+
+    void paintClip (Graphics&, te::Clip&, Rectangle<float>, bool selected);
+    double shownBeat = -1;
+    /* repaint only while something moves: no GUI load when nothing plays */
+    void timerCallback() override { auto b = s.beatsNow(); if (b != shownBeat) { shownBeat = b; repaint(); } }
+    void changeListenerCallback (ChangeBroadcaster*) override { repaint(); }
+};
+
+/* ---------------------------------------------------------------------------- piano roll --- */
+class PianoRoll : public Component, private Timer, private ChangeListener
+{
+public:
+    explicit PianoRoll (Session&);
+    ~PianoRoll() override;
+    void paint (Graphics&) override;
+    void mouseDown (const MouseEvent&) override;
+    void mouseDrag (const MouseEvent&) override;
+    void mouseUp (const MouseEvent&) override;
+    void mouseMove (const MouseEvent&) override;
+    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
+private:
+    Session& s;
+    static constexpr int keyW = 64, headH = 28;
+    float noteH = 13.0f, pxPerBeat = 64.0f, scrollBeats = 0;
+    float topNote = 84.0f;               /* the pitch at the top edge */
+    double grid = 0.25;                  /* in beats: 1/16 */
+    Rectangle<int> area() const { return getLocalBounds().withTrimmedLeft (keyW).withTrimmedTop (headH); }
+    float beatToX (double b) const { return (float) keyW + (float) (b - scrollBeats) * pxPerBeat; }
+    double xToBeat (float x) const { return scrollBeats + (x - (float) keyW) / pxPerBeat; }
+    float noteToY (int n) const { return (float) headH + (topNote - (float) n) * noteH; }
+    int yToNote (float y) const { return (int) std::ceil (topNote - (y - (float) headH) / noteH); }
+    te::MidiNote* noteAt (Point<float>) const;
+    double snap (double b) const { return std::floor (b / grid) * grid; }
+
+    te::MidiNote* drag = nullptr;
+    enum { none, move, resize } mode = none;
+    double grabBeat = 0, startBeat = 0, startLen = 0;
+    int grabNote = 0, startNote = 0;
+    te::EditItemID shownClip;
+    double shownBeat = -1;
+    void timerCallback() override { auto b = s.beatsNow(); if (b != shownBeat) { shownBeat = b; repaint(); } }
+    void changeListenerCallback (ChangeBroadcaster*) override;
+    void fitToClip();
+};
+
+/* --------------------------------------------------------------------------- channel rack --- */
+class ChannelRack : public Component, private Timer, private ChangeListener
+{
+public:
+    ChannelRack (Session&);
+    ~ChannelRack() override;
+    void paint (Graphics&) override;
+    void resized() override;
+    void mouseDown (const MouseEvent&) override;
+    void mouseDrag (const MouseEvent&) override;
+private:
+    Session& s;
+    static constexpr int headH = 44, nameW = 170, knobW = 46;
+    int rowH = 40;
+    OwnedArray<ArtKnob> knobs;
+    CapButton steps16 { "16", 41 }, steps32 { "32", 42 }, clear { "CLEAR", 43 }, random { "RANDOM", 44 }, addCh { "+ CHANNEL", 45 };
+    int lastStep = -1, paintValue = -1;
+    Rectangle<float> padRect (int ch, int step, int numSteps) const;
+    Rectangle<float> nameRect (int ch) const;
+    void rebuild();
+    void preview (int ch);
+    void channelMenu (int ch);
+    void timerCallback() override;
+    void changeListenerCallback (ChangeBroadcaster*) override;
+};
+
+/* ------------------------------------------------------------------------------ mixer --- */
+class MixStrip;
+class MixView : public Component, private Timer, private ChangeListener
+{
+public:
+    MixView (Session&, Host&);
+    ~MixView() override;
+    void paint (Graphics&) override;
+    void resized() override;
+private:
+    Session& s;
+    Host& host;
+    OwnedArray<MixStrip> strips;
+    std::unique_ptr<MixStrip> master;
+    Array<te::EditItemID> shown;
+    void rebuild();
+    void timerCallback() override;
+    void changeListenerCallback (ChangeBroadcaster*) override;
+};
+
+/* ------------------------------------------------------------------------ the workspaces --- */
+class BeatView : public Component
+{
+public:
+    BeatView (Session&, Host&);
+    void paint (Graphics&) override;
+    void resized() override;
+private:
+    ChannelRack rack;
+    Arrange playlist;
+    StretchableLayoutManager layout;
+    StretchableLayoutResizerBar bar { &layout, 1, false };
+};
+
+class TrackView : public Component
+{
+public:
+    TrackView (Session&, Host&);
+    void paint (Graphics&) override;
+    void resized() override;
+private:
+    Arrange arrange;
+    PianoRoll keys;
+    StretchableLayoutManager layout;
+    StretchableLayoutResizerBar bar { &layout, 1, false };
+};
+
+/* the window's content: top bar + the three views */
+class StartCard;
+class MainView : public Component, public Host, public ApplicationCommandTarget
+{
+public:
+    MainView (te::Engine&);
+    ~MainView() override;
+    void paint (Graphics&) override;
+    void resized() override;
+    bool keyPressed (const KeyPress&) override;
+    void setView (int);
+    void showInstrumentMenu (std::function<void (const PluginDescription*)>) override;
+    void showEffectMenu (std::function<void (const PluginDescription&)>) override;
+
+    ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
+    void getAllCommands (Array<CommandID>&) override {}
+    void getCommandInfo (CommandID, ApplicationCommandInfo&) override {}
+    bool perform (const InvocationInfo&) override { return false; }
+
+    Session session;
+private:
+    te::Engine& engine;
+    TopBar top;
+    BeatView beat;
+    TrackView track;
+    MixView mix;
+    TooltipWindow tips { this, 600 };
+    friend class StartCard;
+    std::unique_ptr<FileChooser> chooser;
+    std::unique_ptr<Component> startCard;
+    void scanPlugins();
+    void audioSettings();
+public:
+    void askMode();
+    void applyMode();
+};

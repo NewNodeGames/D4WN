@@ -1,0 +1,563 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "Views.h"
+
+void openPluginWindow (te::Plugin& p) { p.showWindowExplicitly(); }
+
+te::Plugin* instrumentOf (te::AudioTrack& t)
+{
+    for (auto* p : t.pluginList)
+        if (p->isSynth() || dynamic_cast<te::SamplerPlugin*> (p) != nullptr) return p;
+    return nullptr;
+}
+
+static double beatOf (te::Edit& e, te::TimePosition t) { return e.tempoSequence.toBeats (t).inBeats(); }
+
+/* =============================================================================== Arrange === */
+Arrange::Arrange (Session& se, Host& h) : s (se), host (h)
+{
+    setWantsKeyboardFocus (true);
+    s.addChangeListener (this);
+    startTimerHz (30);
+}
+
+Arrange::~Arrange() { s.removeChangeListener (this); }
+
+int Arrange::rowAt (int y) const { return y < rulerH ? -1 : (y - rulerH + scrollY) / rowH(); }
+
+Rectangle<int> Arrange::addButton() const
+{
+    auto r = rowOf (s.tracks().size());
+    return { 10, r.getY() + 10, headerW - 20, 30 };
+}
+
+Rectangle<float> Arrange::headerButton (int row, int which) const
+{
+    auto r = rowOf (row);
+    const int n = (compact || ! s.pro()) ? 2 : 3;
+    return Rectangle<float> ((float) (headerW - 10 - (n - which) * 32), (float) r.getCentreY() - 11.0f, 30.0f, 22.0f);
+}
+
+Rectangle<float> Arrange::clipRect (te::Clip& c, int row) const
+{
+    auto r = rowOf (row);
+    auto range = c.getEditTimeRange();
+    const float x0 = beatToX (beatOf (*s.edit, range.getStart())), x1 = beatToX (beatOf (*s.edit, range.getEnd()));
+    return { x0, (float) r.getY() + 3.0f, jmax (4.0f, x1 - x0), (float) rowH() - 6.0f };
+}
+
+te::Clip* Arrange::clipAt (Point<int> p, te::AudioTrack* t) const
+{
+    if (t == nullptr) return nullptr;
+    const int row = s.tracks().indexOf (t);
+    for (auto* c : t->getClips())
+        if (clipRect (*c, row).contains (p.toFloat())) return c;
+    return nullptr;
+}
+
+void Arrange::paint (Graphics& g)
+{
+    using namespace theme;
+    auto window = getTopLevelComponent()->getLocalBounds();
+    auto ts = s.tracks();
+    auto* sel = s.selectedTrack();
+    auto* selClip = s.selectedClip();
+    auto lane = lanes();
+
+    /* the lanes */
+    g.setColour (WELL);
+    g.fillRect (lane);
+    {
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (lane);
+        for (int i = 0; i < ts.size(); ++i)
+        {
+            auto r = rowOf (i);
+            g.setColour (i % 2 ? WELL_HI : WELL);
+            g.fillRect (r.withTrimmedLeft (headerW));
+            g.setColour (Colour (0x30000000));
+            g.drawHorizontalLine (r.getBottom() - 1, (float) headerW, (float) getWidth());
+        }
+        /* the grid: beats faint, bars stronger */
+        const int step = pxPerBeat * 4 < 36 ? 16 : pxPerBeat < 10 ? 4 : 1;
+        for (int b = (int) scrollBeats / step * step; beatToX (b) < (float) getWidth(); b += step)
+        {
+            g.setColour (b % 16 == 0 ? Colour (0x26ffffff) : b % 4 == 0 ? Colour (0x16ffffff) : Colour (0x08ffffff));
+            g.drawVerticalLine ((int) beatToX (b), (float) lane.getY(), (float) lane.getBottom());
+        }
+        for (int i = 0; i < ts.size(); ++i)
+            for (auto* c : ts[i]->getClips())
+                paintClip (g, *c, clipRect (*c, i), c == selClip);
+    }
+
+    /* the ruler */
+    auto ruler = getLocalBounds().withTrimmedLeft (headerW).withHeight (rulerH);
+    coat (g, ruler, window, 17, Colour (0xff1d2025));
+    auto& tr = s.edit->getTransport();
+    if (tr.looping)
+    {
+        auto lr = tr.getLoopRange();
+        const float x0 = beatToX (beatOf (*s.edit, lr.getStart())), x1 = beatToX (beatOf (*s.edit, lr.getEnd()));
+        g.setColour (GLOW.withAlpha (0.16f));
+        g.fillRect (Rectangle<float> (x0, (float) ruler.getBottom() - 7.0f, x1 - x0, 7.0f).getIntersection (ruler.toFloat()));
+    }
+    const int barStep = pxPerBeat * 4 < 40 ? 4 : 1;
+    g.setFont (font (11.0f));
+    for (int bar = (int) (scrollBeats / 4) / barStep * barStep; beatToX (bar * 4) < (float) getWidth(); bar += barStep)
+    {
+        const float x = beatToX (bar * 4);
+        if (x < headerW) continue;
+        g.setColour (DIM);
+        g.drawVerticalLine ((int) x, (float) ruler.getY() + 12, (float) ruler.getBottom());
+        g.setColour (TEXT.withAlpha (0.8f));
+        g.drawText (String (bar + 1), (int) x + 4, ruler.getY() + 2, 40, 14, Justification::centredLeft);
+    }
+
+    /* the headers */
+    auto head = getLocalBounds().withWidth (headerW);
+    coat (g, head, window, 18);
+    {
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (head.withTrimmedTop (rulerH));
+        for (int i = 0; i < ts.size(); ++i)
+        {
+            auto* t = ts[i];
+            auto r = rowOf (i).withWidth (headerW).toFloat();
+            if (t == sel)
+            {
+                g.setColour (Colour (0x10ffffff));
+                g.fillRect (r);
+                g.setColour (GLOW);
+                g.fillRect (r.withWidth (3.0f).reduced (0, 4));
+            }
+            g.setColour (Colour (0x50000000));
+            g.drawHorizontalLine ((int) r.getBottom() - 1, 0, (float) headerW);
+
+            auto text = r.withTrimmedLeft (12).withTrimmedRight (((compact || ! s.pro()) ? 2 : 3) * 32 + 14);
+            if (compact) print (g, t->getName(), text, Justification::centredLeft, 13.0f);
+            else
+            {
+                print (g, t->getName(), text.removeFromTop (r.getHeight() * 0.55f).withTrimmedTop (6), Justification::bottomLeft, 14.0f);
+                auto* inst = instrumentOf (*t);
+                print (g, inst != nullptr ? inst->getName() : String ("audio"), text.withTrimmedBottom (6), Justification::topLeft, 11.0f, inst != nullptr ? GLOW.withAlpha (0.8f) : DIM);
+            }
+            const bool states[3] = { t->isMuted (false), t->isSolo (false), s.isArmed (*t) };
+            const char* names[3] = { "M", "S", "R" };
+            for (int b = 0; b < ((compact || ! s.pro()) ? 2 : 3); ++b)
+            {
+                auto br = headerButton (i, b);
+                cap (g, br, states[b] ? 0.85f : 0.0f, (uint32) (i * 7 + b), b == 2 ? REC : GLOW);
+                print (g, names[b], br, Justification::centred, 11.0f, states[b] ? Colour (0xff0b1215) : TEXT);
+            }
+        }
+        auto add = addButton().toFloat();
+        g.setColour (Colour (0x26ffffff));
+        g.drawRoundedRectangle (add, 4, 1.0f);
+        print (g, "+ TRACK", add, Justification::centred, 12.0f, DIM);
+    }
+    g.setColour (Colour (0xa0000000));
+    g.drawVerticalLine (headerW - 1, 0, (float) getHeight());
+
+    /* the playhead */
+    const float px = beatToX (s.beatsNow());
+    if (px >= headerW)
+    {
+        g.setColour (GLOW.withAlpha (0.25f));
+        g.fillRect (px - 1.5f, 0.0f, 3.0f, (float) getHeight());
+        g.setColour (GLOW.interpolatedWith (Colours::white, 0.4f));
+        g.drawVerticalLine ((int) px, 0, (float) getHeight());
+    }
+}
+
+void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool selected)
+{
+    using namespace theme;
+    const bool steps = dynamic_cast<te::StepClip*> (&c) != nullptr;
+    Colour base = steps ? Colour (0xff3a3f2a) : CLIP;
+    g.setColour (base.withAlpha (selected ? 0.95f : 0.75f));
+    g.fillRoundedRectangle (r, 4);
+    g.setColour (Colour (0x20ffffff));
+    g.fillRoundedRectangle (r.withHeight (14), 4);
+    g.setColour (selected ? GLOW : Colour (0x80000000));
+    g.drawRoundedRectangle (r.reduced (0.5f), 4, selected ? 1.5f : 1.0f);
+    print (g, c.getName(), r.withHeight (14).reduced (5, 0), Justification::centredLeft, 10.5f, TEXT);
+
+    auto body = r.withTrimmedTop (15).reduced (3, 2);
+    if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
+    {
+        auto& notes = mc->getSequence().getNotes();
+        if (notes.isEmpty()) return;
+        int lo = 127, hi = 0;
+        for (auto* n : notes) { lo = jmin (lo, n->getNoteNumber()); hi = jmax (hi, n->getNoteNumber()); }
+        const float range = (float) jmax (12, hi - lo + 1), nh = jmax (1.5f, body.getHeight() / range);
+        g.setColour (TEXT.withAlpha (0.85f));
+        for (auto* n : notes)
+        {
+            const float x = r.getX() + (float) n->getStartBeat().inBeats() * pxPerBeat;
+            const float w = jmax (1.5f, (float) n->getLengthBeats().inBeats() * pxPerBeat - 1);
+            const float y = body.getBottom() - (float) (n->getNoteNumber() - lo + 1) * body.getHeight() / range;
+            g.fillRect (x, y, w, nh);
+        }
+    }
+    else if (auto* sc = dynamic_cast<te::StepClip*> (&c))
+    {
+        auto p = sc->getPattern (0);
+        const int nCh = sc->getChannels().size(), nSteps = p.getNumNotes();
+        if (nCh == 0 || nSteps == 0) return;
+        const float stepW = (float) p.getNoteLength().inBeats() * pxPerBeat, chH = body.getHeight() / (float) nCh;
+        g.setColour (TEXT.withAlpha (0.8f));
+        for (float x0 = r.getX(); x0 < r.getRight(); x0 += stepW * (float) nSteps)
+            for (int ch = 0; ch < nCh; ++ch)
+                for (int st = 0; st < nSteps; ++st)
+                    if (p.getNote (ch, st))
+                        g.fillRect (x0 + (float) st * stepW + 1, body.getY() + (float) ch * chH, jmax (1.5f, stepW - 2), jmax (1.0f, chH - 1));
+    }
+}
+
+void Arrange::mouseDown (const MouseEvent& e)
+{
+    grabKeyboardFocus();
+    auto ts = s.tracks();
+    const int row = rowAt (e.y);
+
+    if (e.y < rulerH && e.x >= headerW)
+    {
+        draggingRuler = true;
+        s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, xToBeat ((float) e.x)))));
+        return;
+    }
+    if (e.x < headerW)
+    {
+        if (addButton().contains (e.getPosition())) { host.showInstrumentMenu ([this] (const PluginDescription* d) { s.addTrack (d); }); return; }
+        auto* t = ts[row];
+        if (t == nullptr) return;
+        for (int b = 0; b < ((compact || ! s.pro()) ? 2 : 3); ++b)
+            if (headerButton (row, b).contains (e.position))
+            {
+                if (b == 0) t->setMute (! t->isMuted (false));
+                if (b == 1) t->setSolo (! t->isSolo (false));
+                if (b == 2) s.setArmed (*t, ! s.isArmed (*t));
+                repaint();
+                return;
+            }
+        s.selectTrack (t);
+        if (e.mods.isPopupMenu())
+        {
+            PopupMenu m;
+            m.addItem ("Open instrument", instrumentOf (*t) != nullptr, false, [t] { if (auto* p = instrumentOf (*t)) openPluginWindow (*p); });
+            m.addItem ("Rename...", [this, t] {
+                auto* w = new AlertWindow ("Rename track", {}, MessageBoxIconType::NoIcon);
+                w->addTextEditor ("n", t->getName());
+                w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
+                w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+                w->enterModalState (true, ModalCallbackFunction::create ([this, t, w] (int r) { if (r == 1) { t->setName (w->getTextEditorContents ("n")); s.changed(); } }), true);
+            });
+            m.addSeparator();
+            m.addItem ("Delete track", t != s.beatTrack(), false, [this, t] { s.deleteTrack (t); });
+            m.showMenuAsync ({});
+        }
+        else if (! compact && e.y > rowOf (row).getCentreY() && e.x < headerW - 110)
+        {
+            if (auto* p = instrumentOf (*t)) openPluginWindow (*p);
+        }
+        return;
+    }
+
+    auto* t = ts[row];
+    if (t == nullptr) return;
+    if (auto* c = clipAt (e.getPosition(), t))
+    {
+        dragClip = c;
+        dragOffset = xToBeat ((float) e.x) - beatOf (*s.edit, c->getEditTimeRange().getStart());
+        if (auto* mc = dynamic_cast<te::MidiClip*> (c)) s.selectClip (mc);
+        else s.selectTrack (t);
+        if (e.mods.isPopupMenu())
+        {
+            PopupMenu m;
+            m.addItem ("Delete clip", [this, c] { c->removeFromParent(); s.selectClip (nullptr); });
+            m.showMenuAsync ({});
+            dragClip = nullptr;
+        }
+    }
+    else
+    {
+        s.selectClip (nullptr);
+        s.selectTrack (t);
+    }
+}
+
+void Arrange::mouseDrag (const MouseEvent& e)
+{
+    if (draggingRuler)
+    {
+        s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, xToBeat ((float) e.x)))));
+        return;
+    }
+    if (dragClip == nullptr || e.mods.isPopupMenu()) return;
+    const double snapTo = e.mods.isShiftDown() ? 0.25 : 1.0;
+    const double start = jmax (0.0, std::round ((xToBeat ((float) e.x) - dragOffset) / snapTo) * snapTo);
+    dragClip->setStart (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (start)), false, true);
+}
+
+void Arrange::mouseUp (const MouseEvent&) { dragClip = nullptr; draggingRuler = false; }
+
+void Arrange::mouseDoubleClick (const MouseEvent& e)
+{
+    if (e.x < headerW || e.y < rulerH) return;
+    auto* t = s.tracks()[rowAt (e.y)];
+    if (t == nullptr || t == s.beatTrack() || clipAt (e.getPosition(), t) != nullptr) return;
+    const double bar = std::floor (xToBeat ((float) e.x) / 4) * 4;
+    if (auto* c = s.addClip (*t, te::BeatPosition::fromBeats (bar), te::BeatDuration::fromBeats (16)))
+        s.selectClip (c);
+}
+
+void Arrange::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
+{
+    if (e.mods.isCommandDown() || e.mods.isCtrlDown())
+    {
+        const double at = xToBeat ((float) e.x);
+        pxPerBeat = jlimit (3.0f, 160.0f, pxPerBeat * (w.deltaY > 0 ? 1.15f : 1 / 1.15f));
+        scrollBeats = (float) jmax (0.0, at - (e.x - headerW) / pxPerBeat);
+    }
+    else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
+        scrollBeats = jmax (0.0f, scrollBeats - (w.deltaX != 0 ? w.deltaX : w.deltaY) * 200 / pxPerBeat);
+    else
+        scrollY = jlimit (0, jmax (0, (s.tracks().size() + 1) * rowH() - (getHeight() - rulerH) + 40), scrollY - (int) (w.deltaY * 200));
+    repaint();
+}
+
+bool Arrange::keyPressed (const KeyPress& k)
+{
+    if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey)
+        if (auto* c = s.selectedClip()) { c->removeFromParent(); s.selectClip (nullptr); return true; }
+    return false;
+}
+
+/* ============================================================================ PianoRoll === */
+PianoRoll::PianoRoll (Session& se) : s (se)
+{
+    s.addChangeListener (this);
+    startTimerHz (30);
+}
+
+PianoRoll::~PianoRoll() { s.removeChangeListener (this); }
+
+void PianoRoll::changeListenerCallback (ChangeBroadcaster*)
+{
+    auto* c = s.selectedClip();
+    auto id = c != nullptr ? c->itemID : te::EditItemID();
+    if (id != shownClip) { shownClip = id; fitToClip(); }
+    repaint();
+}
+
+void PianoRoll::fitToClip()
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr || getWidth() <= keyW) return;
+    pxPerBeat = jlimit (12.0f, 200.0f, (float) (getWidth() - keyW - 10) / (float) jmax (4.0, c->getLengthInBeats().inBeats()));
+    scrollBeats = 0;
+    int hi = 0, lo = 127;
+    for (auto* n : c->getSequence().getNotes()) { hi = jmax (hi, n->getNoteNumber()); lo = jmin (lo, n->getNoteNumber()); }
+    const float rows = (float) (getHeight() - headH) / noteH;
+    topNote = hi > 0 ? (float) ((hi + lo) / 2) + rows * 0.5f : 84.0f;
+}
+
+te::MidiNote* PianoRoll::noteAt (Point<float> p) const
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr) return nullptr;
+    for (auto* n : c->getSequence().getNotes())
+    {
+        Rectangle<float> r (beatToX (n->getStartBeat().inBeats()), noteToY (n->getNoteNumber()),
+                            (float) n->getLengthBeats().inBeats() * pxPerBeat, noteH);
+        if (r.contains (p)) return n;
+    }
+    return nullptr;
+}
+
+void PianoRoll::paint (Graphics& g)
+{
+    using namespace theme;
+    auto window = getTopLevelComponent()->getLocalBounds();
+    auto a = area();
+    auto* c = s.selectedClip();
+
+    coat (g, getLocalBounds().withHeight (headH), window, 27, Colour (0xff1d2025));
+    g.setColour (WELL);
+    g.fillRect (a);
+
+    if (c == nullptr)
+    {
+        print (g, "KEY EDITOR", getLocalBounds().withHeight (headH).toFloat().reduced (12, 0), Justification::centredLeft, 13.0f, DIM);
+        print (g, "Pick a MIDI clip above, or double-click a lane to make one", a.toFloat(), Justification::centred, 15.0f, DIM);
+        return;
+    }
+    print (g, "KEY EDITOR  -  " + c->getTrack()->getName() + "  /  " + c->getName(), getLocalBounds().withHeight (headH).toFloat().reduced (12, 0), Justification::centredLeft, 13.0f);
+    print (g, "click: note   drag: move   edge: length   right-click: delete   wheel: scroll   ctrl+wheel: zoom",
+           getLocalBounds().withHeight (headH).toFloat().reduced (12, 0), Justification::centredRight, 11.0f, DIM);
+
+    {
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (a);
+        /* rows: black keys darker, every C marked */
+        for (int n = yToNote ((float) a.getBottom()); n <= yToNote ((float) a.getY()) + 1; ++n)
+        {
+            const int pc = ((n % 12) + 12) % 12;
+            const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+            g.setColour (black ? Colour (0xff121418) : WELL_HI);
+            g.fillRect ((float) a.getX(), noteToY (n), (float) a.getWidth(), noteH);
+            g.setColour (Colour (pc == 0 ? 0x30ffffff : 0x0cffffff));
+            g.drawHorizontalLine ((int) (noteToY (n) + noteH), (float) a.getX(), (float) a.getRight());
+        }
+        /* the grid */
+        const double len = c->getLengthInBeats().inBeats();
+        for (double b = std::floor (scrollBeats / grid) * grid; beatToX (b) < (float) a.getRight(); b += grid)
+        {
+            const bool bar = std::fmod (b, 4.0) < 1e-6, beat = std::fmod (b, 1.0) < 1e-6;
+            if (! beat && pxPerBeat * grid < 7) continue;
+            g.setColour (Colour (bar ? 0x30ffffff : beat ? 0x18ffffff : 0x09ffffff));
+            g.drawVerticalLine ((int) beatToX (b), (float) a.getY(), (float) a.getBottom());
+        }
+        /* outside the clip: dimmed */
+        g.setColour (Colour (0x70000000));
+        g.fillRect (Rectangle<float> (beatToX (len), (float) a.getY(), (float) getWidth(), (float) a.getHeight()));
+
+        /* the notes: lit, brighter with velocity */
+        for (auto* n : c->getSequence().getNotes())
+        {
+            Rectangle<float> r (beatToX (n->getStartBeat().inBeats()), noteToY (n->getNoteNumber()),
+                                jmax (3.0f, (float) n->getLengthBeats().inBeats() * pxPerBeat - 1), noteH - 1);
+            const float v = (float) n->getVelocity() / 127.0f;
+            g.setColour (GLOW.withAlpha (0.18f));
+            g.fillRoundedRectangle (r.expanded (1.5f), 3.0f);
+            g.setGradientFill (ColourGradient (GLOW.interpolatedWith (Colours::white, 0.35f * v), r.getX(), r.getY(),
+                                               GLOW.darker (0.6f - 0.3f * v), r.getX(), r.getBottom(), false));
+            g.fillRoundedRectangle (r, 2.5f);
+            g.setColour (Colour (0x90000000));
+            g.drawRoundedRectangle (r, 2.5f, 1.0f);
+        }
+
+        /* the playhead, inside the clip */
+        const double clipStart = beatOf (*s.edit, c->getEditTimeRange().getStart());
+        const double rel = s.beatsNow() - clipStart;
+        if (rel >= 0 && rel <= len)
+        {
+            g.setColour (GLOW.interpolatedWith (Colours::white, 0.4f));
+            g.drawVerticalLine ((int) beatToX (rel), (float) a.getY(), (float) a.getBottom());
+        }
+    }
+
+    /* the keyboard */
+    auto keys = getLocalBounds().withWidth (keyW).withTrimmedTop (headH);
+    g.setColour (Colour (0xffe9e6dc));
+    g.fillRect (keys);
+    for (int n = yToNote ((float) keys.getBottom()); n <= yToNote ((float) keys.getY()) + 1; ++n)
+    {
+        const int pc = ((n % 12) + 12) % 12;
+        const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+        const float y = noteToY (n);
+        if (black)
+        {
+            g.setColour (Colour (0xff1b1c1f));
+            g.fillRoundedRectangle (0.0f, y + 1, (float) keyW * 0.62f, noteH - 2, 2.0f);
+        }
+        else
+        {
+            g.setColour (Colour (0x30000000));
+            g.drawHorizontalLine ((int) (y + noteH), 0, (float) keyW);
+        }
+        if (pc == 0)
+        {
+            g.setColour (Colour (0xff4a4d52));
+            g.setFont (font (10.0f));
+            g.drawText ("C" + String (n / 12 - 2), keys.getX() + keyW - 26, (int) y, 22, (int) noteH, Justification::centredRight);
+        }
+    }
+    g.setColour (Colour (0xb0000000));
+    g.drawVerticalLine (keyW - 1, (float) headH, (float) getHeight());
+}
+
+void PianoRoll::mouseDown (const MouseEvent& e)
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr || ! area().contains (e.getPosition())) return;
+    auto* um = &s.edit->getUndoManager();
+
+    if (auto* n = noteAt (e.position))
+    {
+        if (e.mods.isPopupMenu() || e.mods.isAltDown()) { c->getSequence().removeNote (*n, um); drag = nullptr; repaint(); return; }
+        drag = n;
+        mode = e.position.x > beatToX ((n->getStartBeat() + n->getLengthBeats()).inBeats()) - 7 ? resize : move;
+    }
+    else
+    {
+        if (e.mods.isPopupMenu()) return;
+        const double b = snap (xToBeat (e.position.x));
+        if (b < 0 || b >= c->getLengthInBeats().inBeats()) return;
+        drag = c->getSequence().addNote (yToNote (e.position.y), te::BeatPosition::fromBeats (b), te::BeatDuration::fromBeats (grid), 100, 0, um);
+        mode = resize;
+    }
+    grabBeat = xToBeat (e.position.x);
+    grabNote = yToNote (e.position.y);
+    startBeat = drag->getStartBeat().inBeats();
+    startLen = drag->getLengthBeats().inBeats();
+    startNote = drag->getNoteNumber();
+}
+
+void PianoRoll::mouseDrag (const MouseEvent& e)
+{
+    if (drag == nullptr) return;
+    auto* um = &s.edit->getUndoManager();
+    const double d = xToBeat (e.position.x) - grabBeat;
+    if (mode == move)
+    {
+        const double st = jmax (0.0, startBeat + std::round (d / grid) * grid);
+        drag->setStartAndLength (te::BeatPosition::fromBeats (st), te::BeatDuration::fromBeats (startLen), um);
+        drag->setNoteNumber (jlimit (0, 127, startNote + yToNote (e.position.y) - grabNote), um);
+    }
+    else if (mode == resize)
+    {
+        const double len = jmax (grid, std::round ((startLen + d) / grid) * grid);
+        drag->setStartAndLength (te::BeatPosition::fromBeats (startBeat), te::BeatDuration::fromBeats (len), um);
+    }
+    repaint();
+}
+
+void PianoRoll::mouseUp (const MouseEvent&) { drag = nullptr; mode = none; }
+
+void PianoRoll::mouseMove (const MouseEvent& e)
+{
+    auto* n = noteAt (e.position);
+    setMouseCursor (n != nullptr && e.position.x > beatToX ((n->getStartBeat() + n->getLengthBeats()).inBeats()) - 7
+                        ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
+}
+
+void PianoRoll::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
+{
+    if (e.mods.isCommandDown() || e.mods.isCtrlDown())
+        pxPerBeat = jlimit (12.0f, 400.0f, pxPerBeat * (w.deltaY > 0 ? 1.15f : 1 / 1.15f));
+    else if (e.mods.isShiftDown())
+        scrollBeats = jmax (0.0f, scrollBeats - w.deltaY * 100 / pxPerBeat);
+    else
+        topNote = jlimit (20.0f, 127.0f, topNote + w.deltaY * 12);
+    repaint();
+}
+
+/* ============================================================================ TrackView === */
+TrackView::TrackView (Session& s, Host& h) : arrange (s, h), keys (s)
+{
+    addAndMakeVisible (arrange);
+    addAndMakeVisible (keys);
+    addAndMakeVisible (bar);
+    layout.setItemLayout (0, 120, -1.0, -0.55);
+    layout.setItemLayout (1, 6, 6, 6);
+    layout.setItemLayout (2, 120, -1.0, -0.45);
+}
+
+void TrackView::paint (Graphics& g) { g.fillAll (theme::BG); }
+
+void TrackView::resized()
+{
+    Component* comps[] = { &arrange, &bar, &keys };
+    layout.layOutComponents (comps, 3, 0, 0, getWidth(), getHeight(), true, true);
+}
