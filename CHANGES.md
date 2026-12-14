@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- New frame around every view: the INSPECTOR on the left shows what was clicked last (a rack lane with SAMPLE, SHAPE, PLAY; a clip; a track with volume, pan and pump) and suggests the NEXT STEP as one button (quantize, humanize, add pump, make a fill, vary a sliced loop ...)
+- DEVICES along the bottom: the selected track's instrument and effects as cards with eight knobs each (pages for more), click the name to open, the dot to bypass, right-click to move or remove, + to add an effect
+- F7 / F8: inspector / devices on and off
 - D4WN KIT: the BEAT track's own drum sampler - every lane its own sample with start/end, reverse, normalize, fit to tempo, tune, level, pan, fades, envelope, filter, drive, choke groups, one shot or gate and its own swing
 - The rack's panel has pages: STEP, SAMPLE, SHAPE, PLAY (click a lane's name to pick it)
 - Slicer: drop a long drum loop on the rack - it is cut at its hits (or on a grid) into lanes, and the pattern plays it at the song's tempo

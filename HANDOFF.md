@@ -53,4 +53,6 @@ cmake --build build -j
 - Rack panel pages STEP/SAMPLE/SHAPE/PLAY (src/ui/LaneEdit.h), slicer window, drop files on the rack, lane menu (fill, rename, duplicate, own track).
 - Checks: KitTest (ctest), `--shot x.png 0 1600 900 x slice` (slicer picture + 8 lanes on steps 0..14), `--export out` (now only cleans its own folder).
 - Not yet: sound locks for D4WN KIT pads; lane colours; piano roll from a lane.
+- Frame (src/ui/Frame.h): Inspector (left 250 px, F7) and DeviceStrip (bottom 190 px, F8, hidden in MIX/RIG) in MainView; rack panel keeps STEP only (lane pages moved to the inspector, Session::beatLane). Design reference: Claude design canvas "D4WN – neuer Aufbau".
+- Next: inspector for notes selected in the key editor; NEXT STEP ideas after recording (comping) and after slicing.
 

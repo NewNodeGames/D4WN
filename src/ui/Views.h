@@ -8,7 +8,7 @@
 #include "../Session.h"
 #include "Theme.h"
 #include "../PluginLibrary.h"
-#include "LaneEdit.h"
+#include "Frame.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -279,7 +279,7 @@ private:
     void selectLane (int ch);
     void loadSampleTo (int ch, const File&);
     void chooseSample (int ch);
-    static constexpr int tabsH = 40;
+    static constexpr int tabsH = 0;
     int rowH = 40;
     OwnedArray<ArtKnob> knobs;
     CapButton steps16 { "16", 41 }, steps32 { "32", 42 }, clear { "CLEAR", 43 }, random { "RANDOM", 44 }, addCh { "+ CHANNEL", 45 };
@@ -649,6 +649,10 @@ private:
     MixView mix;
     RigView rig;
     LiveView live;
+    /* the frame: INSPECTOR left, DEVICES at the bottom - they stay while the view in the middle changes */
+    Inspector inspector { session };
+    DeviceStrip devices { session };
+    bool inspectorShown = true, devicesShown = true;
     /* the help line at the bottom: says what is under the mouse, always (no pop-ups in the way) */
     struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; };
     HelpLine help;

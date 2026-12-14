@@ -216,6 +216,7 @@ public:
     ~LanePanel() override { s.removeChangeListener (this); }
 
     int page = 1;                                      /* 1 SAMPLE, 2 SHAPE, 3 PLAY */
+    bool showTitle = true;                             /* off in the inspector, which has its own */
     std::function<int()> lane;                         /* the rack's selected lane */
     std::function<void()> onLoad;
     std::function<void (const File&)> onSlice;
@@ -254,7 +255,7 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds().withTrimmedTop (44);
+        auto r = getLocalBounds().withTrimmedTop (showTitle ? 44 : 18);
         const int w = r.getWidth();
         auto row = [&r] (int h) { auto x = r.removeFromTop (h); r.removeFromTop (10); return x; };
         auto split = [] (Rectangle<int> x, Array<Component*> cs, int gap = 4) {
@@ -304,13 +305,13 @@ public:
         auto r = getLocalBounds().toFloat();
         auto* c = s.stepClip();
         auto* ch = c != nullptr ? c->getChannels()[lane()] : nullptr;
-        print (g, ch != nullptr ? ch->name.get().toUpperCase() : String(), r.withHeight (26), Justification::centredLeft, 18.0f);
-        print (g, "note " + String (note()) + (s.kit() != nullptr && s.kit()->padFile (note()).existsAsFile() ? "  |  " + s.kit()->padFile (note()).getFileName() : String()),
+        if (showTitle) print (g, ch != nullptr ? ch->name.get().toUpperCase() : String(), r.withHeight (26), Justification::centredLeft, 18.0f);
+        if (showTitle) print (g, "note " + String (note()) + (s.kit() != nullptr && s.kit()->padFile (note()).existsAsFile() ? "  |  " + s.kit()->padFile (note()).getFileName() : String()),
                r.withTop (24).withHeight (14), Justification::centredLeft, 10.0f, DIM);
         if (s.kit() == nullptr)
         {
             print (g, "SAMPLE, SHAPE and PLAY edit the sounds of the built-in D4WN KIT. The KIT now is a plugin with its own panel: switch KIT to \"D4WN kit\" to edit samples here.",
-                   r.withTop (60).withHeight (100), Justification::topLeft, 12.0f, TEXT.withAlpha (0.6f), 5);
+                   r.withTop (showTitle ? 60.0f : 20.0f).withHeight (100), Justification::topLeft, 12.0f, TEXT.withAlpha (0.6f), 5);
             return;
         }
         for (int i = 0; i < knobs.size(); ++i)
@@ -364,7 +365,7 @@ private:
             default:           return String (roundToInt (v * 100)) + " %";
         }
     }
-    void changeListenerCallback (ChangeBroadcaster*) override { if (isShowing()) update(); }
+    void changeListenerCallback (ChangeBroadcaster*) override { if (isVisible()) update(); }
 };
 
 /* ------------------------------------------------------------------------------------------ the slicer --- */

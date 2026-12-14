@@ -13,12 +13,20 @@ Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 
 **Controllers**: plug one in and play. The pads play the selected drum machine's voices, the 8 knobs follow the selected track's best knobs (with pick-up). A Launchkey MK4 is set up by itself; other controllers learn their knobs when you turn them once (SETUP > Teach the knobs again).
 
+## THE FRAME
+Two parts stay while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
+- **INSPECTOR** (left, F7): whatever you clicked last - a rack lane (its SAMPLE, SHAPE and PLAY pages), a clip
+  (length, notes, QUANTIZE, HUMANIZE, DUPLICATE) or a track (VOLUME, PAN, PUMP). At its bottom **NEXT STEP**
+  offers the obvious next move as a button.
+- **DEVICES** (bottom, F8): the selected track's instrument and effects as cards, eight knobs each (< > for more).
+  Click a card's name: open it; its dot: bypass; right-click: move or remove; **+**: add an effect.
+
 ## BEAT
 A step rack like FL Studio: narrow steps, lanes for STEPS, VELOCITY, CHANCE and LENGTH, a step panel on the right
 (click a step) with its knobs and **sound locks** (the instrument's knobs per step). KIT picks the sound: the
 built-in kit or one of the SWTD drum machines.
 
-**D4WN KIT** (the built-in kit) gives every lane its own sound. Click a lane's name and open the panel's pages:
+**D4WN KIT** (the built-in kit) gives every lane its own sound. Click a lane's name: the INSPECTOR shows its pages:
 - **SAMPLE**: the waveform with start and end (drag them), LOAD, REVERSE, NORMALIZE, FIT TO TEMPO, TUNE, FINE,
   LEVEL, PAN, FADE IN / OUT.
 - **SHAPE**: ATTACK, DECAY, RELEASE; a filter (LP, HP, BP) with CUTOFF and RESO; DRIVE.

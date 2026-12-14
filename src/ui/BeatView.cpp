@@ -131,8 +131,6 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     lanePanel->onLoad = [this] { chooseSample (selCh); };
     lanePanel->onSlice = [this] (const File& f) { SliceDialog::open (s, f); };
     addChildComponent (*lanePanel);
-    if (const int t = SystemStats::getEnvironmentVariable ("D4WN_TAB", "0").getIntValue(); t > 0 && t < 4)   /* for screenshots */
-        MessageManager::callAsync ([this, t] { tabBtn[t].onClick(); });
     s.addChangeListener (this);
     rebuild();
     startTimerHz (30);
@@ -192,7 +190,7 @@ void ChannelRack::resized()
     {
         auto tr = p.withTop (10).withHeight (28);
         const int tw = (tr.getWidth() - 6) / 4;
-        for (auto& b : tabBtn) { b.setVisible (panelOpen); b.setBounds (tr.removeFromLeft (tw)); tr.removeFromLeft (2); }
+        for (auto& b : tabBtn) { b.setVisible (false); b.setBounds (tr.removeFromLeft (tw)); tr.removeFromLeft (2); }   /* the lane pages are in the INSPECTOR */
     }
     lanePanel->setVisible (panelOpen && tab > 0);
     if (panelOpen && tab > 0) lanePanel->setBounds (p.withTop (tabsH + 12).withBottom (getHeight() - 10));
@@ -457,12 +455,13 @@ void ChannelRack::mouseDown (const MouseEvent& e)
                 if (e.mods.isPopupMenu())
                 {
                     /* right-click: pick the step for the step panel */
-                    selCh = ch; selSt = st;
+                    selCh = ch; selSt = st; s.beatLane = ch;
                     if (! panelOpen) { panelOpen = true; resized(); }
                     repaint();
                     return;
                 }
                 selCh = ch; selSt = st;
+                s.beatLane = ch;
                 if (tab > 0) lanePanel->update();
                 /* left toggles; a drag paints the same value (FL Studio style) */
                 paintValue = e.mods.isPopupMenu() ? 0 : (p.getNote (ch, st) ? 0 : 1);
@@ -572,7 +571,6 @@ void ChannelRack::channelMenu (int ch)
     });
     m.addItem ("Duplicate", s.kit() != nullptr, false, [this, ch] { s.duplicateLane (ch); });
     m.addItem ("Own track (own mixer channel)", s.kit() != nullptr, false, [this, ch] { s.laneToOwnTrack (ch); });
-    m.addItem ("Edit sound", [this, ch] { selectLane (ch); tabBtn[1].onClick(); });
     m.addItem ("Remove channel", [this, ch] { if (auto* c = s.stepClip()) if (c->getChannels().size() > 1) { c->removeChannel (ch); s.changed(); } });
     m.showMenuAsync ({});
 }
@@ -580,6 +578,7 @@ void ChannelRack::channelMenu (int ch)
 void ChannelRack::selectLane (int ch)
 {
     selCh = ch;
+    s.beatLane = ch;
     if (tab > 0) lanePanel->update();
     repaint();
 }

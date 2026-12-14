@@ -9,6 +9,20 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     addAndMakeVisible (top);
     addAndMakeVisible (help);
     addChildComponent (chordBar);
+    addAndMakeVisible (inspector);
+    addAndMakeVisible (devices);
+    inspector.view = [this] { return top.view; };
+    inspector.setView = [this] (int v) { setView (v); };
+    inspector.openSlicer = [this] (const File& f) { SliceDialog::open (session, f); };
+    auto addFx = [this] {
+        auto* t = devices.track ? devices.track() : session.selectedTrack();
+        if (t == nullptr) return;
+        showEffectMenu ([this, t] (const PluginDescription& d) { session.addEffect (*t, d); });
+    };
+    inspector.onAddEffect = addFx;
+    devices.onAddEffect = addFx;
+    devices.onEditKit = [this] { setView (0); };
+    devices.track = [this] { return top.view == 0 && session.beatTrack() != nullptr ? session.beatTrack() : session.selectedTrack(); };
     addChildComponent (beat);
     addChildComponent (track);
     addChildComponent (mix);
@@ -389,6 +403,7 @@ void MainView::setView (int v)
     rig.setVisible (v == 3);
     live.setVisible (v == 4);
     top.repaint();
+    resized();
 }
 
 void MainView::paint (Graphics& g) { g.fillAll (theme::BG); }
@@ -400,6 +415,12 @@ void MainView::resized()
     help.setBounds (r.removeFromBottom (22));
     chordBar.setVisible (chordBarShown);
     if (chordBarShown) chordBar.setBounds (r.removeFromBottom (112));
+    /* the frame: devices along the bottom (not under the mixer, which has its own strips), inspector on the left */
+    const bool dev = devicesShown && top.view != 2 && top.view != 3;
+    devices.setVisible (dev);
+    inspector.setVisible (inspectorShown && top.view != 3);
+    if (inspector.isVisible()) inspector.setBounds (r.removeFromLeft (250));
+    if (dev) devices.setBounds (r.removeFromBottom (190));
     for (Component* c : { (Component*) &beat, (Component*) &track, (Component*) &mix, (Component*) &rig, (Component*) &live })
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
@@ -417,6 +438,8 @@ void MainView::openPalette()
     add ("VIEW", "MIX: the mixer", "F3", [this] { setView (2); });
     add ("VIEW", "LIVE: clips and scenes", "F5", [this] { setView (4); });
     add ("VIEW", "CHORD MODE bar", "F6", [this] { chordBarShown = ! chordBarShown; resized(); });
+    add ("VIEW", "INSPECTOR on / off", "F7", [this] { inspectorShown = ! inspectorShown; resized(); });
+    add ("VIEW", "DEVICES on / off", "F8", [this] { devicesShown = ! devicesShown; resized(); });
     add ("VIEW", "Key editor", "", [this] { setView (1); track.setLower (0); });
     add ("VIEW", "MOD: modulators", "", [this] { setView (1); track.setLower (2); });
     add ("VIEW", "Mastering", "", [this] { setView (2); mix.openMastering (true); });
@@ -479,6 +502,8 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress::F3Key) { setView (2); return true; }
     if (k == KeyPress::F5Key) { setView (4); return true; }
     if (k == KeyPress::F6Key) { chordBarShown = ! chordBarShown; resized(); top.repaint(); return true; }
+    if (k == KeyPress::F7Key) { inspectorShown = ! inspectorShown; resized(); return true; }
+    if (k == KeyPress::F8Key) { devicesShown = ! devicesShown; resized(); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k.getTextCharacter() == 'c' && ! k.getModifiers().isAnyModifierKeyDown()) { session.edit->clickTrackEnabled = ! session.edit->clickTrackEnabled.get(); top.repaint(); return true; }
     if (k.getTextCharacter() == 't' && ! k.getModifiers().isAnyModifierKeyDown()) { top.tap(); return true; }
