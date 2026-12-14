@@ -33,6 +33,7 @@ public:
         engine->getPluginManager().createBuiltInType<VcaGainPlugin>();
         engine->getPluginManager().createBuiltInType<ChordModePlugin>();
         engine->getPluginManager().createBuiltInType<PerformPlugin>();
+        engine->getPluginManager().createBuiltInType<GatePlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--icons")
         {

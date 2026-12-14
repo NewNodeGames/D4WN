@@ -582,7 +582,7 @@ void Session::ensureMastering()
     changed();
 }
 
-bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const PerformPlugin*> (&p) != nullptr || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
+bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const GatePlugin*> (&p) != nullptr || dynamic_cast<const PerformPlugin*> (&p) != nullptr || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
 
 /* ---------------------------------------------------------------------------- channel strip --- */
 static const Identifier stripID ("d4wnStrip"), compTypeID ("d4wnComp"), amountID ("d4wnAmount");
@@ -1907,4 +1907,24 @@ te::Clip* Session::mutateClip (te::Clip& src, int intoScene)
     }
     changed();
     return c;
+}
+
+GatePlugin* Session::gateOf (te::AudioTrack* t) const
+{
+    if (t == nullptr) return nullptr;
+    for (auto* p : t->pluginList.getPlugins()) if (auto* g = dynamic_cast<GatePlugin*> (p)) return g;
+    return nullptr;
+}
+
+/* first in the chain, before the EQ and the compressor; off until switched on */
+GatePlugin* Session::ensureGate (te::AudioTrack& t)
+{
+    if (auto* g = gateOf (&t)) return g;
+    if (auto p = edit->getPluginCache().createNewPlugin (GatePlugin::xmlTypeName, {}))
+    {
+        p->setEnabled (false);
+        t.pluginList.insertPlugin (p, 0, nullptr);
+        return dynamic_cast<GatePlugin*> (p.get());
+    }
+    return nullptr;
 }

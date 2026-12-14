@@ -10,6 +10,7 @@
 #include "Vca.h"
 #include "ChordModePlugin.h"
 #include "PerformPlugin.h"
+#include "Gate.h"
 class MasterPlugin;
 
 class Session : public ChangeBroadcaster
@@ -31,7 +32,9 @@ public:
     te::MidiClip* selectedClip() const;
     void selectClip (te::MidiClip*);
     te::AudioTrack* addTrack (const PluginDescription* instrument);   /* null: the built-in 4OSC synth */
-    void setInstrument (te::AudioTrack&, const PluginDescription*);  /* swap the track's instrument (null: 4OSC) */
+    void setInstrument (te::AudioTrack&, const PluginDescription*);
+    GatePlugin* gateOf (te::AudioTrack*) const;                        /* audio tracks only (voice, guitar): made when first needed */
+    GatePlugin* ensureGate (te::AudioTrack&);  /* swap the track's instrument (null: 4OSC) */
     te::AudioTrack* addAudioTrack();
     /* DAWless: a hardware instrument is a track whose notes go out to a MIDI port and whose sound comes back in
        through an interface input (one insert does both, latency compensated) */

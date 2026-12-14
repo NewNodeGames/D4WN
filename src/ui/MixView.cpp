@@ -197,6 +197,21 @@ public:
             }
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (compType));
         };
+        /* the gate, on tracks that record a mic or a line (voice, guitar) */
+        if (! compact && t != nullptr && ! Session::isInstrumentTrack (*t) && t != s.beatTrack())
+        {
+            addAndMakeVisible (gateOn);
+            addAndMakeVisible (gateThr);
+            gateOn.textHeight = 10.0f;
+            gateOn.isOn = [this] { auto* g = s.gateOf (t); return g != nullptr && g->isEnabled(); };
+            gateOn.onClick = [this] { if (auto* g = s.ensureGate (*t)) g->setEnabled (! g->isEnabled()); repaint(); };
+            gateOn.setTooltip ("GATE: below the threshold the track goes quiet - breaths, room, hiss (opens fast, closes softly)");
+            gateThr.get = [this] { auto* g = s.gateOf (t); return g != nullptr ? g->threshold->getCurrentNormalisedValue() : 0.5f; };
+            gateThr.set = [this] (float v) { if (auto* g = s.ensureGate (*t)) { g->threshold->setNormalisedParameter (v, sendNotification); if (! g->isEnabled()) g->setEnabled (true); } };
+            gateThr.text = [this] { auto* g = s.gateOf (t); return g != nullptr ? String (roundToInt (g->threshold->getCurrentValue())) : String ("-45"); };
+            gateThr.resetTo = 0.5f;
+            gateThr.setTooltip ("Gate threshold: higher = more is cut");
+        }
         compType.setTooltip ("Compressor character: GLUE (bus), DRUMS, SYNTH, VOX/GTR - or duck under another track (drag its name here)");
         compType.light = WARN;
         compType.isOn = [this] { return t != nullptr && s.sidechainOf (*t) != nullptr; };
@@ -272,6 +287,14 @@ public:
             row.removeFromRight (3);
             compOn.setBounds (row.removeFromTop (22).reduced (0, 1));
             compType.setBounds (row.reduced (0, 1));
+            if (gateOn.isVisible())
+            {
+                r.removeFromTop (4);
+                auto grow = r.removeFromTop (32);
+                gateThr.setBounds (grow.removeFromRight (44));
+                grow.removeFromRight (3);
+                gateOn.setBounds (grow.reduced (0, 5));
+            }
             r.removeFromTop (6);
             numSlots = jlimit (1, 8, r.getHeight() / slotH);
             slotTop = r.getY();
@@ -464,10 +487,10 @@ private:
     te::AudioTrack* t;
     int idx;
     bool compact;
-    ArtKnob pan, amount;
+    ArtKnob pan, amount, gateThr { 30.0f, 900u };
     ArtFader fader;
     EqDisplay eq;
-    CapButton mute, solo, compOn, compType;
+    CapButton mute, solo, compOn, compType, gateOn { "GATE", 901u };
     OwnedArray<ArtKnob> sends;
     Rectangle<int> sendRow;
     bool dragHover = false;
