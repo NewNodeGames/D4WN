@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+## 1.0.0
 First release. A free DAW with every SWTD instrument and effect built in, for Windows, Mac and Linux.
 - Arrangement with tools on keys 1-8, arranger and chord lanes, takes and comping, fades, folder tracks and groups.
 - Step racks like FL Studio with pan and pitch per step; clip launcher for live sets.
