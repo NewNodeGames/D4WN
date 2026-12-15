@@ -30,6 +30,12 @@
 - Pushing straight to main while there is no release (no automerge/auto-release yet).
 
 ## Open / next
+**RELEASE 1.0.0 (Tom decided 15.12.: version 1.0.0, own section at the top of the homepage, goes out AFTER Tom's Windows test):**
+1. Actions > release > Run workflow, version 1.0.0 (notes = "## Unreleased" of CHANGES.md; build.yml then attaches Windows zip, Mac .pkg, Linux tar - Mac build verified 15.12., run 49535410757).
+2. When all three files are on the release: mark homepage PR #151 (branch d4wn-release: section #d4wn, img/d4wn.jpg, manuals/d4wn/, announcements/2026-12-d4wn-1.0.0.md) ready and merge it.
+3. Discord post: homepage workflow "Discord post" with announcements/2026-12-d4wn-1.0.0.md.
+Before step 1: fixes from Tom's Windows test; maybe a nicer screenshot for img/d4wn.jpg.
+
 **NEXT SESSION (from 15.12., Tom: "mach den kompletten Rest") - do in this order:**
 1. ROADMAP.md: table up to date (LIVE launcher, MOD, chord/arranger lanes, VCA, folder tracks/groups, takes, fades, step lanes PAN/PITCH, drum racks, IDEA, time machine, track presets, fold, step input = done).
 2. First release prep: automerge.yml + auto-release.yml from SCHALL-RAUM/DRECKSCHLEUDER (0.0.0 guard!), first release with [major] only if Tom wants 1.0.0; Mac build (macos-15, Universal) + .pkg installer; homepage card (Audio-Tools or own category, 200-255 chars) + manual page from docs/MANUAL.md; Discord post in first person, no names. Ask Tom before actually publishing.
