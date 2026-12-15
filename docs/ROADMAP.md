@@ -12,29 +12,30 @@ D4WN: the DAW you make music in until the sun comes up. Free, from SWTDR34MZ, wi
 - **Elektron ideas where they make things faster:** per-step locks and trig conditions (probability, every Nth time) in the step sequencer, one screen per job, few buttons that do a lot.
 - **Things users have asked for for years and still don't have:** a hover help line that says what is under the mouse (Bitwig/Ableton), an arranger/chord track in a pattern DAW (Ableton/FL), plugin scanning that can't crash the app (all of them), honest licensing (Cubase dongle/activation) - D4WN has all of these on its list, the licence is simply: free.
 
-## Three views (in place, v0)
-- **BEAT** (F1): channel rack / step sequencer on top, playlist below, split (FL Studio).
-- **TRACK** (F2): arrangement with track headers, key editor as the lower zone (Cubase).
-- **MIX** (F3): mixer with a fixed **MASTERING** section on the master; STR34M1X is built in when installed.
-- **RIG** (F4): DAWless - W1R3D's device library, each device a hardware track (MIDI out + channel, audio return, latency), clock out per port, import of W1R3D setups.
+## One main view (in place)
+- **TRACK** (F1) is the main view: tool bar (keys 1-8: arrow, range, scissors, glue, eraser, zoom, mute, pencil; SNAP, grid with triplets, Q, COLOUR, FOLLOW, IDEA), arranger, chord lane, groups, takes, automation.
+- **The lower zone has tabs** (Cubase's MixConsole / Editor / Drum Machine ...): MIX, EDIT, DRUMS, SAMPLER, CHORDS, REMOTE, MODS, PLUGIN. Double-click a tab: big.
+- Top bar: TRACK, BEAT, LIVE | MIX. BEAT and MIX open their tab big. **LIVE** (F5) is the clip launcher for the stage.
+- **RIG** (DAWless) stays in the code, hidden until it is ready.
 - **Start screen**: what do you want to make + BEGINNER/PRO, switchable any time.
 - **R3W1ND** button: the last 2 minutes of every input are always kept and turned into clips on demand.
 - **Bug report** button: straight into the Discord forum via a small relay (tools/bug-relay).
 - **Ear protection** on the master: NaN/Inf to silence, DC blocker, brickwall at -3 dBFS (tested).
+- **One look**: the SWTD knob (segment ring), segment faders, flat two-colour buttons everywhere.
 
 ## What we take from the big four
 | From | Feature | Status |
 |---|---|---|
-| FL Studio | Channel rack step sequencer, paint by dragging, 16/32 steps | v0 |
-| FL Studio | Per-step graph lanes: velocity, pan, pitch, gate, **probability**, swing per channel | planned |
-| FL Studio | Pattern clips in the playlist, ghost notes, strum/arp/chop tools in the piano roll | planned |
-| Ableton | **Clip launcher** (session grid with scenes) next to the arrangement, follow actions, launch quantise | planned |
-| Ableton | Warping, groove pool, Link | planned |
-| Bitwig | **Unified modulation**: LFOs/envelopes/macros dropped onto any parameter, also of plugins | planned |
-| Bitwig | Note expressions / native MPE, multi-out instruments set up in one click | planned |
+| FL Studio | Channel rack step sequencer, paint by dragging, 16/32 steps, several drum racks, every drum to its own channel | done |
+| FL Studio | Per-step lanes: velocity, chance, length, pan, pitch; swing per lane; sound locks per step | done |
+| FL Studio | Pattern clips in the playlist, ghost notes, strum/arp/chop tools in the piano roll | partly (pattern clips, ghost notes) |
+| Ableton | **Clip launcher** (LIVE: session grid with scenes) | done |
+| Ableton | Time stretch (alt + clip edge), swing for MIDI clips; groove pool, Link | partly |
+| Bitwig | **Unified modulation** (MODS): LFOs, steps, random, follow onto any parameter, also of plugins | done |
+| Bitwig | Track presets; note expressions / native MPE, multi-out in one click | partly (track presets) |
 | Bitwig | Modular device (FR4NKY as D4WN's Grid) | idea |
-| Cubase | Lower-zone key editor, inspector | v0 (key editor) |
-| Cubase | Chord track, arranger track, track versions, lanes and comping, VCA faders, folder tracks | planned |
+| Cubase | Lower zone with tabs, key editor (fold, step input), inspector, tools 1-8 | done |
+| Cubase | Chord track, arranger track, lanes and comping, VCA faders, groups (folder + channel), fades and clip gain, time machine; track versions | done (track versions open) |
 | Cubase | Expression maps, pitch editing of audio, Control Room (cue mixes, monitoring) | later |
 
 ## The biggest complaints about each, and how D4WN avoids them
@@ -76,13 +77,13 @@ D4WN: the DAW you make music in until the sun comes up. Free, from SWTDR34MZ, wi
 2. **Your mix on your phone** (STR34M1X): scan a QR code, hear the master live on the phone or in the car while you keep working; the phone doubles as a remote.
 3. **Play with your hands** (H4ND): webcam gestures as controller for automation and live tweaks.
 4. **Sounds like …**: drop a reference sound, D4WN finds the closest settings on an SWTD synth (R3PL1C4 / C0PYC4T engine).
-5. **Song time machine**: every change is kept; scrub through the history of a song like a timeline, compare versions A/B, go back to how it sounded yesterday.
+5. **Song time machine**: every save keeps the version before (FILE > Time machine, the last 10). Next: a timeline to scrub and A/B compare.
 
 ## Never again: bugs our plugins had, designed out of D4WN
 - Hang when closing (fonts/images/threads in statics) → shared resources released on shutdown, nothing static with a destructor.
 - First window too big / saved size bigger than the screen → first size max 85 % of the screen, saved size clipped to the screen.
 - GUI load when nothing plays → timers repaint only on change.
 - File dialogs blocking (Cubase) → all dialogs asynchronous.
-- Ear safety: NaN/Inf, DC and runaway feedback → master safety limiter at -3 dBFS before the output (planned, before the first release).
+- Ear safety: NaN/Inf, DC and runaway feedback → master safety limiter at -3 dBFS before the output (in place, tested).
 - Envelope/timing maths with fast approximations → engine maths in double/expf only.
 - Version wrong in file names / title → version from VERSION, shown in the title bar.
