@@ -109,3 +109,4 @@ cmake --build build -j
 1. Tom tests the latest Windows build (D4WN actions, newest run).
 2. Homepage proposal (draft PR #151, branch d4wn-release): "home for the synths" band + section after the plugins - waiting for Tom's yes/no.
 3. Release 1.0.0 only after Tom's test and OK.
+- 15.12. 21:10: RELEASED 1.0.0 (Win zip, Mac pkg, Linux tar). Homepage PR #151 merged (band under hero + section #d4wn after the plugins), Discord post sent (vst channel). release.yml now has actions: write so it can start the tag build itself.
