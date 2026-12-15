@@ -515,10 +515,11 @@ MainView::~MainView()
 void MainView::setView (int v)
 {
     /* one main view: BEAT is a tab under the arrangement (DRUMS); MIX at the top is a room of its own */
-    if (v == 0) { track.openBig (TrackView::drumsT); v = 1; }
+    const bool beatTab = v == 0;
+    if (beatTab) { track.openBig (TrackView::drumsT); v = 1; }
     if (v == 2 && top.view != 2) mixRoom.hold (mix);                       /* the mixer moves into the MIX room ... */
     if (v != 2 && mix.getParentComponent() == &mixRoom) track.adopt (beat, mix);   /* ... and back down */
-    else if (v == 1 && top.view == 1 && (track.lowerTab() == TrackView::drumsT || track.lowerTab() == TrackView::mixT)) track.showTab (TrackView::editT, false);
+    else if (v == 1 && ! beatTab && top.view == 1 && (track.lowerTab() == TrackView::drumsT || track.lowerTab() == TrackView::mixT)) track.showTab (TrackView::editT, false);
     top.view = v;
     track.setVisible (v == 1);
     mixRoom.setVisible (v == 2);

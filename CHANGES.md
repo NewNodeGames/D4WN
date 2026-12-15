@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- BEAT at the top works again when TRACK is open (it opened the drums and closed them in the same click).
 - Fix: D4WN closed right after starting on Windows (the breathing neon asked the master's hidden mute button about a track it doesn't have)
 - A crash now leaves Documents/D4WN/crash.txt with where it happened
 - Plugins one by one, no folder scan: drag a .vst3 (or .component / .lv2) onto D4WN - an instrument gets a new track, dropped on a track it replaces its instrument or adds the effect there; also FILE > Open a plugin file, and SCAN A FOLDER in Find plugins. Loaded plugins are remembered
