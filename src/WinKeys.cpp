@@ -57,3 +57,36 @@ void removePluginSpaceHook()
 void installPluginSpaceHook (std::function<void()>) {}
 void removePluginSpaceHook() {}
 #endif
+
+#ifdef _WIN32
+#include <cstring>
+/* where it crashed, as offsets into the modules - readable later with the PDB the build keeps */
+#include <string>
+#include <cstdio>
+std::string windowsCrashReport (void* info)
+{
+    std::string r;
+    char line[600];
+    auto where = [&line] (void* addr) -> std::string {
+        HMODULE mod = nullptr;
+        char name[MAX_PATH] = {};
+        if (GetModuleHandleExA (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR) addr, &mod) && mod != nullptr)
+        {
+            GetModuleFileNameA (mod, name, MAX_PATH);
+            const char* base = std::strrchr (name, '\\');
+            std::snprintf (line, sizeof (line), "%s+0x%llx", base != nullptr ? base + 1 : name, (unsigned long long) ((char*) addr - (char*) mod));
+            return line;
+        }
+        std::snprintf (line, sizeof (line), "0x%llx", (unsigned long long) addr);
+        return line;
+    };
+    auto* ep = (EXCEPTION_POINTERS*) info;
+    if (ep != nullptr && ep->ExceptionRecord != nullptr)
+        r += "EXCEPTION 0x" + [&] { char b[32]; std::snprintf (b, sizeof (b), "%lx", (unsigned long) ep->ExceptionRecord->ExceptionCode); return std::string (b); }()
+           + " at " + where (ep->ExceptionRecord->ExceptionAddress) + "\n";
+    void* frames[64] = {};
+    const int n = (int) CaptureStackBackTrace (0, 64, frames, nullptr);
+    for (int i = 0; i < n; ++i) r += "  " + std::to_string (i) + ": " + where (frames[i]) + "\n";
+    return r;
+}
+#endif

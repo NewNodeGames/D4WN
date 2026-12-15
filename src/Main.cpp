@@ -12,30 +12,7 @@
 #include "ui/BugReport.h"
 
 #if JUCE_WINDOWS
- #include <windows.h>
- #include <psapi.h>
-/* where it crashed, as offsets into the modules - readable later with the PDB the build keeps */
-static String windowsCrashReport (void* info)
-{
-    String r;
-    auto* ep = (EXCEPTION_POINTERS*) info;
-    auto where = [] (void* addr) {
-        HMODULE mod = nullptr;
-        char name[MAX_PATH] = {};
-        if (GetModuleHandleExA (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR) addr, &mod) && mod != nullptr)
-        {
-            GetModuleFileNameA (mod, name, MAX_PATH);
-            return File (String (name)).getFileName() + "+0x" + String::toHexString ((int64) ((char*) addr - (char*) mod));
-        }
-        return "0x" + String::toHexString ((int64) addr);
-    };
-    if (ep != nullptr && ep->ExceptionRecord != nullptr)
-        r << "EXCEPTION 0x" << String::toHexString ((int64) ep->ExceptionRecord->ExceptionCode) << " at " << where (ep->ExceptionRecord->ExceptionAddress) << newLine;
-    void* frames[64] = {};
-    const int n = (int) CaptureStackBackTrace (0, 64, frames, nullptr);
-    for (int i = 0; i < n; ++i) r << "  " << i << ": " << where (frames[i]) << newLine;
-    return r;
-}
+std::string windowsCrashReport (void* exceptionPointers);   /* WinKeys.cpp */
 #endif
 
 File logFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("d4wn.log"); }
@@ -65,7 +42,7 @@ public:
         SystemStats::setApplicationCrashHandler ([] (void* info) {
             String report = "CRASH " + String (DAW_VERSION) + "\n";
            #if JUCE_WINDOWS
-            report << windowsCrashReport (info);
+            report << String (windowsCrashReport (info));
            #else
             ignoreUnused (info);
            #endif
