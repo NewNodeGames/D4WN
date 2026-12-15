@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- New: one main view - TRACK on top, everything else as tabs under it: MIX, EDIT, DRUMS, SAMPLER, CHORDS, REMOTE, MODS (double-click a tab: big); BEAT and MIX are no longer separate screens, F2 / F3 / F6 open their tabs
+- New: SAMPLER tab - the selected drum lane's sample, shape and playing, big; REMOTE tab - the controller, the last message it sent, what its 8 knobs do on this track, LEARN, find again, teach the knobs
 - New: groups - tracks go into a group with its own mixer channel (fader, pan, M/S, effects for the whole group); the group row opens and closes and shows its tracks' clips when closed
 - New: one knob for all of D4WN - the SWTD knob from the plugins, a ring of segments with a dot and a pointer; pan and detune light from the middle
 - New: the tool bar above the arrangement, keys 1-8 like Cubase - arrow, range, scissors, glue, eraser, zoom, mute, pencil; Esc goes back to the arrow

@@ -356,6 +356,9 @@ private:
     int lane = 0;
     /* the step panel on the right (Elektron/HERZRASEN style): everything about one step, with room for knobs */
     CapButton panelBtn { "PANEL", 50 }, playlistBtn { "PLAYLIST", 51 }, clearStep { "CLEAR STEP", 52 };
+public:
+    void hidePlaylistButton() { playlistBtn.setVisible (false); }
+private:
     ArtKnob stepVel { 52.0f, 61 }, stepChance { 52.0f, 62 }, stepLen { 52.0f, 63 };
     OwnedArray<ArtKnob> lockKnobs;                     /* 9 per page: the instrument's knobs, locked per step */
     CapButton kitBtn { "KIT", 53 }, pagePrev { "<", 54 }, pageNext { ">", 55 };
@@ -589,6 +592,8 @@ private:
     bool hasDockable() const;
 public:
     void setPluginMode (bool);
+    /* in TRACK's DRUMS tab: the arrangement is right above, so no playlist of its own */
+    void embed() { showPlaylist = false; playlist.setVisible (false); bar.setVisible (false); rack.onTogglePlaylist = nullptr; rack.hidePlaylistButton(); resized(); }
 private:
     void changeListenerCallback (ChangeBroadcaster*) override;
     StretchableLayoutManager layout;
@@ -663,7 +668,11 @@ public:
     TrackView (Session&, Host&);
     void paint (Graphics&) override;
     void resized() override;
-    void setLower (int which);           /* 0 editor, 1 mixer, 2 mod, 3 plugin, -1 closed */
+    /* the lower zone (Cubase's MixConsole / Editor / Drum Machine ... tabs): everything under the arrangement */
+    enum { editT = 0, mixT, modsT, pluginT, drumsT, samplerT, chordsT, remoteT };
+    void setLower (int which);           /* -1 closed */
+    int lowerTab() const { return lower; }
+    void adopt (Component& drums, MixView& mix);   /* MainView's beat rack and its full mixer live down here */
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
     void closePlugin();
     void setTool (int t) { arrange.setTool (t); }
@@ -685,8 +694,15 @@ private:
     DockedPlugin docked;
     CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 };
     PianoRoll keys;
-    MixView mixer;
-    CapButton editorTab { "EDITOR", 81 }, mixerTab { "MIXER", 82 }, modTab { "MOD", 85 }, zoneTab { "INSTRUMENTS", 84 };
+    Component* drumsC = nullptr;
+    MixView* mixC = nullptr;
+    std::unique_ptr<Component> samplerC, chordsC, remoteC;
+    CapButton mixTab { "MIX", 82 }, editorTab { "EDIT", 81 }, drumsTab { "DRUMS", 88 }, samplerTab { "SAMPLER", 89 },
+              chordsTab { "CHORDS", 90 }, remoteTab { "REMOTE", 94 }, modTab { "MODS", 85 }, zoneTab { "INSTRUMENTS", 84 };
+    Component* lowerComp (int which) const;
+    void tabClick (int which);
+    int lastTab = -1; uint32 lastTabAt = 0;
+    bool maxed = false;                  /* double-click a tab: the lower zone almost fills the screen */
     ModView mods;
     InstrumentZone zone;
     bool zoneOpen = true;
@@ -742,6 +758,7 @@ public:
     void resized() override;
     bool keyPressed (const KeyPress&) override;
     void setView (int);
+    void toggleChords() { if (top.view == 1 && track.lowerTab() == TrackView::chordsT) track.setLower (-1); else { setView (1); track.setLower (TrackView::chordsT); } top.repaint(); }
     void showInstrumentMenu (std::function<void (const PluginDescription*)>) override;
     void showEffectMenu (std::function<void (const PluginDescription&)>) override;
 

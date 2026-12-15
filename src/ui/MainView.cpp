@@ -32,18 +32,18 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
         setView (1);
         return true;
     };
-    devices.track = [this] { return top.view == 0 && session.beatTrack() != nullptr ? session.beatTrack() : session.selectedTrack(); };
-    addChildComponent (beat);
+    devices.track = [this] { return track.lowerTab() == TrackView::drumsT && session.beatTrack() != nullptr ? session.beatTrack() : session.selectedTrack(); };
     addChildComponent (track);
-    addChildComponent (mix);
+    beat.embed();
+    track.adopt (beat, mix);
     addChildComponent (rig);
     addChildComponent (live);
     top.onView = [this] (int v) { setView (v); };
     top.onPlugins = [this] { scanPlugins(); };
     top.onSettings = [this] { audioSettings(); };
     top.onBug = [this] { reportBug(); };
-    top.onChords = [this] { chordBarShown = ! chordBarShown; resized(); };
-    top.chordsShown = [this] { return chordBarShown; };
+    top.onChords = [this] { toggleChords(); };
+    top.chordsShown = [this] { return top.view == 1 && track.lowerTab() == TrackView::chordsT; };
     top.onSave = [this] { saveSong (false); };
     top.onSaveAs = [this] { saveSong (true); };
     top.onExport = [this] (bool stems) { exportDialog (stems); };
@@ -408,10 +408,10 @@ MainView::~MainView()
 
 void MainView::setView (int v)
 {
+    /* one main view: BEAT and MIX are tabs under the arrangement (DRUMS, MIX) */
+    if (v == 0 || v == 2) { track.setLower (v == 0 ? TrackView::drumsT : TrackView::mixT); v = 1; }
     top.view = v;
-    beat.setVisible (v == 0);
     track.setVisible (v == 1);
-    mix.setVisible (v == 2);
     rig.setVisible (v == 3);
     live.setVisible (v == 4);
     top.repaint();
@@ -428,12 +428,12 @@ void MainView::resized()
     chordBar.setVisible (chordBarShown);
     if (chordBarShown) chordBar.setBounds (r.removeFromBottom (112));
     /* the frame: devices along the bottom (not under the mixer, which has its own strips), inspector on the left */
-    const bool dev = devicesShown && top.view != 2 && top.view != 3;
+    const bool dev = devicesShown && top.view == 1 && track.lowerTab() != TrackView::mixT;
     devices.setVisible (dev);
     inspector.setVisible (inspectorShown && top.view != 3);
     if (inspector.isVisible()) inspector.setBounds (r.removeFromLeft (250));
     if (dev) devices.setBounds (r.removeFromBottom (190));
-    for (Component* c : { (Component*) &beat, (Component*) &track, (Component*) &mix, (Component*) &rig, (Component*) &live })
+    for (Component* c : { (Component*) &track, (Component*) &rig, (Component*) &live })
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
     if (bugCard) bugCard->setBounds (getLocalBounds());
@@ -449,7 +449,7 @@ void MainView::openPalette()
     add ("VIEW", "TRACK: arrangement", "F1", [this] { setView (1); });
     add ("VIEW", "MIX: the mixer", "F3", [this] { setView (2); });
     add ("VIEW", "LIVE: clips and scenes", "F5", [this] { setView (4); });
-    add ("VIEW", "CHORD MODE bar", "F6", [this] { chordBarShown = ! chordBarShown; resized(); });
+    add ("VIEW", "CHORD MODE bar", "F6", [this] { toggleChords(); });
     add ("VIEW", "INSPECTOR on / off", "F7", [this] { inspectorShown = ! inspectorShown; resized(); });
     add ("VIEW", "DEVICES on / off", "F8", [this] { devicesShown = ! devicesShown; resized(); });
     add ("VIEW", "Key editor", "", [this] { setView (1); track.setLower (0); });
@@ -482,10 +482,10 @@ void MainView::openPalette()
     add ("TRACK", "Bounce the selected track to audio", "", [this] { if (auto* t = session.selectedTrack()) session.bounceInPlace (*t); });
     add ("TRACK", "PUMP on all synth tracks", "", [this] { if (auto* t = session.selectedTrack()) session.pumpAllLike (*t); });
     add ("TRACK", "PUMP off everywhere", "", [this] { session.pumpAllOff(); });
-    add ("CHORDS", "CHORD MODE on / off", "", [this] { session.setChordMode (! session.chordModeOn()); chordBarShown = true; resized(); });
+    add ("CHORDS", "CHORD MODE on / off", "", [this] { session.setChordMode (! session.chordModeOn()); setView (1); track.setLower (TrackView::chordsT); });
     for (auto& set : chordmode::builtInSets())
         if (! set.hidden)
-            add ("CHORDS", "Chord set: " + String (set.name), "", [this, set] { chordmode::Shared::get().setSet (set); chordBarShown = true; resized(); session.changed(); });
+            add ("CHORDS", "Chord set: " + String (set.name), "", [this, set] { chordmode::Shared::get().setSet (set); setView (1); track.setLower (TrackView::chordsT); session.changed(); });
     for (auto& d : session.swtdInstruments()) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { session.addTrack (&d); });
     for (auto& d : session.otherInstruments()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { session.addTrack (&d); });
     add ("INSTRUMENT", "New track: 4OSC", "", [this] { session.addTrack (nullptr); });
@@ -516,7 +516,7 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress::F2Key) { setView (0); return true; }
     if (k == KeyPress::F3Key) { setView (2); return true; }
     if (k == KeyPress::F5Key) { setView (4); return true; }
-    if (k == KeyPress::F6Key) { chordBarShown = ! chordBarShown; resized(); top.repaint(); return true; }
+    if (k == KeyPress::F6Key) { toggleChords(); return true; }
     if (k == KeyPress (KeyPress::escapeKey, ModifierKeys::shiftModifier, 0)) { session.panic(); return true; }
     if (k == KeyPress ('l', 0, 0)) { session.startKnobLearn(); return true; }
     /* the tools 1-8 like Cubase, in TRACK */

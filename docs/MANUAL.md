@@ -96,6 +96,12 @@ Right-click the group: rename, colour, ungroup (the tracks stay).
 
 **PRE** next to REC: the count-in before recording. Click: on / off, right-click: 1 beat to 2 bars.
 
+**One main view.** TRACK is always on top; under it the lower zone has tabs (like Cubase's MixConsole / Editor /
+Drum Machine ...): **MIX** (the faders, F3), **EDIT** (the notes of a clip), **DRUMS** (the step sequencer, F2),
+**SAMPLER** (the selected drum lane's sample: start, end, fades, tune, filter, slicing), **CHORDS** (CHORD MODE, F6),
+**REMOTE** (your controller, its 8 knobs, LEARN) and **MODS**. Click a tab: open, click again: closed, double-click:
+big. LIVE stays apart, for the stage.
+
 Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,
 right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **INSTRUMENTS** and **EFFECTS** as icons. Click: a new track / onto the selected track; drag onto a track. Right-click a plugin: favourite, add to your own folders (BASS, PADS ...), hide it. Every plugin menu shows your folders first.
 

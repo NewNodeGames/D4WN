@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Views.h"
 #include "InstrumentIcons.h"
+#include "LaneEdit.h"
 
 void openPluginWindow (te::Plugin& p)
 {
@@ -2045,7 +2046,125 @@ void PianoRoll::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 }
 
 /* ============================================================================ TrackView === */
-TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), mixer (s, h, true), mods (s), zone (s)
+/* SAMPLER tab: the selected drum lane's sample, its shape and how it plays (the same pages as the inspector, big) */
+namespace
+{
+struct SamplerTab : Component, private ChangeListener
+{
+    explicit SamplerTab (Session& se) : s (se), lanes (se)
+    {
+        addAndMakeVisible (lanes);
+        lanes.lane = [this] { return s.beatLane; };
+        lanes.onLoad = [this] {
+            auto fc = std::make_shared<FileChooser> ("Load a sample", File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
+            fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, fc] (const FileChooser& f) {
+                auto file = f.getResult();
+                auto* sc = s.stepClip();
+                auto* k = s.ensureKit();
+                auto* ch = sc != nullptr ? sc->getChannels()[s.beatLane] : nullptr;
+                if (! file.existsAsFile() || k == nullptr || ch == nullptr) return;
+                k->removePad (ch->noteNumber.get());
+                k->setPadFile (ch->noteNumber.get(), file);
+                ch->name = file.getFileNameWithoutExtension();
+                s.changed();
+            });
+        };
+        lanes.onSlice = [this] (const File& f) { SliceDialog::open (s, f); };
+        const char* names[3] = { "SAMPLE", "SHAPE", "PLAY" };
+        for (int i = 0; i < 3; ++i)
+        {
+            auto& b = pages[i];
+            b.text = names[i];
+            b.textHeight = 11.0f;
+            addAndMakeVisible (b);
+            b.isOn = [this, i] { return lanes.page == i + 1; };
+            b.onClick = [this, i] { lanes.page = i + 1; lanes.update(); for (auto& x : pages) x.repaint(); };
+        }
+        s.addChangeListener (this);
+    }
+    ~SamplerTab() override { s.removeChangeListener (this); }
+    void changeListenerCallback (ChangeBroadcaster*) override { if (isVisible()) { lanes.update(); repaint(); } }
+    void visibilityChanged() override { if (isVisible()) lanes.update(); }
+    void paint (Graphics& g) override
+    {
+        g.fillAll (theme::BG);
+        if (s.kit() == nullptr || s.stepClip() == nullptr)
+            theme::print (g, "No drum lanes yet: open DRUMS and press + CHANNEL, or drop a sample there", getLocalBounds().toFloat(), Justification::centred, 13.0f, theme::DIM);
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (10, 6);
+        auto top = r.removeFromTop (28);
+        for (auto& b : pages) { b.setBounds (top.removeFromLeft (96)); top.removeFromLeft (4); }
+        r.removeFromTop (6);
+        lanes.setBounds (r);
+        lanes.setVisible (s.kit() != nullptr && s.stepClip() != nullptr);
+    }
+    Session& s;
+    LanePanel lanes;
+    CapButton pages[3] { { "", 301 }, { "", 302 }, { "", 303 } };
+};
+
+/* REMOTE tab: the controller - found or not, the last thing it sent, what its 8 knobs drive on this track, LEARN */
+struct RemoteTab : Component, private Timer
+{
+    explicit RemoteTab (Session& se) : s (se)
+    {
+        for (auto* b : { &learn, &forget, &rescan, &relearn }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+        learn.onClick = [this] { s.startKnobLearn(); };
+        learn.setTooltip ("LEARN (L): move a knob in a plugin, then turn a controller knob - that knob drives it on this track");
+        forget.onClick = [this] { s.forgetLearnedKnobs(); repaint(); };
+        forget.setTooltip ("This track's knobs go back to following the selection");
+        rescan.onClick = [this] { s.surfaceScan(); repaint(); };
+        rescan.setTooltip ("Look for the controller again (plugged in after D4WN started)");
+        relearn.onClick = [this] { s.surfaceRelearn(); repaint(); };
+        relearn.setTooltip ("Teach D4WN your controller's knobs again: turn knob 1, then 2 ... 8");
+        startTimerHz (8);
+    }
+    void timerCallback() override { if (isShowing()) repaint(); }
+    void paint (Graphics& g) override
+    {
+        using namespace theme;
+        g.fillAll (BG);
+        auto r = getLocalBounds().reduced (14, 10);
+        r.removeFromTop (36);
+        auto& sf = surface::Shared::get();
+        const bool found = s.surfaceName.isNotEmpty();
+        print (g, found ? s.surfaceName : String ("No controller found"), r.removeFromTop (26).toFloat(), Justification::centredLeft, 17.0f, found ? GLOW : DIM);
+        const int msg = sf.monMsg.load();
+        print (g, sf.monCount.load() > 0 ? "LAST: " + String::toHexString ((msg >> 16) & 0xff).toUpperCase() + " " + String ((msg >> 8) & 0x7f) + " " + String (msg & 0x7f)
+                                         : String ("LAST: nothing received yet"),
+               r.removeFromTop (20).toFloat(), Justification::centredLeft, 11.5f, DIM);
+        r.removeFromTop (10);
+        auto* t = s.selectedTrack();
+        print (g, t != nullptr ? "THE 8 KNOBS ON " + t->getName().toUpperCase() : String ("THE 8 KNOBS"), r.removeFromTop (20).toFloat(), Justification::centredLeft, 11.0f, TEXT);
+        const int cw = jmax (120, r.getWidth() / 4);
+        for (int i = 0; i < 8; ++i)
+        {
+            auto cell = Rectangle<int> (r.getX() + (i % 4) * cw, r.getY() + (i / 4) * 48, cw - 8, 42).toFloat();
+            g.setColour (Colour (0xff15171b)); g.fillRoundedRectangle (cell, 5);
+            const String learned = t != nullptr ? t->state.getProperty ("d4wnKnob" + String (i)).toString() : String();
+            const int v = sf.knobValue[(size_t) i].load();
+            g.setColour (GLOW.withAlpha (0.8f)); g.fillRect (cell.removeFromBottom (3).withWidth (cell.getWidth() * jlimit (0, 127, v) / 127.0f));
+            print (g, String (i + 1), cell.removeFromLeft (26), Justification::centred, 14.0f, GLOW);
+            print (g, learned.isNotEmpty() ? "LEARNED: " + learned.fromFirstOccurrenceOf ("|", false, false) : String ("follows the selection"),
+                   cell.reduced (4, 0), Justification::centredLeft, 10.5f, learned.isNotEmpty() ? TEXT : DIM);
+        }
+    }
+    void resized() override
+    {
+        auto top = getLocalBounds().reduced (14, 10).removeFromTop (28);
+        for (auto* b : { &learn, &forget, &rescan, &relearn }) { b->setBounds (top.removeFromLeft (b == &relearn ? 170 : 130)); top.removeFromLeft (6); }
+    }
+    Session& s;
+    CapButton learn { "LEARN", 311 }, forget { "FORGET KNOBS", 312 }, rescan { "FIND AGAIN", 313 }, relearn { "TEACH THE KNOBS", 314 };
+};
+}
+
+static std::unique_ptr<Component> makeSamplerTab (Session& s) { return std::make_unique<SamplerTab> (s); }
+static std::unique_ptr<Component> makeRemoteTab (Session& s) { return std::make_unique<RemoteTab> (s); }
+
+TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), mods (s), zone (s)
 {
     addAndMakeVisible (arrange);
     addAndMakeVisible (tools);
@@ -2057,25 +2176,33 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     zoneTab.onClick = [this] { zoneOpen = ! zoneOpen; zone.setVisible (zoneOpen); resized(); repaint(); };
     zoneTab.setTooltip ("The instruments on the right: click one for a new track, drag it onto a track to swap");
     addAndMakeVisible (keys);
-    addChildComponent (mixer);
     addChildComponent (mods);
-    addAndMakeVisible (modTab);
-    modTab.textHeight = 11.0f;
-    modTab.isOn = [this] { return lower == 2; };
-    modTab.onClick = [this] { setLower (lower == 2 ? -1 : 2); };
-    modTab.setTooltip ("MOD in the lower zone: LFOs, steps, random, follow and keys that move any knob (like Bitwig)");
     addAndMakeVisible (bar);
-    for (auto* b : { &editorTab, &mixerTab }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
-    editorTab.isOn = [this] { return lower == 0; };
-    mixerTab.isOn  = [this] { return lower == 1; };
-    editorTab.onClick = [this] { setLower (lower == 0 ? -1 : 0); };
-    mixerTab.onClick  = [this] { setLower (lower == 1 ? -1 : 1); };
-    editorTab.setTooltip ("Key editor in the lower zone (click again: close)");
+    samplerC = makeSamplerTab (s);
+    chordsC = std::make_unique<ChordBar> (s);
+    remoteC = makeRemoteTab (s);
+    for (auto* c : { samplerC.get(), chordsC.get(), remoteC.get() }) addChildComponent (c);
+    const std::pair<CapButton*, int> tabs[] = { { &mixTab, mixT }, { &editorTab, editT }, { &drumsTab, drumsT }, { &samplerTab, samplerT },
+                                                { &chordsTab, chordsT }, { &remoteTab, remoteT }, { &modTab, modsT } };
+    for (auto& [b, w] : tabs)
+    {
+        addAndMakeVisible (b);
+        b->textHeight = 11.0f;
+        b->isOn = [this, w = w] { return lower == w; };
+        b->onClick = [this, w = w] { tabClick (w); };
+    }
+    mixTab.setTooltip ("MIX: the faders (F3)  |  double-click: big");
+    editorTab.setTooltip ("EDIT: the notes of the selected clip  |  double-click: big");
+    drumsTab.setTooltip ("DRUMS: the step sequencer of the beat (F2)  |  double-click: big");
+    samplerTab.setTooltip ("SAMPLER: the selected drum lane's sample - start, end, fades, tune, filter, slicing");
+    chordsTab.setTooltip ("CHORDS: one finger plays a chord, the melody always fits (F6)");
+    remoteTab.setTooltip ("REMOTE: your controller - what it is, what its knobs do, LEARN");
+    modTab.setTooltip ("MODS: LFOs, steps, random, follow and keys that move any knob (like Bitwig)");
     addChildComponent (docked);
     docked.onGone = [this] { closePlugin(); };
     for (auto* b : { &plugTab, &popOut }) { addChildComponent (b); b->textHeight = 11.0f; }
-    plugTab.isOn = [this] { return lower == 3; };
-    plugTab.onClick = [this] { setLower (lower == 3 ? -1 : 3); };
+    plugTab.isOn = [this] { return lower == pluginT; };
+    plugTab.onClick = [this] { tabClick (pluginT); };
     plugTab.setTooltip ("The plugin opened last, here in the lower zone (SETUP: plugins in their own window)");
     popOut.setTooltip ("Take this plugin out into a window of its own (e.g. for a second screen)");
     popOut.onClick = [this] {
@@ -2085,23 +2212,61 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
         setLower (0);
         if (p != nullptr) p->showWindowExplicitly();
     };
-    mixerTab.setTooltip ("Mixer in the lower zone, while you keep the arrangement in view (click again: close)");
     layout.setItemLayout (0, 120, -1.0, -0.55);
     layout.setItemLayout (1, 6, 6, 6);
     layout.setItemLayout (2, 120, -1.0, -0.45);
 }
 
+Component* TrackView::lowerComp (int which) const
+{
+    switch (which)
+    {
+        case editT:    return (Component*) &keys;
+        case mixT:     return mixC;
+        case modsT:    return (Component*) &mods;
+        case pluginT:  return (Component*) &docked;
+        case drumsT:   return drumsC;
+        case samplerT: return samplerC.get();
+        case chordsT:  return chordsC.get();
+        case remoteT:  return remoteC.get();
+        default:       return nullptr;
+    }
+}
+
+void TrackView::adopt (Component& drums, MixView& mix)
+{
+    drumsC = &drums; mixC = &mix;
+    addChildComponent (drums);
+    addChildComponent (mix);
+    setLower (lower);
+}
+
+void TrackView::tabClick (int which)
+{
+    const auto now = Time::getMillisecondCounter();
+    if (which == lastTab && now - lastTabAt < 400)
+    {
+        maxed = ! maxed;
+        lastTab = -1;
+        setLower (which);
+        return;
+    }
+    lastTab = which; lastTabAt = now;
+    setLower (lower == which ? -1 : which);
+}
+
 void TrackView::setLower (int which)
 {
     lower = which;
-    keys.setVisible (which == 0);
-    mixer.setVisible (which == 1);
-    mods.setVisible (which == 2);
-    docked.setVisible (which == 3);
-    popOut.setVisible (which == 3 && docked.shown() != nullptr);
-    if (which != 3 && docked.shown() == nullptr) plugTab.setVisible (false);
+    for (int w = editT; w <= remoteT; ++w)
+        if (auto* c = lowerComp (w)) c->setVisible (w == which);
+    popOut.setVisible (which == pluginT && docked.shown() != nullptr);
+    if (which != pluginT && docked.shown() == nullptr) plugTab.setVisible (false);
     bar.setVisible (which >= 0);
-    editorTab.repaint(); mixerTab.repaint(); plugTab.repaint();
+    if (which < 0) maxed = false;
+    layout.setItemLayout (0, maxed ? 70 : 120, -1.0, maxed ? -0.12 : -0.55);
+    layout.setItemLayout (2, 120, -1.0, maxed ? -0.88 : -0.45);
+    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &plugTab }) b->repaint();
     resized();
 }
 
@@ -2116,20 +2281,21 @@ void TrackView::resized()
     auto r = getLocalBounds();
     tools.setBounds (r.removeFromTop (34));
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
-    editorTab.setBounds (tabs.removeFromLeft (84));
-    tabs.removeFromLeft (6);
-    mixerTab.setBounds (tabs.removeFromLeft (84));
-    tabs.removeFromLeft (6);
-    modTab.setBounds (tabs.removeFromLeft (84));
-    tabs.removeFromLeft (6);
+    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab })
+    {
+        b->setBounds (tabs.removeFromLeft (b == &samplerTab || b == &chordsTab || b == &remoteTab ? 88 : 74));
+        tabs.removeFromLeft (4);
+    }
+    tabs.removeFromLeft (8);
     plugTab.setBounds (tabs.removeFromLeft (jmin (200, 30 + (int) plugTab.text.length() * 8)));
     tabs.removeFromLeft (6);
     popOut.setBounds (tabs.removeFromLeft (110));
     zoneTab.setBounds (tabs.removeFromRight (110));
     if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     if (lower < 0) { arrange.setBounds (r); return; }
-    Component* lowerComp = lower == 0 ? (Component*) &keys : lower == 1 ? (Component*) &mixer : lower == 3 ? (Component*) &docked : (Component*) &mods;
-    Component* comps[] = { &arrange, &bar, lowerComp };
+    auto* lc = lowerComp (lower);
+    if (lc == nullptr) { arrange.setBounds (r); return; }
+    Component* comps[] = { &arrange, &bar, lc };
     layout.layOutComponents (comps, 3, r.getX(), r.getY(), r.getWidth(), r.getHeight(), true, true);
 }
 
