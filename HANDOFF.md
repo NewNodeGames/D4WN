@@ -62,4 +62,5 @@ cmake --build build -j
 - Not testable here (Windows/hardware): docked VST editors, Space hook, Launchkey LEARN with PROBLEM 6.
 - Next ideas: undo for kit knob edits, notes in the inspector, run the self-tests in CI, sample-accurate swing test.
 - 14.12. midnight: kit edits undoable (KitPlugin::um, Watch listener refreshes on any state change), inspector NOTES mode (Session::noteSelection), app self-tests in ctest (app_roundtrip, app_learn; Linux with xvfb, fail the build on errors).
+- 15.12. morning: lifetime audit - every UI part that holds song pointers lets go in Session::beforeSongChange (MixView, ModView, Inspector::forget, DeviceStrip::forget, Session::releaseSongPointers); MixStrip holds Track::Ptr + meter plugin Ptr, drops a replaced playback context; PianoRoll::prune clears drag/bandToggle/bandBase; Session::focusKnobs is a ReferenceCountedArray. Audio: never restarted by D4WN itself (the old auto-restart likely upset an RME driver resetting after a buffer change). Test runs may start beside a running D4WN (moreThanOneInstanceAllowed for --shot/--export/--render).
 

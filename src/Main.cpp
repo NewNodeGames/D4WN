@@ -457,6 +457,10 @@ private:
                 expect (ok && c2 != nullptr && c2->getChannels().size() == 8 && pads == 8 && sounding == 8, "slice + save + open: 8 lanes with sound");
                 expect (k2 != nullptr && std::abs (k2->knob (37, kit::TUNE) - 0.6f) < 0.01f, "a kit knob survives save + open");
                 expect (inLib.existsAsFile(), "the sample is kept in D4WN/Samples");
+                /* a track deleted while the mixer, inspector and devices show it, then the views tick: no crash */
+                if (auto* doomed = v.session.tracks()[1]) { v.session.selectTrack (doomed); v.session.deleteTrack (doomed); }
+                for (int i = 0; i < 5; ++i) { MessageManager::getInstance()->runDispatchLoopUntil (60); v.session.surfaceTick(); }
+                std::printf ("delete: %d tracks left, views alive\n", v.session.tracks().size());
                 /* undo: a knob turned, Ctrl+Z, back where it was */
                 if (k2 != nullptr)
                 {

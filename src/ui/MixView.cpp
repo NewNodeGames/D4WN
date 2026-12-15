@@ -236,22 +236,31 @@ public:
         amount.resetTo = 0.3f;
         amount.setTooltip ("How much it compresses (make-up gain follows)");
         if (t != nullptr) { const Colour c = s.colourOf (*t); eq.light = c; fader.light = c; pan.light = c; amount.light = c; }
+        keepTrack = t;
         attach();
     }
 
     ~MixStrip() override { detach(); }
 
+    /* the meter's source is held while attached: a track or its meter plugin deleted meanwhile stays valid until
+       the strip lets go. The master meter lives in the playback context, which the engine rebuilds when the
+       audio interface changes: then the old one is simply dropped (it took its clients with it) */
     void attach()
     {
         detach();
-        if (t != nullptr) { if (auto* lm = t->getLevelMeterPlugin()) measurer = &lm->measurer; }
-        else if (auto* ctx = s.edit->getCurrentPlaybackContext()) measurer = &ctx->masterLevels;
+        if (t != nullptr) { if (auto* lm = t->getLevelMeterPlugin()) { meterPlug = lm; measurer = &lm->measurer; } }
+        else if (auto* ctx = s.edit->getCurrentPlaybackContext()) { context = ctx; measurer = &ctx->masterLevels; }
         if (measurer != nullptr) measurer->addClient (client);
     }
-    void detach() { if (measurer != nullptr) measurer->removeClient (client); measurer = nullptr; }
+    void detach()
+    {
+        if (measurer != nullptr && (t != nullptr || context == s.edit->getCurrentPlaybackContext())) measurer->removeClient (client);
+        measurer = nullptr; meterPlug = nullptr; context = nullptr;
+    }
 
     void tick()
     {
+        if (t == nullptr && measurer != nullptr && context != s.edit->getCurrentPlaybackContext()) { measurer = nullptr; context = nullptr; }
         if (measurer == nullptr && t == nullptr) attach();
         for (int c = 0; c < 2; ++c)
         {
@@ -557,6 +566,9 @@ private:
     bool hasSends() const { return t != nullptr && ! Session::isReturnTrack (*t); }
     te::LevelMeasurer::Client client;
     te::LevelMeasurer* measurer = nullptr;
+    te::Plugin::Ptr meterPlug;                 /* keeps a track's meter alive while attached */
+    te::EditPlaybackContext* context = nullptr;
+    te::Track::Ptr keepTrack;                  /* the track stays valid while this strip shows it */
     float level[2] = { -100.0f, -100.0f }, peak = -100.0f, shown[3] = { 1, 1, 1 };
     int peakHold = 0;
     static constexpr int slotH = 20;

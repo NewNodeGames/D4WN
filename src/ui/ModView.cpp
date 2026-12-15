@@ -251,6 +251,7 @@ ModView::ModView (Session& se) : s (se)
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (false, true);
     s.addChangeListener (this);
+    s.beforeSongChange.push_back ([this] { cards.clear(); });   /* the cards hold the old song's modifiers */
     rebuild();
 }
 

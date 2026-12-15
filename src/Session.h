@@ -253,17 +253,18 @@ public:
     void nextRender();
     te::Renderer::Parameters renderParams (const File&, bool master);
     String focusSig;
-    Array<te::AutomatableParameter*> focusKnobs;
+    ReferenceCountedArray<te::AutomatableParameter> focusKnobs;   /* held: a plugin removed meanwhile stays valid */
 public:
     /* LEARN: a knob in a plugin + a knob on the controller = they belong together (saved with the track) */
     void startKnobLearn (te::Plugin* p = nullptr, te::AutomatableParameter* known = nullptr);
     void forgetLearnedKnobs();
-    void panic();                                                     /* every note off, everywhere, now */
+    void panic();
+    void releaseSongPointers();                                                     /* every note off, everywhere, now */
     bool knobLearning() const { return knobLearn; }
 private:
     bool knobLearn = false;
-    std::vector<std::pair<te::AutomatableParameter*, float>> learnSnap;
-    te::AutomatableParameter* learnParam = nullptr;
+    std::vector<std::pair<te::AutomatableParameter::Ptr, float>> learnSnap;
+    te::AutomatableParameter::Ptr learnParam;
     int learnSlot = -1, grabNow = -1;   /* the knob just learned takes over at once */
 public:
     std::array<bool, 8> pickedUp {};

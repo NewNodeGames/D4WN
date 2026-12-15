@@ -1101,9 +1101,12 @@ void PianoRoll::changeListenerCallback (ChangeBroadcaster*)
 void PianoRoll::prune()
 {
     auto* c = s.selectedClip();
-    if (c == nullptr) { sel.clear(); return; }
+    if (c == nullptr) { sel.clear(); bandBase.clear(); drag = nullptr; bandToggle = nullptr; return; }
     auto& notes = c->getSequence().getNotes();
     sel.removeIf ([&notes] (te::MidiNote* n) { return ! notes.contains (n); });
+    bandBase.removeIf ([&notes] (te::MidiNote* n) { return ! notes.contains (n); });
+    if (drag != nullptr && ! notes.contains (drag)) drag = nullptr;
+    if (bandToggle != nullptr && ! notes.contains (bandToggle)) bandToggle = nullptr;
 }
 
 void PianoRoll::fitToClip()

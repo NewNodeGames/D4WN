@@ -126,6 +126,7 @@ void Session::newSong()
 {
     if (edit != nullptr) edit->getTransport().stop (false, true);
     for (auto& f : beforeSongChange) f();
+    releaseSongPointers();
     edit.reset();
     file = songsFolder().getChildFile ("Untitled.d4wn");
     edit = te::createEmptyEdit (engine, file);
@@ -144,6 +145,7 @@ bool Session::load (const File& f)
     if (loaded == nullptr) return false;
     if (edit != nullptr) edit->getTransport().stop (false, true);
     for (auto& fn : beforeSongChange) fn();
+    releaseSongPointers();
     edit = std::move (loaded);
     file = f;
     selTrack = selClip = {};
@@ -2127,7 +2129,8 @@ void Session::surfaceTick()
     if (sig != focusSig)
     {
         focusSig = sig;
-        focusKnobs = bestKnobs (inst, prefer);
+        focusKnobs.clear();
+        for (auto* a : bestKnobs (inst, prefer)) focusKnobs.add (a);
         /* knobs taught with LEARN win over D4WN's own pick (any plugin on the track) */
         if (t != nullptr)
             for (int i = 0; i < 8; ++i)
@@ -2139,7 +2142,7 @@ void Session::surfaceTick()
                         for (auto* a : p->getAutomatableParameters())
                             if (a->paramID == taught[1])
                             {
-                                focusKnobs.removeFirstMatchingValue (a);
+                                focusKnobs.removeObject (a);
                                 while (focusKnobs.size() <= i) focusKnobs.add (nullptr);
                                 focusKnobs.set (i, a);
                             }
@@ -2156,7 +2159,7 @@ void Session::surfaceTick()
             sf.padTarget[(size_t) i] = n;
         }
         StringArray names;
-        for (auto* a : focusKnobs) names.add (a->getParameterName().toUpperCase().substring (0, 12));
+        for (auto* a : focusKnobs) names.add (a != nullptr ? a->getParameterName().toUpperCase().substring (0, 12) : String ("-"));
         if (! names.isEmpty())
             say ("KNOBS " + (inst != nullptr ? inst->getName() : String()) + (beat && linked() && isPositiveAndBelow (lp, (int) link.size()) ? " " + link[(size_t) lp].name : String())
                  + ": " + names.joinIntoString ("  "));
@@ -2193,7 +2196,7 @@ void Session::surfaceTick()
     {
         const int v = sf.knobValue[(size_t) i].exchange (-1);
         if (v < 0 || i >= focusKnobs.size() || focusKnobs[i] == nullptr) continue;
-        auto* a = focusKnobs[i];
+        auto a = focusKnobs[i];
         const float want = (float) v / 127.0f, now = a->getCurrentNormalisedValue();
         auto& last = lastKnob[(size_t) i];
         if (! pickedUp[(size_t) i])
@@ -2798,4 +2801,14 @@ void Session::panic()
         for (auto* p : t->pluginList.getPlugins())
             if (auto* k = dynamic_cast<KitPlugin*> (p)) k->reset();
     say ("PANIC - every note off");
+}
+
+/* everything the session itself holds of the song (controller knobs, LEARN): let go while the song still exists */
+void Session::releaseSongPointers()
+{
+    focusKnobs.clear();
+    focusSig = {};
+    learnSnap.clear();
+    learnParam = nullptr;
+    knobLearn = false;
 }
