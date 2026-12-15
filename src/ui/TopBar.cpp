@@ -115,8 +115,8 @@ TopBar::TopBar (Session& se) : s (se)
     play.setTooltip ("Play / pause (Space)");
     stop.setTooltip ("Stop; press again to go back to the start");
     rec.setTooltip ("Record onto the armed tracks (R)");
-    beat.setTooltip ("BEAT: channel rack and playlist (F1)");
-    track.setTooltip ("TRACK: arrangement and key editor (F2)");
+    beat.setTooltip ("BEAT: channel rack and playlist (F2)");
+    track.setTooltip ("TRACK: arrangement and key editor (F1)");
     mix.setTooltip ("MIX: the mixer (F3)");
     setupMenu.setTooltip ("Audio/MIDI devices and the plugin scanner (SWTD plugins are listed first everywhere)");
     startTimerHz (30);
@@ -151,11 +151,15 @@ void TopBar::resized()
     }
     r.removeFromRight (8);
 
+    /* the workflow in order: TRACK (the song), BEAT, MIX (and RIG); LIVE stands apart - it is for the stage */
     Array<CapButton*> tabs;
-    for (auto* b : { &beat, &live, &track, &mix, &rig }) if (b->isVisible()) tabs.add (b);
-    const int vw = jmin (82, (r.getWidth() - (tabs.size() - 1) * 2) / jmax (1, tabs.size()));
-    auto group = r.withSizeKeepingCentre (tabs.size() * vw + (tabs.size() - 1) * 2, r.getHeight());
+    for (auto* b : { &track, &beat, &mix, &rig }) if (b->isVisible()) tabs.add (b);
+    const int gap = live.isVisible() ? 22 : 0;
+    const int n = tabs.size() + (live.isVisible() ? 1 : 0);
+    const int vw = jmin (82, (r.getWidth() - (n - 1) * 2 - gap) / jmax (1, n));
+    auto group = r.withSizeKeepingCentre (n * vw + (n - 1) * 2 + gap, r.getHeight());
     for (auto* b : tabs) { b->setBounds (group.removeFromLeft (vw)); group.removeFromLeft (2); }
+    if (live.isVisible()) { group.removeFromLeft (gap); live.setBounds (group.removeFromLeft (vw)); }
 }
 
 void TopBar::paint (Graphics& g)

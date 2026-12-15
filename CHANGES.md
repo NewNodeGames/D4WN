@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- + CHANNEL in a song without a beat makes the BEAT track (8 lanes with the D4WN KIT); an empty rack says so, and a drum loop dropped on it makes one too
+- The workspaces in the order of the work: TRACK, BEAT, MIX - LIVE apart (it is for the stage); F1 TRACK, F2 BEAT; D4WN opens in TRACK
+- A plugin that cannot get small enough no longer hangs over the arrangement: it waits hidden with a note and an OWN WINDOW button until there is room
 - Ctrl+Z also undoes the kit's sounds (sample, region, knobs, choke ...), a knob turned in one go is one step
 - INSPECTOR: notes selected in the key editor - velocity for all of them at once, keys, length, HUMANIZE, OCT + / OCT -, SNAP TO 16THS when some sit off the grid
 - Saving can no longer break a song: D4WN writes a copy first, checks it, then swaps it in; the last 10 versions of every song stay in Documents/D4WN/Backups

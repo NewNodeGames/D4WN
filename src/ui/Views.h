@@ -475,9 +475,22 @@ private:
 class DockedPlugin : public Component, private Timer
 {
 public:
-    DockedPlugin() { startTimer (500); }
+    DockedPlugin()
+    {
+        startTimer (500);
+        addChildComponent (popBtn);
+        popBtn.onClick = [this] {
+            te::Plugin::Ptr p = plugin;
+            clear();
+            checkFit();
+            repaint();
+            if (onGone) onGone();
+            if (p != nullptr) p->showWindowExplicitly();
+        };
+    }
     ~DockedPlugin() override { clear(); }
-    std::function<void()> onGone;        /* the plugin was taken off its track */
+    std::function<void()> onGone;        /* the plugin was taken off its track (or went to its own window) */
+    void checkFit();
     void show (te::Plugin*);
     void clear();
     void resized() override;
@@ -486,9 +499,12 @@ public:
 private:
     te::Plugin::Ptr plugin;
     std::unique_ptr<AudioProcessorEditor> editor;
+    bool tooBig = false;
+    CapButton popBtn { "OWN WINDOW", 88 };
     void timerCallback() override
     {
-        if (plugin != nullptr && plugin->getOwnerTrack() == nullptr && plugin->getOwnerList() == nullptr) { clear(); repaint(); if (onGone) onGone(); }
+        if (plugin != nullptr && plugin->getOwnerTrack() == nullptr && plugin->getOwnerList() == nullptr) { clear(); repaint(); if (onGone) onGone(); return; }
+        checkFit();   /* some plugins change their size later */
     }
 };
 

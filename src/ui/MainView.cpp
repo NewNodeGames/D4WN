@@ -59,7 +59,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     hostKeys() = [this] (const KeyPress& k) { return keyPressed (k); };
     surfaceTimer = std::make_unique<SurfaceTimer> (session);
     setWantsKeyboardFocus (true);
-    setView (0);
+    setView (1);   /* the song first: TRACK */
     applyMode();
     swtdScan = std::make_unique<SwtdScan> (engine);
     swtdScan->onDone = [this] (int n) { session.ensureMastering(); session.changed(); Logger::writeToLog ("SWTD plugins found: " + String (n)); };
@@ -445,8 +445,8 @@ void MainView::openPalette()
     using Cmd = CommandPalette::Cmd;
     Array<Cmd> c;
     auto add = [&] (const String& g, const String& n, const String& k, std::function<void()> f) { c.add ({ n, k, g, std::move (f) }); };
-    add ("VIEW", "BEAT: steps and kit", "F1", [this] { setView (0); });
-    add ("VIEW", "TRACK: arrangement", "F2", [this] { setView (1); });
+    add ("VIEW", "BEAT: steps and kit", "F2", [this] { setView (0); });
+    add ("VIEW", "TRACK: arrangement", "F1", [this] { setView (1); });
     add ("VIEW", "MIX: the mixer", "F3", [this] { setView (2); });
     add ("VIEW", "LIVE: clips and scenes", "F5", [this] { setView (4); });
     add ("VIEW", "CHORD MODE bar", "F6", [this] { chordBarShown = ! chordBarShown; resized(); });
@@ -512,8 +512,8 @@ bool MainView::keyPressed (const KeyPress& k)
 {
     if (k == KeyPress ('k', ModifierKeys::commandModifier, 0) || k.getTextCharacter() == '?') { openPalette(); return true; }
     if (k == KeyPress::spaceKey) { session.togglePlay(); return true; }
-    if (k == KeyPress::F1Key) { setView (0); return true; }
-    if (k == KeyPress::F2Key) { setView (1); return true; }
+    if (k == KeyPress::F1Key) { setView (1); return true; }
+    if (k == KeyPress::F2Key) { setView (0); return true; }
     if (k == KeyPress::F3Key) { setView (2); return true; }
     if (k == KeyPress::F5Key) { setView (4); return true; }
     if (k == KeyPress::F6Key) { chordBarShown = ! chordBarShown; resized(); top.repaint(); return true; }

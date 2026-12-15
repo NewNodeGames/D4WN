@@ -18,7 +18,13 @@ class D4wnApp : public JUCEApplication
 public:
     const String getApplicationName() override { return DAW_APP_NAME; }
     const String getApplicationVersion() override { return DAW_VERSION; }
-    bool moreThanOneInstanceAllowed() override { return false; }
+    /* one D4WN at a time - except test, screenshot and render runs, which must never hand off to a running D4WN
+       (a test would "pass" without having run) */
+    bool moreThanOneInstanceAllowed() override
+    {
+        const auto cmd = JUCEApplicationBase::getCommandLineParameters();
+        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon");
+    }
 
     void initialise (const String& cmd) override
     {

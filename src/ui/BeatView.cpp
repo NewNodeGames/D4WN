@@ -19,8 +19,11 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     clear.onClick  = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).clear(); repaint(); } };
     random.onClick = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).randomiseSteps(); repaint(); } };
     addCh.onClick  = [this] {
+        /* no beat yet (a song started with a synth only): + CHANNEL makes the BEAT track with its kit first */
+        if (s.beatTrack() == nullptr) { s.addBeatTrack(); s.say ("BEAT track made - 8 lanes with the D4WN KIT, click the steps"); s.changed(); return; }
+        if (s.stepClip() == nullptr) { s.setUpBeatTrack (*s.beatTrack()); s.changed(); return; }
         auto* c = s.stepClip();
-        if (c == nullptr || c->getChannels().size() >= 16) return;
+        if (c->getChannels().size() >= 16) { s.say ("The rack holds 16 lanes"); return; }
         const int i = c->getChannels().size();
         c->insertNewChannel (i);
         if (auto* ch = c->getChannels()[i])
@@ -109,7 +112,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     steps16.setTooltip ("16 steps: one bar of 16ths");
     steps32.setTooltip ("32 steps: two bars");
     random.setTooltip ("Throw the dice on the whole pattern");
-    addCh.setTooltip ("Add a channel; right-click its name to load a sample");
+    addCh.setTooltip ("Add a channel (no BEAT track yet: makes one); right-click a name to load a sample");
     const char* tabTips[4] = { "STEP: velocity, chance, length and sound locks of the selected step",
                                "SAMPLE: the selected lane's sample - region, reverse, tune, slicer",
                                "SHAPE: envelope, filter and drive of the selected lane",
@@ -246,7 +249,12 @@ void ChannelRack::paint (Graphics& g)
     coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 37);
     auto* c = s.stepClip();
     print (g, "CHANNEL RACK", getLocalBounds().removeFromTop (headH).toFloat().reduced (14, 0).withWidth ((float) nameW), Justification::centredLeft, 14.0f);
-    if (c == nullptr) return;
+    if (c == nullptr)
+    {
+        print (g, "No BEAT track in this song yet.\nClick + CHANNEL (or drop a drum loop here) - D4WN makes one with a kit of 8 sounds.",
+               getLocalBounds().reduced (40).withTrimmedTop (headH + 40).toFloat(), Justification::centredTop, 16.0f, TEXT.withAlpha (0.6f), 3);
+        return;
+    }
 
     auto p = c->getPattern (0);
     const int nSteps = p.getNumNotes();
@@ -617,6 +625,7 @@ void ChannelRack::filesDropped (const StringArray& files, int x, int y)
     auto smp = KitPlugin::load (f);
     if (smp == nullptr) return;
     const double secs = smp->buf.getNumSamples() / smp->rate;
+    if (s.beatTrack() == nullptr) s.addBeatTrack();
     auto* c = s.stepClip();
     if (c == nullptr) return;
     int ch = -1;
@@ -676,12 +685,31 @@ void DockedPlugin::resized()
         if (sc < 0.999f) editor->setScaleFactor (jmax (0.4f, sc));
     }
     editor->setCentrePosition (area.getCentre());
+    checkFit();
+}
+
+/* a plugin that cannot get smaller would hang over the arrangement (on Windows it is a window of its own and is not
+   cut off): then it is hidden, and the zone says why and offers its own window */
+void DockedPlugin::checkFit()
+{
+    if (editor == nullptr) { popBtn.setVisible (false); tooBig = false; return; }
+    const auto room = getScreenBounds().expanded (2);
+    const auto need = editor->getScreenBounds();
+    const bool fits = room.contains (need) || ! isShowing();
+    if (fits != editor->isVisible()) { editor->setVisible (fits); repaint(); }
+    popBtn.setVisible (! fits);
+    popBtn.setBounds (getLocalBounds().withSizeKeepingCentre (160, 34).translated (0, 46));
+    tooBig = ! fits;
 }
 
 void DockedPlugin::paint (Graphics& g)
 {
     g.fillAll (theme::BG);
     if (editor == nullptr) theme::print (g, "This instrument has no editor", getLocalBounds().toFloat(), Justification::centred, 15.0f, theme::DIM);
+    else if (tooBig)
+        theme::print (g, (plugin != nullptr ? plugin->getName().toUpperCase() : String()) + " needs more room (" + String (editor->getWidth()) + " x " + String (editor->getHeight())
+                         + ").\nMake D4WN bigger, hide the INSPECTOR (F7) or DEVICES (F8) - or give it its own window:",
+                      getLocalBounds().toFloat().reduced (20).withTrimmedBottom (40), Justification::centred, 14.0f, theme::TEXT.withAlpha (0.7f), 3);
 }
 
 BeatView::BeatView (Session& se, Host& h) : s (se), rack (se), playlist (se, h)

@@ -136,6 +136,8 @@ public:
     void setBeatInstrument (const PluginDescription*);                /* null: back to the built-in kit */
     /* D4WN KIT: the built-in drum sampler of the BEAT track (a pad per lane) */
     KitPlugin* kit() const;
+    te::AudioTrack* addBeatTrack();                                   /* a BEAT track with kit and pattern */
+    void setUpBeatTrack (te::AudioTrack&);
     int beatLane = 0;
     const Array<te::MidiNote*>* noteSelection = nullptr;               /* the key editor's selected notes (for the inspector) */
     std::vector<std::function<void()>> beforeSongChange;             /* let go of the old song's plugins (docked editors) */                                                 /* the rack lane the inspector shows */
@@ -323,9 +325,7 @@ public:
 private:
     te::EditItemID selTrack, selClip;
     void buildDefaultSong();
-    te::AudioTrack* addBeatTrack();
     te::AudioTrack* addSynthWithChords();
-    void setUpBeatTrack (te::AudioTrack&);
     static Array<File> drumKit();
     JUCE_DECLARE_NON_COPYABLE (Session)
 };
