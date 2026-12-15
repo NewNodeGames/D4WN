@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- New: the SWTD look everywhere - faders as a ladder of segments that light up (like the knobs' ring), buttons flat and square in two colours (a hairline when off, filled when on), the same for the tool bar and the group buttons
+- Mixer in the lower zone opens taller; on a low screen the insert slots give way instead of covering the sends
 - Fixed: clips dragged in TRACK were only drawn at their new place after letting go - they move with the mouse now
 - Fixed: D4WN started behind the folder it was opened from - it comes to the front
 - New: one main view - TRACK on top, everything else as tabs under it: MIX, EDIT, DRUMS, SAMPLER, CHORDS, REMOTE, MODS (double-click a tab: big); BEAT and MIX are no longer separate screens, F2 / F3 / F6 open their tabs

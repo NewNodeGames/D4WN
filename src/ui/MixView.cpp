@@ -330,7 +330,7 @@ public:
                 pumpOn.setBounds (prow.reduced (0, 5));
             }
             r.removeFromTop (6);
-            numSlots = jlimit (1, 8, r.getHeight() / slotH);
+            numSlots = jlimit (0, 8, r.getHeight() / slotH);
             slotTop = r.getY();
         }
     }
@@ -575,7 +575,7 @@ private:
 
     int topH() const { return t == nullptr && ! compact ? 22 : 8; }
     int numSlots = 5, slotTop = 120;
-    int slots() const { return s.pro() ? numSlots : 1; }
+    int slots() const { return s.pro() ? numSlots : jmin (1, numSlots); }
     int nameH() const { return compact ? 22 : 28; }
     static float dbToNorm (float db) { return jlimit (0.0f, 1.0f, te::decibelsToVolumeFaderPosition (db)); }
     te::VolumeAndPanPlugin* vol() const { return t != nullptr ? t->getVolumePlugin() : s.edit->getMasterVolumePlugin().get(); }

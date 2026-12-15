@@ -85,22 +85,22 @@ void glowText (Graphics& g, const String& s, Rectangle<float> r, Justification j
 
 void cap (Graphics& g, Rectangle<float> r, float on, uint32, Colour light)
 {
-    const float cut = jmin (7.0f, r.getHeight() * 0.3f);
-    auto p = chamfer (r.reduced (0.5f), cut);
+    /* the SWTD button: digital and minimal, two colours - a dark field with a hairline in the light colour,
+       on: filled with the light. Square, no gloss, no gradient */
+    r = r.reduced (0.5f);
     if (on <= 0.0f)
     {
-        g.setGradientFill (ColourGradient (Colour (0xff1b1e23), r.getX(), r.getY(), Colour (0xff111317), r.getX(), r.getBottom(), false));
-        g.fillPath (p);
-        g.setColour (Colour (0xff23272e));
-        g.strokePath (p, PathStrokeType (1.0f));
+        g.setColour (Colour (0xff0c0d10));
+        g.fillRect (r);
+        g.setColour (light.withAlpha (0.28f));
+        g.drawRect (r, 1.0f);
     }
     else
     {
-        g.setGradientFill (ColourGradient (light.interpolatedWith (Colours::white, 0.25f).withMultipliedAlpha (on), r.getCentreX(), r.getY(),
-                                           light.darker (0.5f).withMultipliedAlpha (0.5f + 0.5f * on), r.getCentreX(), r.getBottom(), false));
-        g.fillPath (p);
-        g.setColour (light.withAlpha (0.35f));
-        g.strokePath (p, PathStrokeType (1.0f));
+        g.setColour (light.withAlpha (on));
+        g.fillRect (r);
+        g.setColour (light.withAlpha (0.25f));
+        g.drawRect (r.expanded (1.0f), 1.0f);
     }
 }
 
@@ -268,26 +268,21 @@ void ArtFader::paint (Graphics& g)
     }
     const float v = get ? jlimit (0.0f, 1.0f, get()) : 0.75f;
     const float cy = t1 - v * travel();
-    /* the rail and its lit part */
-    g.setColour (Colour (0xff050607));
-    g.fillRect (cx - 2.0f, t0 - 4, 4.0f, t1 - t0 + 8);
-    g.setColour (light.withAlpha (0.15f));
-    g.fillRect (cx - 4.0f, cy, 8.0f, t1 - cy + 4);
-    g.setGradientFill (ColourGradient (light.interpolatedWith (Colours::white, 0.3f), cx, cy, light.darker (0.6f), cx, t1, false));
-    g.fillRect (cx - 1.5f, cy, 3.0f, t1 - cy + 4);
-    /* the cap: a cut blade with a lit index line */
-    auto capR = Rectangle<float> (cx - 15.0f, cy - 9.0f, 30.0f, 18.0f);
-    g.setColour (Colour (0x90000000));
-    g.fillPath (chamfer (capR.translated (0, 2), 5));
-    auto p = chamfer (capR, 5);
-    g.setGradientFill (ColourGradient (Colour (0xff2c3138), capR.getX(), capR.getY(), Colour (0xff111317), capR.getX(), capR.getBottom(), false));
-    g.fillPath (p);
-    g.setColour (Colour (0x40ffffff));
-    g.strokePath (p, PathStrokeType (1.0f));
-    g.setColour (light.withAlpha (0.25f));
-    g.fillRect (capR.getX() + 2, cy - 2.5f, capR.getWidth() - 4, 5.0f);
-    g.setColour (light.interpolatedWith (Colours::white, 0.5f));
-    g.fillRect (capR.getX() + 3, cy - 1.0f, capR.getWidth() - 6, 2.0f);
+    /* the SWTD fader: a ladder of segments lit up to the value (like the knobs' ring), the cap a bright line */
+    const float segH = 3.0f, gap = 2.0f, w = 12.0f;
+    for (float y = t1 - segH; y >= t0 - 0.5f; y -= segH + gap)
+    {
+        const bool lit = y + segH * 0.5f >= cy;
+        g.setColour (lit ? light : theme::LINE_HI.withAlpha (0.8f));
+        g.fillRect (cx - w * 0.5f, y, w, segH);
+    }
+    auto capR = Rectangle<float> (cx - 16.0f, cy - 5.0f, 32.0f, 10.0f);
+    g.setColour (Colour (0xff0c0d10));
+    g.fillRect (capR);
+    g.setColour (light.withAlpha (0.45f));
+    g.drawRect (capR, 1.0f);
+    g.setColour (theme::TEXT);
+    g.fillRect (capR.getX() + 3.0f, cy - 1.0f, capR.getWidth() - 6.0f, 2.0f);
 }
 
 void ArtFader::mouseDown (const MouseEvent&) { start = get ? get() : 0.0f; }
@@ -305,8 +300,9 @@ void CapButton::paint (Graphics& g)
     const bool on = isOn && isOn();
     auto r = getLocalBounds().toFloat().reduced (2.0f);
     theme::cap (g, r, on ? 0.85f : 0.0f, var, light);
-    const Colour ink = on ? Colour (0xff050607) : (icon == rec ? theme::REC : theme::TEXT);
-    if (icon == none) { theme::print (g, text, r.reduced (3, 0), Justification::centred, textHeight, on ? Colour (0xff050607) : theme::TEXT); return; }
+    const Colour off = light.interpolatedWith (theme::TEXT, 0.35f);
+    const Colour ink = on ? Colour (0xff050607) : (icon == rec ? theme::REC : off);
+    if (icon == none) { theme::print (g, text, r.reduced (3, 0), Justification::centred, textHeight, on ? Colour (0xff050607) : off); return; }
     const float s = jmin (r.getHeight() * 0.24f, 9.0f);
     auto c = r.getCentre();
     Path p;

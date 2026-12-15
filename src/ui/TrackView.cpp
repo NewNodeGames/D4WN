@@ -449,8 +449,8 @@ void Arrange::paint (Graphics& g)
             {
                 auto br = groupButton (*gr, b);
                 const bool on = b == 1 ? gr->isMuted (false) : gr->isSolo (false);
-                g.setColour (on ? (b == 1 ? WARN : GLOW).withAlpha (0.8f) : Colour (0x18ffffff)); g.fillRoundedRectangle (br, 3);
-                print (g, b == 1 ? "M" : "S", br, Justification::centred, 11.0f, on ? Colour (0xff050607) : TEXT);
+                cap (g, br, on ? 1.0f : 0.0f, 0, b == 1 ? WARN : GLOW);
+                print (g, b == 1 ? "M" : "S", br, Justification::centred, 11.0f, on ? Colour (0xff050607) : (b == 1 ? WARN : GLOW));
             }
             g.setColour (Colour (0x50000000)); g.drawHorizontalLine ((int) rr.getBottom() - 1, 0, (float) headerW);
         }
@@ -2265,8 +2265,10 @@ void TrackView::setLower (int which)
     if (which != pluginT && docked.shown() == nullptr) plugTab.setVisible (false);
     bar.setVisible (which >= 0);
     if (which < 0) maxed = false;
-    layout.setItemLayout (0, maxed ? 70 : 120, -1.0, maxed ? -0.12 : -0.55);
-    layout.setItemLayout (2, 120, -1.0, maxed ? -0.88 : -0.45);
+    /* the mixer needs height for its channel sections: it opens taller */
+    const double share = maxed ? 0.88 : which == mixT ? 0.66 : 0.45;
+    layout.setItemLayout (0, maxed ? 70 : 100, -1.0, -(1.0 - share));
+    layout.setItemLayout (2, 120, -1.0, -share);
     for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &plugTab }) b->repaint();
     resized();
 }
@@ -2899,16 +2901,14 @@ void TrackView::Tools::paint (Graphics& g)
     {
         auto r = toolRect (t);
         const bool on = arr.tool == t;
-        g.setColour (on ? GLOW.withAlpha (0.25f) : Colour (0x10ffffff)); g.fillRoundedRectangle (r, 4);
-        g.setColour (on ? GLOW : Colour (0x28ffffff)); g.drawRoundedRectangle (r.reduced (0.5f), 4, 1);
-        Arrange::toolIcon (g, t, r.reduced (8, 4).translated (-2, 0), on ? TEXT : TEXT.withAlpha (0.7f));
-        print (g, String (t), r.removeFromRight (10).removeFromBottom (12).translated (-2, 0), Justification::centred, 9.0f, on ? GLOW : DIM);
+        cap (g, r, on ? 1.0f : 0.0f, 0, GLOW);
+        Arrange::toolIcon (g, t, r.reduced (8, 4).translated (-2, 0), on ? Colour (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
+        print (g, String (t), r.removeFromRight (10).removeFromBottom (12).translated (-2, 0), Justification::centred, 9.0f, on ? Colour (0xff050607) : DIM);
     }
     auto chip = [&] (Rectangle<float> r, const String& t, bool lit)
     {
-        g.setColour (lit ? GLOW.withAlpha (0.22f) : Colour (0x12ffffff)); g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (lit ? GLOW.withAlpha (0.8f) : Colour (0x30ffffff)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
-        print (g, t, r, Justification::centred, 10.5f, lit ? TEXT : DIM);
+        cap (g, r, lit ? 1.0f : 0.0f, 0, GLOW);
+        print (g, t, r, Justification::centred, 10.5f, lit ? Colour (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
     };
     const bool on = s.snapOn();
     const double gb = s.gridBeats();
