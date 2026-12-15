@@ -57,12 +57,62 @@ void well (Graphics& g, Rectangle<float> r, float corner)
     g.drawRoundedRectangle (r.reduced (0.5f), corner, 1.0f);
 }
 
+float lampLevel (uint32 seed, int i)
+{
+    Random rnd ((int64) seed * 7919 + i * 104729 + 17);
+    const float x = rnd.nextFloat();
+    return x < 0.08f ? 0.6f + 0.1f * rnd.nextFloat()     /* a tired lamp */
+                     : 0.84f + 0.2f * rnd.nextFloat();
+}
+
+Colour lampTint (Colour c, uint32 seed, int i)
+{
+    Random rnd ((int64) seed * 6151 + i * 3571 + 5);
+    const float h = c.getHue() + (rnd.nextFloat() - 0.5f) * 0.022f;
+    return Colour::fromHSV (h - std::floor (h), jlimit (0.0f, 1.0f, c.getSaturation() * (0.9f + 0.18f * rnd.nextFloat())),
+                            c.getBrightness() * lampLevel (seed, i), c.getFloatAlpha());
+}
+
+void dust (Graphics& g, Rectangle<float> r, uint32 seed, float amount)
+{
+    if (r.isEmpty()) return;
+    Random rnd ((int64) seed * 2654435761u + (int64) r.getWidth() * 31 + (int64) r.getHeight());
+    const int n = jlimit (0, 9, roundToInt (r.getWidth() * r.getHeight() / 5200.0f * amount * (0.5f + rnd.nextFloat())));
+    for (int i = 0; i < n; ++i)
+    {
+        const float x = r.getX() + rnd.nextFloat() * r.getWidth(), y = r.getY() + rnd.nextFloat() * r.getHeight();
+        const float s = 0.7f + rnd.nextFloat() * rnd.nextFloat() * 1.4f;
+        g.setColour (Colour (0xffd8dde0).withAlpha (0.07f + 0.15f * rnd.nextFloat()));
+        g.fillEllipse (x, y, s, s * (0.7f + 0.5f * rnd.nextFloat()));
+    }
+    /* a hair: rarely, thin, softly curved */
+    if (rnd.nextFloat() < 0.22f * amount && r.getWidth() > 30 && r.getHeight() > 12)
+    {
+        const float x = r.getX() + rnd.nextFloat() * r.getWidth(), y = r.getY() + rnd.nextFloat() * r.getHeight();
+        const float len = 6.0f + rnd.nextFloat() * jmin (18.0f, r.getWidth() * 0.3f), a = rnd.nextFloat() * MathConstants<float>::twoPi;
+        const float bend = (rnd.nextFloat() - 0.5f) * len * 0.6f;
+        Path p;
+        p.startNewSubPath (x, y);
+        p.quadraticTo (x + std::cos (a) * len * 0.5f - std::sin (a) * bend, y + std::sin (a) * len * 0.5f + std::cos (a) * bend,
+                       x + std::cos (a) * len, y + std::sin (a) * len);
+        g.saveState();
+        g.reduceClipRegion (r.toNearestInt());
+        g.setColour (Colour (0xffcfd4d6).withAlpha (0.13f));
+        g.strokePath (p, PathStrokeType (0.6f));
+        g.restoreState();
+    }
+}
+
 void glass (Graphics& g, Rectangle<float> r)
 {
     g.setGradientFill (ColourGradient (Colour (0x10ffffff), r.getX(), r.getY(), Colours::transparentWhite, r.getX() + r.getWidth() * 0.4f, r.getBottom(), false));
     g.fillRect (r);
     g.setColour (Colour (0x0cffffff));
     g.drawHorizontalLine ((int) r.getY(), r.getX(), r.getRight());
+    /* old screens: faint scanlines, and the dust on the glass */
+    g.setColour (Colour (0x09000000));
+    for (float y = r.getY() + 1.0f; y < r.getBottom(); y += 3.0f) g.drawHorizontalLine ((int) y, r.getX(), r.getRight());
+    dust (g, r, (uint32) (r.getX() * 13 + r.getY() * 7), 1.2f);
 }
 
 void glowText (Graphics& g, const String& s, Rectangle<float> r, Justification j, float h, Colour c)
@@ -83,7 +133,7 @@ void glowText (Graphics& g, const String& s, Rectangle<float> r, Justification j
     g.drawText (s, r, j, false);
 }
 
-void cap (Graphics& g, Rectangle<float> r, float on, uint32, Colour light)
+void cap (Graphics& g, Rectangle<float> r, float on, uint32 seed, Colour light)
 {
     /* the SWTD button: digital and minimal, two colours - a dark field with a hairline in the light colour,
        on: filled with the light. Square, no gloss, no gradient */
@@ -94,13 +144,22 @@ void cap (Graphics& g, Rectangle<float> r, float on, uint32, Colour light)
         g.fillRect (r);
         g.setColour (light.withAlpha (0.28f));
         g.drawRect (r, 1.0f);
+        dust (g, r.reduced (2.0f), seed, 0.6f);
     }
     else
     {
-        g.setColour (light.withAlpha (on));
+        /* lit from within like a lamp behind frosted plastic: brightest in the middle, every lamp a little different */
+        const Colour l = lampTint (light, seed, 0);
+        g.setColour (l.withMultipliedBrightness (0.78f).withAlpha (on));
         g.fillRect (r);
-        g.setColour (light.withAlpha (0.25f));
+        g.setGradientFill (ColourGradient (l.interpolatedWith (Colours::white, 0.18f).withAlpha (on * 0.55f), r.getCentreX(), r.getCentreY(),
+                                           l.withAlpha (0.0f), r.getX(), r.getY(), true));
+        g.fillRect (r);
+        g.setColour (l.withAlpha (0.22f));
         g.drawRect (r.expanded (1.0f), 1.0f);
+        g.setColour (Colours::black.withAlpha (0.12f));
+        g.drawRect (r, 1.0f);
+        dust (g, r.reduced (2.0f), seed, 0.5f);
     }
 }
 
@@ -223,9 +282,10 @@ void ArtKnob::paint (Graphics& g)
         Line<float> seg (cx + std::sin (a) * r0, cy - std::cos (a) * r0, cx + std::sin (a) * r1, cy - std::cos (a) * r1);
         if (lit)
         {
-            g.setColour (light.withAlpha (0.16f));
+            const Colour l = theme::lampTint (light, var, i);
+            g.setColour (l.withAlpha (0.16f));
             g.drawLine (seg, w * 2.2f);
-            g.setColour (light);
+            g.setColour (l);
         }
         else g.setColour (theme::LINE_HI.withAlpha (0.85f));
         g.drawLine (seg, w);
@@ -285,21 +345,24 @@ void ArtFader::paint (Graphics& g)
         g.setGradientFill (ColourGradient (tone.withAlpha (0.22f), cx, cy, tone.withAlpha (0.04f), cx, t1, false));
         g.fillRoundedRectangle (bloom, 2.5f);
     }
-    for (float y = t1 - segH; y >= t0 - 0.5f; y -= segH + gap)
+    int idx = 0;
+    for (float y = t1 - segH; y >= t0 - 0.5f; y -= segH + gap, ++idx)
     {
         const bool lit = y + segH * 0.5f >= cy;
         auto seg = Rectangle<float> (cx - w * 0.5f, y, w, segH);
-        if (! lit) { g.setColour (tone.withAlpha (0.07f)); g.fillRect (seg); continue; }
+        const Colour lamp = theme::lampTint (tone, var, idx);
+        if (! lit) { g.setColour (lamp.withAlpha (0.07f)); g.fillRect (seg); continue; }
         /* hotter towards the cap */
         const float heat = jlimit (0.0f, 1.0f, 1.0f - (y - cy) / jmax (40.0f, (t1 - cy)));
         const float a = 0.38f + 0.5f * heat;
-        g.setColour (tone.withAlpha (a * 0.35f));
+        g.setColour (lamp.withAlpha (a * 0.35f));
         g.fillRoundedRectangle (seg.expanded (1.5f, 1.0f), 1.5f);
-        g.setColour (tone.withAlpha (a));
+        g.setColour (lamp.withAlpha (a));
         g.fillRect (seg);
-        g.setColour (tone.interpolatedWith (Colours::white, 0.35f + 0.3f * heat).withAlpha (a * 0.9f));
+        g.setColour (lamp.interpolatedWith (Colours::white, 0.35f + 0.3f * heat).withAlpha (a * 0.9f));
         g.fillRect (seg.reduced (2.5f, 1.0f));
     }
+    theme::dust (g, slot, var, 1.4f);
     /* the cap: a dark glass blade, its edge catching the channel's light */
     auto capR = Rectangle<float> (cx - 16.0f, cy - 5.0f, 32.0f, 10.0f);
     g.setColour (Colour (0xdd0a0b0e));

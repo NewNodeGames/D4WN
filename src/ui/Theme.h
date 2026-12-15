@@ -35,6 +35,11 @@ namespace theme
     void glowText (Graphics&, const String&, Rectangle<float>, Justification, float height, Colour = GLOW);
     /* a blade button: dark and cut when off; on, it fills with light from inside */
     void cap (Graphics&, Rectangle<float>, float on, uint32 seed, Colour light = GLOW);
+    /* worn, lived-in light: no two lamps alike - a little brightness and tint per lamp, now and then a tired one */
+    float lampLevel (uint32 seed, int i);
+    Colour lampTint (Colour, uint32 seed, int i);
+    /* a few specks of dust and, now and then, a hair on glass - few, faint, never the same twice */
+    void dust (Graphics&, Rectangle<float> glass, uint32 seed, float amount = 1.0f);
     void print (Graphics&, const String&, Rectangle<float>, Justification = Justification::centred, float height = 12.0f, Colour = TEXT, int lines = 1);
     void makerTag (Graphics&, Rectangle<float>);
     /* D4WN's signature: the dawn line, night violet through sunrise red and amber into morning cyan */

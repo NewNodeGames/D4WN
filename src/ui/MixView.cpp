@@ -17,6 +17,7 @@ public:
         setTooltip ("EQ: drag a point (left/right: frequency, up/down: gain), wheel: width, double-click: flat");
     }
     Colour light = GLOW;
+    void paintOverChildren (Graphics& g) override { theme::dust (g, getLocalBounds().toFloat().reduced (2.0f), (uint32) (getX() * 3 + getY() + 11), 1.0f); }
 
     void paint (Graphics& g) override
     {
@@ -491,8 +492,8 @@ public:
         auto m = meterArea();
         g.setColour (Colour (0xff040405));
         g.fillRoundedRectangle (m, 2.0f);
-        const Colour cool = GLOW.withSaturation (GLOW.getSaturation() * 0.7f).withMultipliedBrightness (0.85f);
-        const Colour warm = Colour (0xffd9a441);
+        const Colour cool = theme::lampTint (GLOW.withSaturation (GLOW.getSaturation() * 0.7f).withMultipliedBrightness (0.85f), (uint32) (500 + idx), 0);
+        const Colour warm = theme::lampTint (Colour (0xffd9a441), (uint32) (500 + idx), 1);
         for (int c = 0; c < 2; ++c)
         {
             auto bar = m.reduced (1.5f).withWidth ((m.getWidth() - 4) / 2).translated ((float) c * (m.getWidth() - 1) / 2, 0);
@@ -517,6 +518,7 @@ public:
             g.setColour (Colours::white.withAlpha (0.35f));
             g.fillRect (lit.withHeight (1.0f));
         }
+        theme::dust (g, m, (uint32) (900 + idx * 37), 1.4f);
         if (peak > -90)
         {
             const float py = m.getBottom() - dbToNorm (peak) * m.getHeight();
@@ -1453,6 +1455,7 @@ struct ControlRoom : Component, private Timer
             print (g, "M", r.withHeight (14).reduced (6, 0), Justification::centred, 9.0f, DIM);
             print (g, "L", r.withTrimmedTop (r.getHeight() * 0.5f - 7).withHeight (14).reduced (8, 0), Justification::centredLeft, 9.0f, DIM);
             print (g, "R", r.withTrimmedTop (r.getHeight() * 0.5f - 7).withHeight (14).reduced (8, 0), Justification::centredRight, 9.0f, DIM);
+            theme::glass (g, r);
             return;
         }
         auto sp = r;
@@ -1471,6 +1474,7 @@ struct ControlRoom : Component, private Timer
             g.setColour (GLOW.withAlpha (0.25f + 0.6f * shownSpec[b]));
             g.fillRect (sp.getX() + b * bw + 0.5f, sp.getBottom() - h, jmax (1.0f, bw - 1.0f), h);
         }
+        theme::glass (g, sp);
     }
 
     void resized() override
