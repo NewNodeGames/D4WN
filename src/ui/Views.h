@@ -273,6 +273,15 @@ public:
     void mouseMove (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     void fitToScale();
+    /* for the self-test: fold, then play two notes in by step input */
+    int selfTest()
+    {
+        if (! folded) toggleFold();
+        if (! stepInput) toggleStepInput();
+        auto& sf = surface::Shared::get();
+        for (int nn : { 60, 64 }) { sf.monitor (1, 0x90, nn, 100); lastStepAt = lastStepAt == 0 ? 0 : 1; stepTick(); }
+        return (int) rows.size();
+    }
     void humanize();
     void tool (int id);
 private:
@@ -289,8 +298,27 @@ private:
     void paintVelocity (Point<float>);
     float beatToX (double b) const { return (float) keyW + (float) (b - scrollBeats) * pxPerBeat; }
     double xToBeat (float x) const { return scrollBeats + (x - (float) keyW) / pxPerBeat; }
-    float noteToY (int n) const { return (float) headH + (topNote - (float) n) * noteH; }
-    int yToNote (float y) const { return (int) std::ceil (topNote - (y - (float) headH) / noteH); }
+    /* FOLD (Cubase): only the pitches the clip uses get a row; topNote then counts rows, not pitches */
+    bool folded = false;
+    std::vector<int> rows;               /* ascending pitches while folded */
+    void refold();
+    bool shown (int n) const { return ! folded || std::binary_search (rows.begin(), rows.end(), n); }
+    float rowOfPitch (int n) const { return (float) (std::lower_bound (rows.begin(), rows.end(), n) - rows.begin()); }
+    float noteToY (int n) const { return (float) headH + (topNote - (folded ? rowOfPitch (n) : (float) n)) * noteH; }
+    int yToNote (float y) const
+    {
+        const int v = (int) std::ceil (topNote - (y - (float) headH) / noteH);
+        if (! folded || rows.empty()) return v;
+        return rows[(size_t) jlimit (0, (int) rows.size() - 1, v)];
+    }
+    /* STEP INPUT (Cubase): played notes go in at the step position, which moves on by the grid; a chord stays together */
+    bool stepInput = false;
+    double stepPos = 0;
+    int seenMon = 0;
+    uint32 lastStepAt = 0;
+    void stepTick();
+    void toggleFold() { folded = ! folded; if (folded) { refold(); topNote = (float) rows.size() - 0.5f; } else fitToClip(); repaint(); }
+    void toggleStepInput() { stepInput = ! stepInput; lastStepAt = 0; seenMon = surface::Shared::get().monCount.load(); s.say (stepInput ? "STEP INPUT: play notes - each one goes in and the step moves on (right arrow: a rest, I: off)" : "Step input off"); repaint(); }
     te::MidiNote* noteAt (Point<float>) const;
     double snap (double b) const { return std::floor (b / grid) * grid; }
 
@@ -328,7 +356,7 @@ private:
     int grabNote = 0, startNote = 0;
     te::EditItemID shownClip;
     double shownBeat = -1;
-    void timerCallback() override { auto b = s.beatsNow(); if (b != shownBeat) { shownBeat = b; repaint(); } }
+    void timerCallback() override { if (stepInput) stepTick(); auto b = s.beatsNow(); if (b != shownBeat) { shownBeat = b; repaint(); } }
     void changeListenerCallback (ChangeBroadcaster*) override;
     void fitToClip();
 };
@@ -690,6 +718,7 @@ public:
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
     void closePlugin();
     void setTool (int t) { arrange.setTool (t); }
+    int editorSelfTest() { setLower (editT); return keys.selfTest(); }
 private:
     Session& s_;
     Arrange arrange;
@@ -767,6 +796,7 @@ class MainView : public Component, public Host, public ApplicationCommandTarget
 {
 public:
     MainView (te::Engine&);
+    int editorSelfTest() { setView (1); return track.editorSelfTest(); }
     ~MainView() override;
     void paint (Graphics&) override;
     void resized() override;

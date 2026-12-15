@@ -620,6 +620,20 @@ private:
                 }
                 std::printf ("presets: tracks %d, versions %d\n", se.tracks().size(), versions.size());
             }
+            if (args.contains ("fold"))
+            {
+                /* FOLD and STEP INPUT in the key editor */
+                auto& se = v.session;
+                if (auto* mc = dynamic_cast<te::MidiClip*> (se.tracks()[1]->getClips()[0]))
+                {
+                    se.selectClip (mc);
+                    const int before = mc->getSequence().getNumNotes();
+                    const int rowsShown = v.editorSelfTest();
+                    expect (rowsShown > 0 && rowsShown < 40, "FOLD: only the pitches the clip uses");
+                    expect (mc->getSequence().getNumNotes() == before + 2, "STEP INPUT: two played notes went in");
+                    std::printf ("fold: %d rows, notes %d -> %d\n", rowsShown, before, mc->getSequence().getNumNotes());
+                }
+            }
             if (args.contains ("notes"))
             {
                 /* four notes of the synth clip selected: the inspector shows NOTES */

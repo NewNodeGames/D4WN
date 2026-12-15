@@ -1500,7 +1500,39 @@ void PianoRoll::changeListenerCallback (ChangeBroadcaster*)
 {
     auto* c = s.selectedClip();
     auto id = c != nullptr ? c->itemID : te::EditItemID();
-    if (id != shownClip) { shownClip = id; sel.clear(); fitToClip(); }
+    if (id != shownClip) { shownClip = id; sel.clear(); stepPos = 0; if (folded) refold(); fitToClip(); }
+    else if (folded) refold();
+    repaint();
+}
+
+void PianoRoll::refold()
+{
+    rows.clear();
+    if (auto* c = s.selectedClip())
+        for (auto* n : c->getSequence().getNotes()) rows.push_back (n->getNoteNumber());
+    std::sort (rows.begin(), rows.end());
+    rows.erase (std::unique (rows.begin(), rows.end()), rows.end());
+    if (rows.empty()) { folded = false; return; }
+}
+
+void PianoRoll::stepTick()
+{
+    auto& sf = surface::Shared::get();
+    const int count = sf.monCount.load();
+    if (count == seenMon) return;
+    seenMon = count;
+    const int msg = sf.monMsg.load();
+    const int status = (msg >> 16) & 0xf0, note = (msg >> 8) & 0x7f, vel = msg & 0x7f;
+    auto* c = s.selectedClip();
+    if (c == nullptr || status != 0x90 || vel == 0 || s.edit->getTransport().isPlaying()) return;
+    const double grid = jmax (0.0625, s.gridBeats());
+    const auto now = Time::getMillisecondCounter();
+    if (lastStepAt != 0 && now - lastStepAt > 60) stepPos += grid;   /* a new note moves on; notes within 60 ms are a chord */
+    lastStepAt = now;
+    const double len = c->getLengthInBeats().inBeats();
+    if (stepPos >= len) stepPos = 0;
+    c->getSequence().addNote (note, te::BeatPosition::fromBeats (stepPos), te::BeatDuration::fromBeats (grid * 0.95), vel, 0, &s.edit->getUndoManager());
+    if (folded) refold();
     repaint();
 }
 
@@ -1526,6 +1558,7 @@ void PianoRoll::fitToClip()
     for (auto* n : c->getSequence().getNotes()) { hi = jmax (hi, n->getNoteNumber()); lo = jmin (lo, n->getNoteNumber()); }
     const float rows = (float) (getHeight() - headH - velH) / noteH;
     topNote = hi > 0 ? (float) ((hi + lo) / 2) + rows * 0.5f : 84.0f;
+    if (folded) { refold(); topNote = (float) this->rows.size() - 0.5f; }
 }
 
 te::MidiNote* PianoRoll::noteAt (Point<float> p) const
@@ -1587,6 +1620,7 @@ void PianoRoll::paint (Graphics& g)
         /* rows: black keys darker, every C marked */
         for (int n = yToNote ((float) a.getBottom()); n <= yToNote ((float) a.getY()) + 1; ++n)
         {
+            if (! shown (n)) continue;
             const int pc = ((n % 12) + 12) % 12;
             const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
             g.setColour (black ? Colour (0xff121418) : WELL_HI);
@@ -1692,6 +1726,7 @@ void PianoRoll::paint (Graphics& g)
     g.fillRect (keys);
     for (int n = yToNote ((float) keys.getBottom()); n <= yToNote ((float) keys.getY()) + 1; ++n)
     {
+        if (! shown (n)) continue;
         const int pc = ((n % 12) + 12) % 12;
         const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
         const float y = noteToY (n);
@@ -1705,7 +1740,16 @@ void PianoRoll::paint (Graphics& g)
             g.setColour (Colour (0x30000000));
             g.drawHorizontalLine ((int) (y + noteH), 0, (float) keyW);
         }
-        if (pc == 0)
+        if (folded)
+        {
+            /* folded: every row is named, the rows between are gone */
+            g.setColour (black ? theme::TEXT : Colour (0xff4a4d52));
+            g.setFont (font (10.0f));
+            g.drawText (MidiMessage::getMidiNoteName (n, true, true, 3), keys.getX() + 2, (int) y, keyW - 6, (int) noteH, Justification::centredRight);
+            g.setColour (Colour (0x30000000));
+            g.drawHorizontalLine ((int) (y + noteH), 0, (float) keyW);
+        }
+        else if (pc == 0)
         {
             g.setColour (Colour (0xff4a4d52));
             g.setFont (font (10.0f));
@@ -1852,6 +1896,17 @@ void PianoRoll::mouseUp (const MouseEvent& e)
 
 void PianoRoll::paintOverChildren (Graphics& g)
 {
+    if (stepInput)
+    {
+        /* the step position: where the next played note goes */
+        if (auto* c = s.selectedClip())
+        {
+            const float x = beatToX (stepPos + (lastStepAt != 0 ? jmax (0.0625, s.gridBeats()) : 0.0)); ignoreUnused (c);
+            g.setColour (theme::WARN.withAlpha (0.25f)); g.fillRect (x, (float) headH, (float) jmax (0.0625, s.gridBeats()) * pxPerBeat, (float) getHeight() - headH);
+            g.setColour (theme::WARN); g.fillRect (x - 1.0f, (float) headH, 2.0f, (float) getHeight() - headH);
+            theme::print (g, "STEP INPUT", Rectangle<float> (x + 4, (float) headH + 2, 90, 14), Justification::centredLeft, 10.5f, theme::WARN);
+        }
+    }
     if (! banding) return;
     g.setColour (theme::GLOW.withAlpha (0.12f)); g.fillRect (band);
     g.setColour (theme::GLOW.withAlpha (0.8f)); g.drawRect (band, 1.0f);
@@ -1948,6 +2003,8 @@ void PianoRoll::noteMenu()
     m.addItem ("Delete\tDel", any, false, [this] { deleteSelected(); });
     m.addSeparator();
     m.addItem ("Quantize to grid\tQ", any, false, [this] { quantizeSelected(); });
+    m.addItem ("Fold: only the notes it uses\tF", true, folded, [this] { toggleFold(); });
+    m.addItem ("Step input: play notes in, one grid step each\tI", true, stepInput, [this] { toggleStepInput(); });
     PopupMenu tr;
     for (int st : { 12, 7, 5, 1, -1, -5, -7, -12 }) tr.addItem ((st > 0 ? "+" : "") + String (st), [this, st] { transposeSelected (st); });
     m.addSubMenu ("Transpose", tr, any);
@@ -2130,6 +2187,9 @@ bool PianoRoll::keyPressed (const KeyPress& k)
     prune();
     const auto cmd = ModifierKeys::commandModifier, shift = ModifierKeys::shiftModifier;
     if (k == KeyPress ('a', cmd, 0)) { selectAll(); return true; }
+    if (k == KeyPress ('f', 0, 0)) { toggleFold(); return true; }
+    if (k == KeyPress ('i', 0, 0)) { toggleStepInput(); return true; }
+    if (stepInput && k == KeyPress::rightKey && ! k.getModifiers().isAnyModifierKeyDown()) { stepPos += jmax (0.0625, s.gridBeats()); lastStepAt = 0; repaint(); return true; }   /* a rest */
     if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) { deleteSelected(); return true; }
     if (k == KeyPress ('c', cmd, 0)) { copySelected(); return true; }
     if (k == KeyPress ('x', cmd, 0)) { copySelected(); deleteSelected(); return true; }
@@ -2160,7 +2220,7 @@ void PianoRoll::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
     else if (e.mods.isShiftDown())
         scrollBeats = jmax (0.0f, scrollBeats - w.deltaY * 100 / pxPerBeat);
     else
-        topNote = jlimit (20.0f, 127.0f, topNote + w.deltaY * 12);
+        topNote = folded ? jlimit (0.0f, (float) rows.size() + 4.0f, topNote + w.deltaY * 6) : jlimit (20.0f, 127.0f, topNote + w.deltaY * 12);
     repaint();
 }
 

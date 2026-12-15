@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- New: FOLD in the key editor (F) - only the pitches the clip uses get a row, each named
+- New: STEP INPUT in the key editor (I) - play notes on your keyboard, each goes in and the step moves on by the grid; a chord stays together, right arrow is a rest
 - New: track presets - right-click a track > Track preset: save its instrument, effects and mixer settings, load them as a new track (Documents/D4WN/Track Presets)
 - New: song time machine - FILE > Time machine lists the last 10 saved versions; one click brings a version back as the song itself
 - New: swing for MIDI clips - right-click > Swing: 16ths or 8ths, 15 to 75 %
