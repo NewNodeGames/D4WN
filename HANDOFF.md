@@ -80,3 +80,5 @@ cmake --build build -j
 - Self-tests: `x tools`, `x groups` (ctest app_tools, app_groups).
 - Nested groups: `Session::groupChain`, Arrange `headsBefore / blockTop / groupShown`. Mixer `order` puts each GroupStrip after its last track. BeatView `embedded`: no own tabs, beat instrument docks in TrackView's PLUGIN tab.
 - SWTD look: `theme::cap` flat two-colour buttons, ArtFader segment ladder, ArtKnob segment ring.
+- 15.12. afternoon: drum racks (`beatTrack()` = selected rack, `rackSel`, `newDrumRack`, `rackToChannels` -> group), `Session::after()` replaces te's TrackInsertPoint(t,false) (it inserts BEFORE a first track), track presets (Documents/D4WN/Track Presets/*.d4track), time machine (FILE menu, `songVersions/restoreVersion`), clip swing, key editor FOLD (F) + STEP INPUT (I, polls surface::Shared monitor), IDEA (src/Ideas.cpp, `makeIdea`; careful: Session has enum values named `drums` etc. - use Part:: names). Self-tests: racks, presets, fold, ideas.
+- Still open: comping / take lanes; PAN and PITCH lanes for the D4WN KIT (needs per-step data in KitPlugin).
