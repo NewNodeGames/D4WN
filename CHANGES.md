@@ -4,6 +4,7 @@
 - Lower zone: the height you drag it to stays when you switch tabs (MIX, DRUMS, SAMPLER ...)
 - SAMPLER tab: compact buttons and knobs in one row, the waveform grows with the zone
 - CHORDS tab: pads and buttons keep a normal size in a big zone
+- Top bar: the CHORDS button is gone, CHORDS is a tab in the lower zone (F6 still works)
 - Plugin shelf: own tab for DRUM MACHINES next to INSTRUMENTS and EFFECTS
 - Group channels have insert slots like every channel: + INSERT for an effect on the whole group, right-click a slot to bypass or remove
 - New: takes and comping (Cubase lanes) - right-click a track > Takes: every take gets a lane under it (loop recordings are unpacked), the newest plays; click a piece of a take and it plays for its time while the others there are cut and muted; scissors cut all takes at once when they are selected

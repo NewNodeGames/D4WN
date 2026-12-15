@@ -73,6 +73,7 @@ TopBar::TopBar (Session& se) : s (se)
     chordsBtn.isOn = [this] { return chordsShown && chordsShown(); };
     chordsBtn.onClick = [this] { if (onChords) onChords(); repaint(); };
     chordsBtn.setTooltip ("CHORD MODE: one finger plays a chord, the melody always fits (F6)");
+    chordsBtn.setVisible (false);   /* CHORDS lives in the lower-zone tabs now */
     bug.icon = CapButton::bug;
     bug.light = theme::REC;
     bug.onClick = [this] { if (onBug) onBug(); };
