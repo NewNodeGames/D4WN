@@ -25,9 +25,10 @@ Two parts stay while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
   plugin view). **OWN WINDOW** takes it out, for a second screen. SETUP: "Plugins open inside D4WN" off = windows.
 
 **LEARN** (key L, SETUP, or right-click a knob in DEVICES): move a knob in the plugin with the mouse, then turn a
-knob on your controller. From then on that controller knob turns it - saved with the track, for any plugin. D4WN
-owns the controller's knobs (they go to the selected track by themselves), so a plugin's own MIDI learn does not get
-them: LEARN is the way. SETUP: "Forget the learned knobs of this track".
+knob on your controller. From then on that controller knob turns it - saved with the track, for any plugin.
+The controller's knobs go to the selected track's plugin as MIDI, so a plugin's own MIDI learn works too (right-click
+a knob in the plugin > MIDI learn, turn a controller knob). REMOTE > **KNOBS TO PLUGIN** off: D4WN puts the plugin's
+main knobs on them by itself. SETUP: "Forget the learned knobs of this track".
 
 ## SAFE BY ITSELF
 - Saving writes a copy first and swaps it in only when it reads back; the last 10 versions of each song are in
