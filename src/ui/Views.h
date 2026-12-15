@@ -163,6 +163,7 @@ private:
     int rowAt (int y) const;
     te::Clip* clipAt (Point<int>, te::AudioTrack*) const;
     Rectangle<float> clipRect (te::Clip&, int row) const;
+    float fadeW (te::Clip&, bool fadeIn) const;
     Rectangle<float> headerButton (int row, int which) const;   /* 0 mute, 1 solo, 2 record */
     int headerButtons (int row) const;
 
@@ -173,7 +174,8 @@ private:
     bool dragCopied = false, banding = false;
     Line<int> band;
     /* what a drag does: move clips, a clip's left / right edge, a section or a chord (body or edges) */
-    enum class Grab { none, clips, clipL, clipR, sec, secL, secR, chord, chordL, chordR };
+    enum class Grab { none, clips, clipL, clipR, sec, secL, secR, chord, chordL, chordR, fadeIn, fadeOut, gain };
+    double fadeStart = 0; float gainStart = 0;   /* audio clips: fade handles in the top corners, gain in the top middle (Cubase) */
     Grab grab = Grab::none;
     int headerDrag = -1, headerDropAt = -1;
     std::vector<std::tuple<te::Clip::Ptr, double, double>> grabClips;   /* clip, start, end (beats) */

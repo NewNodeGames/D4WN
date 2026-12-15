@@ -94,6 +94,8 @@ opens (triangle or double-click) and shows where its tracks play when closed; M 
 In the mixer each group has its own channel - fader, pan, M/S and **+ FX** for an effect on the whole group.
 Right-click the group: rename, colour, ungroup (the tracks stay).
 
+**Audio clips:** the squares in the top corners are the fades (drag them in), the dot in the middle is the clip's gain (drag up / down). Double-click one: back to none / 0 dB. Audio clips moved over each other crossfade by themselves.
+
 **PRE** next to REC: the count-in before recording. Click: on / off, right-click: 1 beat to 2 bars.
 
 **One main view.** TRACK is always on top; under it the lower zone has tabs (like Cubase's MixConsole / Editor /

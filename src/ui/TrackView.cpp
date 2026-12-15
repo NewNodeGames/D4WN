@@ -179,6 +179,16 @@ Rectangle<float> Arrange::headerButton (int row, int which) const
     return Rectangle<float> ((float) (headerW - 10 - (n - which) * 32), (float) r.getCentreY() - 11.0f, 30.0f, 22.0f);
 }
 
+float Arrange::fadeW (te::Clip& c, bool in) const
+{
+    auto* ac = dynamic_cast<te::AudioClipBase*> (&c);
+    if (ac == nullptr) return 0.0f;
+    const auto pos = ac->getPosition();
+    const auto len = in ? ac->getFadeIn() : ac->getFadeOut();
+    const auto a = in ? pos.getStart() : pos.getEnd() - len, b = in ? pos.getStart() + len : pos.getEnd();
+    return jmax (0.0f, beatToX (beatOf (*s.edit, b)) - beatToX (beatOf (*s.edit, a)));
+}
+
 Rectangle<float> Arrange::clipRect (te::Clip& c, int row) const
 {
     auto r = rowOf (row);
@@ -595,7 +605,23 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
         if (th == nullptr) th = std::make_unique<te::SmartThumbnail> (s.engine, file, *this, s.edit.get());
         const auto pos = c.getPosition();
         g.setColour (TEXT.withAlpha (0.85f));
-        th->drawChannels (g, body.toNearestInt(), te::TimeRange (te::TimePosition() + pos.getOffset(), pos.getLength()), 1.0f);
+        th->drawChannels (g, body.toNearestInt(), te::TimeRange (te::TimePosition() + pos.getOffset(), pos.getLength()), juce::Decibels::decibelsToGain (ac->getGainDB()));
+        /* fades: the faded corner shaded under a curve, a handle at its end; gain: a handle in the middle */
+        const float fi = fadeW (c, true), fo = fadeW (c, false);
+        g.setColour (Colour (0x70000000));
+        if (fi > 1.0f) { Path p; p.startNewSubPath (r.getX(), r.getBottom()); p.quadraticTo (r.getX() + fi * 0.2f, r.getY() + 14, r.getX() + fi, r.getY() + 14); p.lineTo (r.getX(), r.getY() + 14); p.closeSubPath(); g.fillPath (p);
+                         g.setColour (TEXT.withAlpha (0.7f)); Path l; l.startNewSubPath (r.getX(), r.getBottom()); l.quadraticTo (r.getX() + fi * 0.2f, r.getY() + 14, r.getX() + fi, r.getY() + 14); g.strokePath (l, PathStrokeType (1.2f)); g.setColour (Colour (0x70000000)); }
+        if (fo > 1.0f) { Path p; p.startNewSubPath (r.getRight(), r.getBottom()); p.quadraticTo (r.getRight() - fo * 0.2f, r.getY() + 14, r.getRight() - fo, r.getY() + 14); p.lineTo (r.getRight(), r.getY() + 14); p.closeSubPath(); g.fillPath (p);
+                         g.setColour (TEXT.withAlpha (0.7f)); Path l; l.startNewSubPath (r.getRight(), r.getBottom()); l.quadraticTo (r.getRight() - fo * 0.2f, r.getY() + 14, r.getRight() - fo, r.getY() + 14); g.strokePath (l, PathStrokeType (1.2f)); }
+        if (r.getWidth() > 40.0f)
+        {
+            g.setColour (TEXT);
+            g.fillRect (r.getX() + fi - 3.0f, r.getY() + 15.0f, 6.0f, 6.0f);
+            g.fillRect (r.getRight() - fo - 3.0f, r.getY() + 15.0f, 6.0f, 6.0f);
+            g.fillEllipse (r.getCentreX() - 3.0f, r.getY() + 15.0f, 6.0f, 6.0f);
+            if (std::abs (ac->getGainDB()) > 0.05f)
+                print (g, (ac->getGainDB() > 0 ? "+" : "") + String (ac->getGainDB(), 1) + " dB", Rectangle<float> (r.getCentreX() - 40, r.getY() + 20, 80, 12), Justification::centred, 10.0f, TEXT);
+        }
     }
     else if (auto* sc = dynamic_cast<te::StepClip*> (&c))
     {
@@ -828,6 +854,16 @@ void Arrange::mouseDown (const MouseEvent& e)
         else s.selectTrack (t);
         if (e.mods.isPopupMenu()) { clipMenu(); return; }
         grab = grabAt (e.position);
+        if (grab == Grab::fadeIn || grab == Grab::fadeOut || grab == Grab::gain)
+        {
+            dragClip = c;
+            if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
+            {
+                fadeStart = (grab == Grab::fadeIn ? ac->getFadeIn() : ac->getFadeOut()).inSeconds();
+                gainStart = ac->getGainDB();
+            }
+            return;
+        }
         if (grab == Grab::clipR && e.mods.isAltDown())
         {
             /* alt + the right edge: TIME STRETCH - MIDI notes scale with it, audio changes tempo and keeps its pitch */
@@ -925,6 +961,28 @@ void Arrange::mouseDrag (const MouseEvent& e)
     }
     if (drawRow >= 0) { drawB = jmax (0.0, snapX ((float) e.x, e.mods.isShiftDown())); repaint(); return; }
     if (sweeping) { sweep (e.getPosition()); return; }
+    if ((grab == Grab::fadeIn || grab == Grab::fadeOut || grab == Grab::gain) && dragClip != nullptr)
+    {
+        if (auto* ac = dynamic_cast<te::AudioClipBase*> (dragClip.get()))
+        {
+            if (grab == Grab::gain)
+            {
+                ac->setGainDB (jlimit (-48.0f, 12.0f, gainStart - (float) e.getDistanceFromDragStartY() * (e.mods.isShiftDown() ? 0.05f : 0.25f)));
+                tip = "CLIP GAIN " + String (ac->getGainDB(), 1) + " dB  (double-click the handle: 0 dB)";
+            }
+            else
+            {
+                /* the fade's length follows the mouse; it is limited to the clip */
+                auto pos = ac->getPosition();
+                const auto at = s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, xToBeat ((float) e.x))));
+                const double raw = grab == Grab::fadeIn ? (at - pos.getStart()).inSeconds() : (pos.getEnd() - at).inSeconds();
+                const double secs = jlimit (0.0, pos.getLength().inSeconds(), raw);
+                if (grab == Grab::fadeIn) ac->setFadeIn (te::TimeDuration::fromSeconds (secs)); else ac->setFadeOut (te::TimeDuration::fromSeconds (secs));
+            }
+        }
+        repaint();
+        return;
+    }
     if (stretching)
     {
         const double minLen = s.snapOn() && ! e.mods.isShiftDown() ? s.gridBeats() : 0.0625;
@@ -1130,6 +1188,10 @@ void Arrange::mouseUp (const MouseEvent& e)
     }
     headerDrag = headerDropAt = -1;
     autoRow = autoPoint = -1;
+    /* audio clips that now overlap crossfade by themselves (Cubase) */
+    if (grab == Grab::clips)
+        for (auto& [c, b] : dragStarts)
+            if (auto* ac = dynamic_cast<te::AudioClipBase*> (c.get())) { ac->setAutoCrossfade (true); ac->updateAutoCrossfadesAsync (true); }
     dragClip = nullptr; draggingRuler = false; rulerZoom = false; banding = false; dragStarts.clear();
     grab = Grab::none; grabClips.clear(); grabSec = nullptr; grabChord = -1;
     repaint();
@@ -1164,7 +1226,14 @@ Arrange::Grab Arrange::grabAt (Point<float> p, te::Clip** clipOut, te::Clip** se
     if (auto* c = clipAt (p.toInt(), t))
     {
         if (clipOut != nullptr) *clipOut = c;
-        return edgeOf (clipRect (*c, row), p.x, Grab::clips, Grab::clipL, Grab::clipR);
+        auto cr = clipRect (*c, row);
+        if (dynamic_cast<te::AudioClipBase*> (c) != nullptr && p.y < cr.getY() + 24.0f && cr.getWidth() > 40.0f)
+        {
+            if (p.x < cr.getX() + 12.0f + fadeW (*c, true)) { if (std::abs (p.x - (cr.getX() + fadeW (*c, true))) < 7.0f) return Grab::fadeIn; }
+            if (p.x > cr.getRight() - 12.0f - fadeW (*c, false)) { if (std::abs (p.x - (cr.getRight() - fadeW (*c, false))) < 7.0f) return Grab::fadeOut; }
+            if (std::abs (p.x - cr.getCentreX()) < 8.0f) return Grab::gain;
+        }
+        return edgeOf (cr, p.x, Grab::clips, Grab::clipL, Grab::clipR);
     }
     return Grab::none;
 }
@@ -1204,6 +1273,12 @@ void Arrange::mouseMove (const MouseEvent& e)
         return;
     }
     const auto g = grabAt (e.position);
+    if (g == Grab::fadeIn || g == Grab::fadeOut || g == Grab::gain)
+    {
+        setMouseCursor (g == Grab::gain ? MouseCursor::UpDownResizeCursor : MouseCursor::LeftRightResizeCursor);
+        tip = g == Grab::gain ? "CLIP GAIN: drag up / down (shift: fine, double-click: 0 dB)" : "FADE: drag to make it longer (double-click: no fade)";
+        return;
+    }
     const bool edge = g == Grab::clipL || g == Grab::clipR || g == Grab::secL || g == Grab::secR || g == Grab::chordL || g == Grab::chordR;
     setMouseCursor (edge ? MouseCursor::LeftRightResizeCursor
                     : (g == Grab::sec || g == Grab::chord) ? MouseCursor::DraggingHandCursor
@@ -1278,6 +1353,16 @@ te::Clip* Arrange::sectionAt (Point<float> p) const
 
 void Arrange::mouseDoubleClick (const MouseEvent& e)
 {
+    {
+        te::Clip* c = nullptr;
+        const auto gr = grabAt (e.position, &c);
+        if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
+        {
+            if (gr == Grab::gain) { ac->setGainDB (0.0f); repaint(); return; }
+            if (gr == Grab::fadeIn) { ac->setFadeIn ({}); repaint(); return; }
+            if (gr == Grab::fadeOut) { ac->setFadeOut ({}); repaint(); return; }
+        }
+    }
     if (e.x >= headerW && e.y >= chordY && e.y < rulerH)
     {
         if (chordAt (e.position) >= 0) return;

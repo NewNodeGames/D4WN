@@ -525,6 +525,27 @@ private:
                     for (auto* c : t->getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c))
                         std::printf ("  clip %.2f..%.2f off %.2f notes %d\n", beat (c->getPosition().getStart()), beat (c->getPosition().getEnd()), m->getOffsetInBeats().inBeats(), m->getSequence().getNumNotes());
                 }
+                {
+                    /* an audio clip: fades and clip gain (Cubase's handles) */
+                    auto wav = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-tools-test.wav");
+                    {
+                        AudioBuffer<float> b (2, 88200);
+                        for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.4f * std::sin ((float) i * 0.05f)), b.setSample (1, i, b.getSample (0, i));
+                        wav.deleteFile();
+                        WavAudioFormat fmt;
+                        if (auto w = std::unique_ptr<AudioFormatWriter> (fmt.createWriterFor (new FileOutputStream (wav), 44100.0, 2, 16, {}, 0)))
+                            w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                    }
+                    auto at = se.edit->insertNewAudioTrack (se.endOfSong(), nullptr);
+                    if (at != nullptr)
+                        if (auto wc = at->insertWaveClip ("loop", wav, { { te::TimePosition(), te::TimePosition::fromSeconds (2.0) }, te::TimeDuration() }, false))
+                        {
+                            wc->setFadeIn (te::TimeDuration::fromSeconds (0.4));
+                            wc->setFadeOut (te::TimeDuration::fromSeconds (0.6));
+                            wc->setGainDB (-6.0f);
+                            expect (std::abs (wc->getFadeIn().inSeconds() - 0.4) < 1.0e-3 && std::abs (wc->getGainDB() + 6.0f) < 0.01f, "FADES and CLIP GAIN on an audio clip");
+                        }
+                }
                 v.keyPressed (KeyPress ('3', 0, 0));
             }
             if (args.contains ("groups"))
