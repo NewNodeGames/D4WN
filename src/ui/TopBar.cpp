@@ -81,6 +81,23 @@ TopBar::TopBar (Session& se) : s (se)
         for (int k = 0; k < 3; ++k) os.addItem (stopNames[k], true, s.onStopMode() == k, [this, k] { s.setOnStopMode (k); });
         m.addSubMenu ("When you stop", os);
         m.addItem ("PANIC: every note off (Shift+Esc)", [this] { s.panic(); });
+        m.addItem ("Audio: safe settings (restart the interface, 256 samples)", [this] {
+            /* after a driver got confused (crackle that stays, whatever is picked): close, reopen, a safe buffer */
+            auto& dm = s.engine.getDeviceManager().deviceManager;
+            auto setup = dm.getAudioDeviceSetup();
+            int best = 256;
+            if (auto* d = dm.getCurrentAudioDevice())
+            {
+                auto sizes = d->getAvailableBufferSizes();
+                for (int b : sizes) if (b >= 256) { best = b; break; }
+                if (! sizes.isEmpty() && sizes.getLast() < 256) best = sizes.getLast();
+            }
+            setup.bufferSize = best;
+            dm.closeAudioDevice();
+            const auto err = dm.setAudioDeviceSetup (setup, true);
+            if (err.isNotEmpty()) dm.restartLastAudioDevice();
+            s.say (err.isNotEmpty() ? "Audio: " + err : "Audio restarted with " + String (best) + " samples");
+        });
         m.addItem ("LEARN: plugin knob to controller knob (L)", [this] { s.startKnobLearn(); });
         m.addItem ("Forget the learned knobs of this track", [this] { s.forgetLearnedKnobs(); });
         m.addItem ("Plugins open inside D4WN (not in their own window)", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });

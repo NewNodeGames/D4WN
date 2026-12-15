@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Audio: D4WN no longer restarts the interface by itself (it could get in the way of a driver resetting after its buffer was changed in its own panel); the help line shows what D4WN really gets (interface, rate, buffer) whenever it changes, and counts dropouts; SETUP: "Audio: safe settings" restarts the interface with 256 samples
 - + CHANNEL in a song without a beat makes the BEAT track (8 lanes with the D4WN KIT); an empty rack says so, and a drum loop dropped on it makes one too
 - The workspaces in the order of the work: TRACK, BEAT, MIX - LIVE apart (it is for the stage); F1 TRACK, F2 BEAT; D4WN opens in TRACK
 - A plugin that cannot get small enough no longer hangs over the arrangement: it waits hidden with a note and an OWN WINDOW button until there is room

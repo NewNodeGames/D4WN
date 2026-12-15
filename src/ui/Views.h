@@ -726,7 +726,7 @@ public:
 private:
     struct SurfaceTimer : Timer
     {
-        Session& s; int devices = -1, n = 0;
+        Session& s; int devices = -1, n = 0, lastXruns = 0; String lastAudio;
         explicit SurfaceTimer (Session& x) : s (x) { startTimerHz (30); }
         void timerCallback() override
         {
@@ -734,12 +734,23 @@ private:
             {
                 const int now = (int) s.engine.getDeviceManager().getMidiInDevices().size();
                 if (now != devices) { devices = now; s.enableInputs(); s.refreshLiveInputs(); }
-                /* the audio interface gone (unplugged, taken by another app): say so, and try to get it back */
+                /* the audio interface: only watched, never restarted from here (a driver resetting itself, e.g. after
+                   its buffer was changed in its own panel, must not be disturbed). What D4WN really gets is shown
+                   whenever it changes, with the dropouts the driver counts. */
                 auto& dm = s.engine.getDeviceManager().deviceManager;
-                if (dm.getCurrentAudioDevice() == nullptr || ! dm.getCurrentAudioDevice()->isPlaying())
+                auto* dev = dm.getCurrentAudioDevice();
+                if (dev == nullptr) s.say ("NO AUDIO - no audio interface open: SETUP > Audio and MIDI");
+                else
                 {
-                    s.say ("NO AUDIO - the audio interface is gone or busy. D4WN keeps trying; SETUP > Audio and MIDI to pick another");
-                    if (n % 300 == 0) dm.restartLastAudioDevice();
+                    const String now = dev->getName() + "  |  " + String (dev->getCurrentSampleRate(), 0) + " Hz  |  " + String (dev->getCurrentBufferSizeSamples()) + " samples";
+                    const int xr = dev->getXRunCount();
+                    if (now != lastAudio) { lastAudio = now; lastXruns = xr; Logger::writeToLog ("AUDIO: " + now); s.say ("AUDIO: " + now); }
+                    else if (xr > lastXruns + 4)
+                    {
+                        s.say ("DROPOUTS (" + String (xr) + ") - the computer cannot keep up: a bigger buffer (SETUP > Audio and MIDI) or fewer plugins");
+                        Logger::writeToLog ("AUDIO dropouts: " + String (xr) + " on " + now);
+                        lastXruns = xr;
+                    }
                 }
             }
             s.surfaceTick();
