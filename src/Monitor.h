@@ -32,7 +32,7 @@ public:
     LoudnessMeter loud;
     std::atomic<float> truePeakDb { -70.0f }, correlation { 1.0f };
     static constexpr int fftOrder = 12, fftSize = 1 << fftOrder;
-    float ring[fftSize] {};
+    float ringL[fftSize] {}, ringR[fftSize] {};
     std::atomic<int> ringPos { 0 };
     void resetMeters() { loud.resetPending = true; truePeakDb = -70.0f; }
 
@@ -66,7 +66,7 @@ public:
             sLR = sLR * a + l[i] * r[i] * (1 - a);
             sLL = sLL * a + l[i] * l[i] * (1 - a);
             sRR = sRR * a + r[i] * r[i] * (1 - a);
-            ring[w] = 0.5f * (l[i] + r[i]);
+            ringL[w] = l[i]; ringR[w] = r[i];
             w = (w + 1) & (fftSize - 1);
         }
         ringPos.store (w, std::memory_order_release);
@@ -95,7 +95,8 @@ public:
         for (int i = 0; i < fftSize; ++i)
         {
             const float win = 0.5f - 0.5f * std::cos (MathConstants<float>::twoPi * i / (fftSize - 1));
-            buf[i] = ring[(w + i) & (fftSize - 1)] * win;
+            const int k = (w + i) & (fftSize - 1);
+            buf[i] = 0.5f * (ringL[k] + ringR[k]) * win;
         }
         fft.performFrequencyOnlyForwardTransform (buf);
         for (int b = 0; b < bands; ++b)
@@ -107,6 +108,13 @@ public:
             const float db = Decibels::gainToDecibels (m / (fftSize * 0.25f), -96.0f) + 3.0f * std::log2 ((float) ((f0 + f1) * 0.5 / 1000.0));   /* tilted like a pink-noise view */
             out[b] = jlimit (0.0f, 1.0f, (db + 78.0f) / 72.0f);
         }
+    }
+
+    /* message thread: the last n stereo samples, oldest first (for the scope) */
+    void lastSamples (float* l, float* r, int n) const
+    {
+        const int w = ringPos.load (std::memory_order_acquire);
+        for (int i = 0; i < n; ++i) { const int k = (w - n + i) & (fftSize - 1); l[i] = ringL[k]; r[i] = ringR[k]; }
     }
 
 private:

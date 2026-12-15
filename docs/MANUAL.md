@@ -168,7 +168,9 @@ In **PRO**:
 | MIX VERSION | **A** and **B**: two whole versions of the mix (faders, pan, mute/solo, sends, effects on/off, EQ, compressor). **COPY TO OTHER** copies the one you hear |
 | SPEAKERS | **MAIN**, **ALT**, **PHONES**, each on its own output of your interface, with its own level (right-click) |
 | CHECK | **MONO**, **DIM** (-20 dB), **L <> R** swapped, **PHASE R** (right side upside down: what cancels in mono) |
-| Meters | Loudness in LUFS (momentary, short-term, integrated; starts again when you play from the start or press RESET), true peak, correlation, spectrum |
+| Meters | Loudness in LUFS (momentary, short-term, integrated; starts again when you play from the start or press RESET), true peak, correlation |
+| SCOPE / SPECTRUM | SCOPE: left against right as a glowing line. Straight up = mono, a cloud = wide, leaning = lopsided, lying sideways = cancels in mono. SPECTRUM: where the energy sits |
+| V0LN4 | The SWTD visual on the master, in its own window (projector, livestream). Free in P0RT4L |
 
 Nothing of the control room ends up in an export: a bounce is always the plain mix.
 

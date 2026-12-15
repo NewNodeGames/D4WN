@@ -38,7 +38,13 @@ public:
         SystemStats::setApplicationCrashHandler ([] (void*) {
             if (auto* l = Logger::getCurrentLogger()) l->writeToLog ("CRASH\n" + SystemStats::getStackBacktrace());
         });
-        engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), nullptr);
+        /* the master carries more than four things (EQ, COMP, MASTER, STR34M1X, REFERENCE, CONTROL ROOM, SAFETY ...):
+           the engine's default limit of four silently refused the rest */
+        struct Behaviour : te::EngineBehaviour
+        {
+            te::EditLimits getEditLimits() override { te::EditLimits l; l.maxNumMasterPlugins = 32; return l; }
+        };
+        engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), std::make_unique<Behaviour>());
 
         engine->getPluginManager().createBuiltInType<SafetyPlugin>();
         engine->getPluginManager().createBuiltInType<MasterPlugin>();
@@ -406,6 +412,21 @@ private:
                     const float b = vol->getVolumeDb(); const bool bm = t1->isMuted (false);
                     std::printf ("abmix: A %.1f dB %s, B %.1f dB %s\n", a, am ? "muted" : "on", b, bm ? "muted" : "on");
                     if (std::abs (a + 6.0f) > 0.05f || std::abs (b + 12.0f) > 0.05f || am || ! bm) { std::printf ("abmix FAILED\n"); ++selfTestFails; }
+                }
+            if (args.contains ("scope"))
+                if (auto* m = v.session.monitor())
+                {
+                    /* a wide stereo signal: two detuned saws and a bass in the middle */
+                    for (int i = 0; i < MonitorPlugin::fftSize; ++i)
+                    {
+                        const float b = 0.5f * std::sin (i * 0.013f), a = 0.25f * std::sin (i * 0.071f), d = 0.25f * std::sin (i * 0.0745f + 1.0f);
+                        m->ringL[i] = b + a; m->ringR[i] = b + d;
+                    }
+                    m->ringPos = 0;
+                    MessageManager::getInstance()->runDispatchLoopUntil (700);
+                    bool on = false;
+                    for (auto* p : v.session.edit->getMasterPluginList()) on |= dynamic_cast<MonitorPlugin*> (p) != nullptr;
+                    expect (on, "CONTROL ROOM sits on the master");
                 }
             if (args.contains ("novice")) { v.session.setMode (Session::Mode::beginner); v.applyMode(); v.setView (args[2].getIntValue()); }
             if (args.contains ("plugdlg"))

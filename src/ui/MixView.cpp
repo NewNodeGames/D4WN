@@ -1164,6 +1164,18 @@ struct ControlRoom : Component, private Timer
             b->setTooltip (tips[i]);
         }
         resetBtn.onClick = [this] { if (auto* m = findMonitor (s)) m->resetMeters(); };
+        for (int i = 0; i < 2; ++i)
+        {
+            auto* b = views.add (new CapButton (i == 0 ? "SCOPE" : "SPECTRUM", (uint32) (956 + i)));
+            b->isOn = [this, i] { return showScope == (i == 0); };
+            b->onClick = [this, i] { showScope = i == 0; repaintAll(); };
+            b->setTooltip (i == 0 ? "SCOPE: left against right as a glowing line - wide, narrow, lopsided, or cancelling in mono (pointing sideways)"
+                                  : "SPECTRUM: where the energy of the mix sits, low to high");
+            addAndMakeVisible (b);
+        }
+        visual.onClick = [this] { openVisual(); };
+        visual.setTooltip ("V0LN4: the SWTD visual for your mix - for the projector or the livestream");
+        addAndMakeVisible (visual);
         resetBtn.setTooltip ("Start measuring the loudness again (also when you play from the start)");
         for (auto* b : src) addAndMakeVisible (b);
         for (auto* b : ab) addAndMakeVisible (b);
@@ -1180,6 +1192,27 @@ struct ControlRoom : Component, private Timer
         return nullptr;
     }
     void repaintAll() { repaint(); for (auto* c : getChildren()) c->repaint(); }
+
+    void openVisual()
+    {
+        auto& master = s.edit->getMasterPluginList();
+        for (auto* p : master)
+            if (p->getName().containsIgnoreCase ("V0LN4")) { openPluginWindow (*p); return; }
+        for (auto& d : s.engine.getPluginManager().knownPluginList.getTypes())
+            if (d.name.containsIgnoreCase ("V0LN4"))
+            {
+                if (auto p = s.edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+                {
+                    int at = 0;   /* right after the master's own EQ/COMP: it only watches, the sound passes through */
+                    for (int i = 0; i < master.size(); ++i) if (Session::isStripPlugin (*master[i])) at = i + 1;
+                    master.insertPlugin (p, at, nullptr);
+                    openPluginWindow (*p);
+                    s.changed();
+                }
+                return;
+            }
+        s.say ("V0LN4 is not installed yet: get it in P0RT4L (free), then SETUP > Find plugins");
+    }
 
     void loadRef()
     {
@@ -1218,9 +1251,11 @@ struct ControlRoom : Component, private Timer
         if (playing && ! wasPlaying && tr.getPosition().inSeconds() < 0.2)
             if (auto* m = findMonitor (s)) m->resetMeters();
         wasPlaying = playing;
+        if (findMonitor (s) == nullptr) s.monitor();   /* another song was opened meanwhile */
         if (auto* m = findMonitor (s))
         {
-            m->spectrum (spec, numBands);
+            if (showScope) updateScope (*m);
+            else m->spectrum (spec, numBands);
             for (int b = 0; b < numBands; ++b) shownSpec[b] = spec[b] > shownSpec[b] ? spec[b] : shownSpec[b] * 0.86f + spec[b] * 0.14f;
             mom = m->loud.momentary; st = m->loud.shortTerm; integ = m->loud.integrated(); tp = m->truePeakDb; corr = m->correlation;
         }
@@ -1284,8 +1319,17 @@ struct ControlRoom : Component, private Timer
             g.fillRect (jmin (x, bar.getCentreX()), bar.getY(), std::abs (x - bar.getCentreX()), bar.getHeight());
             print (g, String (corr, 2), cell.withTrimmedTop (2).withHeight (12), Justification::centredRight, 9.0f, DIM);
         }
-        r.removeFromTop (22);
-        label (g, "SPECTRUM", Rectangle<float> (r.getX(), r.getY() - 16, 120, 14).toNearestInt());
+        r.removeFromTop (34);
+        if (showScope)
+        {
+            if (! scope.isValid()) if (auto* m = findMonitor (s)) updateScope (*m);   /* the first frame right away */
+            g.setColour (Colour (0xff050607)); g.fillRect (r);
+            if (scope.isValid()) g.drawImage (scope, r, RectanglePlacement::centred);
+            print (g, "M", r.withHeight (14).reduced (6, 0), Justification::centred, 9.0f, DIM);
+            print (g, "L", r.withTrimmedTop (r.getHeight() * 0.5f - 7).withHeight (14).reduced (8, 0), Justification::centredLeft, 9.0f, DIM);
+            print (g, "R", r.withTrimmedTop (r.getHeight() * 0.5f - 7).withHeight (14).reduced (8, 0), Justification::centredRight, 9.0f, DIM);
+            return;
+        }
         auto sp = r;
         g.setColour (Colour (0xff050607)); g.fillRect (sp);
         for (float f : { 100.0f, 1000.0f, 10000.0f })
@@ -1324,14 +1368,57 @@ struct ControlRoom : Component, private Timer
         }
         row (speakers, 26, 16 + 22);
         row (checks, 26, 22);
-        auto m = r.withHeight (jmin (r.getHeight(), 18 + 54 + 6 + 54 + 22 + 220));
+        auto m = r.withHeight (jmin (r.getHeight(), 18 + 54 + 6 + 54 + 34 + 260));
         resetBtn.setBounds (m.getRight() - 64, m.getY() - 2, 64, 18);
+        const int vy = m.getY() + 18 + 54 + 6 + 54 + 8;
+        views[0]->setBounds (m.getX(), vy, 70, 20);
+        views[1]->setBounds (m.getX() + 76, vy, 84, 20);
+        visual.setBounds (m.getRight() - 70, vy, 70, 20);
         meterArea = m;
     }
 
     Session& s;
     OwnedArray<CapButton> src, ab, speakers, checks;
-    CapButton copy { "COPY TO OTHER", 938 }, resetBtn { "RESET", 939 };
+    CapButton copy { "COPY TO OTHER", 938 }, resetBtn { "RESET", 939 }, visual { "V0LN4", 958 };
+    OwnedArray<CapButton> views;
+    bool showScope = true;
+    Image scope;
+    float scopeGain = 1.0f;
+
+    /* the scope like the one on the homepage: a cyan line that leaves a trail (30 % fades each frame), a wide soft
+       pass and a thin bright one. Mid up, side across (a goniometer): mono is a vertical line, wide is a cloud,
+       a line lying sideways cancels in mono */
+    void updateScope (MonitorPlugin& m)
+    {
+        auto area = meterArea.withTrimmedTop (18 + 54 + 6 + 54 + 34);
+        const int sz = jmax (40, jmin (area.getWidth(), area.getHeight()));
+        if (! scope.isValid() || scope.getWidth() != sz) scope = Image (Image::ARGB, sz, sz, true);
+        constexpr int n = 1024;
+        float l[n], r[n];
+        m.lastSamples (l, r, n);
+        float peak = 1.0e-4f;
+        for (int i = 0; i < n; ++i) peak = jmax (peak, std::abs (l[i]), std::abs (r[i]));
+        const float want = jlimit (1.0f, 30.0f, 0.7f / peak);           /* auto gain: quiet mixes still fill it */
+        scopeGain += (want - scopeGain) * (want < scopeGain ? 0.5f : 0.05f);
+        Graphics g (scope);
+        g.setColour (Colour (0xff050607).withAlpha (0.3f));
+        g.fillAll();
+        const float c = sz * 0.5f, k = sz * 0.36f * scopeGain;
+        g.setColour (Colour (0x10ffffff));
+        g.drawLine (c, 6, c, (float) sz - 6, 1.0f);
+        g.drawLine (6, c, (float) sz - 6, c, 1.0f);
+        Path p;
+        for (int i = 0; i < n; i += 2)
+        {
+            const float mid = (l[i] + r[i]) * 0.7071f, side = (r[i] - l[i]) * 0.7071f;
+            const float x = c + jlimit (-1.2f, 1.2f, side * k / c) * c * 0.8f, y = c - jlimit (-1.2f, 1.2f, mid * k / c) * c * 0.8f;
+            if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+        }
+        g.setColour (Colour::fromFloatRGBA (0.0f, 200 / 255.0f, 210 / 255.0f, 0.18f));
+        g.strokePath (p, PathStrokeType (1.8f));
+        g.setColour (Colour::fromFloatRGBA (0.0f, 246 / 255.0f, 1.0f, 0.55f));
+        g.strokePath (p, PathStrokeType (0.9f));
+    }
     std::unique_ptr<FileChooser> chooser;
     Rectangle<int> meterArea;
     static constexpr int numBands = 72;
