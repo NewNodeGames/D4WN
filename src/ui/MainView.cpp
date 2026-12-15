@@ -519,6 +519,8 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress::F6Key) { chordBarShown = ! chordBarShown; resized(); top.repaint(); return true; }
     if (k == KeyPress (KeyPress::escapeKey, ModifierKeys::shiftModifier, 0)) { session.panic(); return true; }
     if (k == KeyPress ('l', 0, 0)) { session.startKnobLearn(); return true; }
+    /* the tools 1-8 like Cubase, in TRACK */
+    if (top.view == 1 && ! k.getModifiers().isAnyModifierKeyDown() && k.getKeyCode() >= '1' && k.getKeyCode() <= '8') { track.setTool (k.getKeyCode() - '0'); return true; }
     if (k == KeyPress::F7Key) { inspectorShown = ! inspectorShown; resized(); return true; }
     if (k == KeyPress::F8Key) { devicesShown = ! devicesShown; resized(); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }

@@ -157,16 +157,55 @@ void Arrange::paint (Graphics& g)
             g.setColour (Colour (0x30000000));
             g.drawHorizontalLine (r.getBottom() - 1, (float) headerW, (float) getWidth());
         }
-        /* the grid: beats faint, bars stronger */
-        const int step = pxPerBeat * 4 < 36 ? 16 : pxPerBeat < 10 ? 4 : 1;
-        for (int b = (int) scrollBeats / step * step; beatToX (b) < (float) getWidth(); b += step)
+        /* the grid (Cubase): bars strong, beats clear, the snap grid faint where there is room for it */
         {
-            g.setColour (b % 16 == 0 ? Colour (0x26ffffff) : b % 4 == 0 ? Colour (0x16ffffff) : Colour (0x08ffffff));
-            g.drawVerticalLine ((int) beatToX (b), (float) lane.getY(), (float) lane.getBottom());
+            const double gb = s.gridBeats();
+            double step = 1.0;
+            if (pxPerBeat * 4 < 36) step = 16; else if (pxPerBeat < 10) step = 4;
+            else if (gb < 1.0 && pxPerBeat * gb >= 9) step = gb;
+            const double first = std::floor (scrollBeats / step) * step;
+            for (double b = first; beatToX (b) < (float) getWidth(); b += step)
+            {
+                const bool bar = std::fmod (b + 1.0e-9, 4.0) < 1.0e-6, beat = std::fmod (b + 1.0e-9, 1.0) < 1.0e-6;
+                const bool phrase = std::fmod (b + 1.0e-9, 16.0) < 1.0e-6;
+                g.setColour (phrase ? Colour (0x3cffffff) : bar ? Colour (0x2cffffff) : beat ? Colour (0x15ffffff) : Colour (0x0affffff));
+                g.drawVerticalLine ((int) beatToX (b), (float) lane.getY(), (float) lane.getBottom());
+            }
+            for (int i = 0; i < ts.size(); ++i)
+            {
+                g.setColour (Colour (0x16ffffff));
+                g.drawHorizontalLine (rowOf (i).getBottom() - 1, (float) headerW, (float) getWidth());
+            }
+        }
+        /* RANGE: the chosen time over the chosen tracks */
+        if (hasRange())
+        {
+            const int r0 = jmin (rangeR0, rangeR1), r1 = jmax (rangeR0, rangeR1);
+            const float y0 = (float) rowTop (r0), y1 = (float) rowOf (r1).getBottom();
+            auto rr = Rectangle<float> (beatToX (rangeA), y0, (float) (rangeB - rangeA) * pxPerBeat, y1 - y0);
+            g.setColour (GLOW.withAlpha (0.13f)); g.fillRect (rr);
+            g.setColour (GLOW.withAlpha (0.85f)); g.drawRect (rr, 1.0f);
         }
         for (int i = 0; i < ts.size(); ++i)
             for (auto* c : ts[i]->getClips())
                 paintClip (g, *c, clipRect (*c, i), c == selClip || s.isClipSelected (c));
+        if (drawRow >= 0 && drawRow < ts.size())
+        {
+            auto r = rowOf (drawRow).toFloat().reduced (0, 3);
+            auto gr = Rectangle<float> (beatToX (jmin (drawA, drawB)), r.getY(), (float) std::abs (drawB - drawA) * pxPerBeat, r.getHeight());
+            g.setColour (s.colourOf (*ts[drawRow]).withAlpha (0.35f)); g.fillRect (gr);
+            g.setColour (Colours::white.withAlpha (0.8f)); g.drawRect (gr, 1.0f);
+        }
+        if (stretching && stretchClip != nullptr)
+            for (int i = 0; i < ts.size(); ++i)
+                if (ts[i] == stretchClip->getTrack())
+                {
+                    auto r = clipRect (*stretchClip, i);
+                    auto gr = r.withWidth ((float) stretchLen * pxPerBeat);
+                    g.setColour (WARN.withAlpha (0.9f)); g.drawRect (gr, 2.0f);
+                    const double old = r.getWidth() / pxPerBeat;
+                    print (g, "STRETCH x" + String (stretchLen / jmax (1.0e-6, old), 2), gr.withHeight (14).translated (0, -15), Justification::centredRight, 11.0f, WARN);
+                }
         /* automation lanes: the curve, its points; empty: the knob's value as a flat line */
         for (int i = 0; i < ts.size(); ++i)
         {
@@ -287,7 +326,8 @@ void Arrange::paint (Graphics& g)
     /* the headers */
     auto head = getLocalBounds().withWidth (headerW);
     coat (g, head, window, 18);
-    /* SNAP on/off and the grid, top left (Cubase's snap and quantize fields) */
+    /* SNAP on/off and the grid, top left; in TRACK they live in the tool bar above */
+    if (compact)
     {
         const bool on = s.snapOn();
         auto chip = [&] (Rectangle<float> r, const String& t, bool lit)
@@ -364,6 +404,13 @@ void Arrange::paint (Graphics& g)
     g.setColour (Colour (0xa0000000));
     g.drawVerticalLine (headerW - 1, 0, (float) getHeight());
 
+    if (noteUntil != 0 && Time::getMillisecondCounter() < noteUntil)
+    {
+        auto nr = lanes().toFloat().removeFromBottom (30).reduced (12, 4).withWidth (jmin (620.0f, (float) getWidth() - headerW - 24));
+        g.setColour (Colour (0xe0101216)); g.fillRoundedRectangle (nr, 5);
+        g.setColour (WARN); g.drawRoundedRectangle (nr, 5, 1);
+        print (g, note, nr.reduced (10, 0), Justification::centredLeft, 11.5f, TEXT);
+    }
     /* the playhead */
     const float px = beatToX (s.beatsNow());
     if (px >= headerW)
@@ -379,7 +426,8 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
 {
     using namespace theme;
     auto* at = dynamic_cast<te::AudioTrack*> (c.getTrack());
-    const Colour col = at != nullptr ? s.colourOf (*at) : GLOW;
+    Colour col = Session::clipColour (c, at != nullptr ? s.colourOf (*at) : GLOW);
+    if (c.isMuted()) col = Colour (0xff5a5d63);   /* muted: grey, like Cubase */
     auto shape = chamfer (r, 5);
     g.setColour (col.withAlpha (selected ? 0.42f : 0.26f));
     g.fillPath (shape);
@@ -452,8 +500,8 @@ void Arrange::mouseDown (const MouseEvent& e)
 
     grab = Grab::none;
     grabClips.clear();
-    if (snapChip().contains (e.position)) { s.setSnap (! s.snapOn()); repaint(); return; }
-    if (gridChip().contains (e.position)) { gridMenu(); return; }
+    if (compact && snapChip().contains (e.position)) { s.setSnap (! s.snapOn()); repaint(); return; }
+    if (compact && gridChip().contains (e.position)) { gridMenu(); return; }
     autoRow = autoPoint = -1;
     if (row >= 0 && row < ts.size() && ! compact)
     {
@@ -602,6 +650,30 @@ void Arrange::mouseDown (const MouseEvent& e)
     auto* t = ts[row];
     if (t == nullptr) return;
     grabKeyboardFocus();
+    /* the tools 1-8 (Cubase): what a click does depends on the tool */
+    {
+        auto* hit = clipAt (e.getPosition(), t);
+        const double b = jmax (0.0, snapX ((float) e.x, e.mods.isShiftDown()));
+        if (e.mods.isPopupMenu() && tool == range && hasRange()) { rangeMenu(); return; }
+        if (e.mods.isPopupMenu() && tool == zoom) { zoomAt ((float) e.x, 0.5f); return; }
+        if (! e.mods.isPopupMenu() && tool != select)
+        {
+            switch (tool)
+            {
+                case range: rangeAnchor = rangeA = rangeB = b; rangeR0 = rangeR1 = row; ranging = true; repaint(); return;
+                case split: if (hit != nullptr) s.splitClipsAt (b, hit); return;
+                case glue:  if (hit != nullptr && ! s.glueToNext (*hit)) say ("GLUE: no clip to join after this one (audio: only two halves of one cut)"); return;
+                case erase: swept.clear(); sweeping = true; sweep (e.getPosition()); return;
+                case mute:  swept.clear(); sweeping = true; sweepMute = hit == nullptr || ! hit->isMuted(); sweep (e.getPosition()); return;
+                case zoom:  zoomAt ((float) e.x, e.mods.isAltDown() ? 0.5f : 2.0f); return;
+                case draw:
+                    if (hit != nullptr) { s.selectOnly (hit); if (auto* mc = dynamic_cast<te::MidiClip*> (hit)) s.selectClip (mc); return; }
+                    if (t == s.beatTrack()) { say ("DRAW: the beat track gets its patterns from BEAT"); return; }
+                    drawRow = row; drawA = drawB = b; repaint(); return;
+                default: break;
+            }
+        }
+    }
     if (auto* c = clipAt (e.getPosition(), t))
     {
         const bool ctrl = e.mods.isCommandDown() || e.mods.isCtrlDown();
@@ -611,6 +683,14 @@ void Arrange::mouseDown (const MouseEvent& e)
         else s.selectTrack (t);
         if (e.mods.isPopupMenu()) { clipMenu(); return; }
         grab = grabAt (e.position);
+        if (grab == Grab::clipR && e.mods.isAltDown())
+        {
+            /* alt + the right edge: TIME STRETCH - MIDI notes scale with it, audio changes tempo and keeps its pitch */
+            stretching = true; stretchClip = c;
+            grabStart = beatOf (*s.edit, c->getEditTimeRange().getStart());
+            stretchLen = beatOf (*s.edit, c->getEditTimeRange().getEnd()) - grabStart;
+            return;
+        }
         if (grab == Grab::clipL || grab == Grab::clipR)
         {
             /* an edge: every selected clip gets longer or shorter by the same amount (Cubase) */
@@ -690,6 +770,23 @@ void Arrange::clipMenu()
 
 void Arrange::mouseDrag (const MouseEvent& e)
 {
+    if (ranging)
+    {
+        const double b = jmax (0.0, snapX ((float) e.x, e.mods.isShiftDown()));
+        rangeA = jmin (rangeAnchor, b); rangeB = jmax (rangeAnchor, b);
+        rangeR1 = jlimit (0, jmax (0, s.tracks().size() - 1), rowAt (e.y));
+        repaint();
+        return;
+    }
+    if (drawRow >= 0) { drawB = jmax (0.0, snapX ((float) e.x, e.mods.isShiftDown())); repaint(); return; }
+    if (sweeping) { sweep (e.getPosition()); return; }
+    if (stretching)
+    {
+        const double minLen = s.snapOn() && ! e.mods.isShiftDown() ? s.gridBeats() : 0.0625;
+        stretchLen = jmax (minLen, snapX ((float) e.x, e.mods.isShiftDown()) - grabStart);
+        repaint();
+        return;
+    }
     if (loopGrab != 0)
     {
         if (e.getDistanceFromDragStart() < 3) return;
@@ -836,6 +933,32 @@ void Arrange::mouseDrag (const MouseEvent& e)
 
 void Arrange::mouseUp (const MouseEvent& e)
 {
+    if (ranging) { ranging = false; if (rangeB - rangeA < 1.0e-6) rangeR0 = rangeR1 = -1; repaint(); return; }
+    if (drawRow >= 0)
+    {
+        /* DRAW: a new empty MIDI clip, as long as you dragged (a click: one bar) */
+        double a = jmin (drawA, drawB), b = jmax (drawA, drawB);
+        if (b - a < 1.0e-6) b = a + 4.0;
+        if (auto* t = s.tracks()[drawRow])
+            if (auto* c = s.addClip (*t, te::BeatPosition::fromBeats (a), te::BeatDuration::fromBeats (b - a)))
+            {
+                s.selectOnly (c); s.selectClip (c); s.changed();
+            }
+        drawRow = -1;
+        repaint();
+        return;
+    }
+    if (sweeping) { sweeping = false; swept.clear(); repaint(); return; }
+    if (stretching)
+    {
+        if (stretchClip != nullptr && e.getDistanceFromDragStart() >= 2) s.stretchClip (*stretchClip, stretchLen);
+        stretching = false; stretchClip = nullptr; grab = Grab::none;
+        repaint();
+        return;
+    }
+    /* alt+click with the arrow: cut there (Cubase) */
+    if (tool == select && e.mods.isAltDown() && dragClip != nullptr && ! dragCopied && e.getDistanceFromDragStart() < 2)
+        s.splitClipsAt (jmax (0.0, snapX ((float) e.x, e.mods.isShiftDown())), dragClip.get());
     if (loopGrab != 0)
     {
         if (e.getDistanceFromDragStart() < 3) { auto& tr = s.edit->getTransport(); tr.looping = ! tr.looping.get(); }
@@ -927,16 +1050,23 @@ void Arrange::mouseMove (const MouseEvent& e)
                     : "Ruler: click: playhead  |  drag down / up: zoom  |  drag left / right: move  |  ctrl+drag: loop  |  Home: bar 1";
         return;
     }
+    if (tool != select && e.y >= rulerH && e.x >= headerW)
+    {
+        setMouseCursor (toolCursor (tool));
+        tip = toolName (tool) + (tool == range ? "  |  Del: delete, shift+Del: delete and close the gap, ctrl+C: copy, right-click: more"
+                               : tool == zoom ? "  |  alt-click or right-click: out" : String()) + "  |  Esc or 1: back to the arrow";
+        return;
+    }
     const auto g = grabAt (e.position);
     const bool edge = g == Grab::clipL || g == Grab::clipR || g == Grab::secL || g == Grab::secR || g == Grab::chordL || g == Grab::chordR;
     setMouseCursor (edge ? MouseCursor::LeftRightResizeCursor
                     : (g == Grab::sec || g == Grab::chord) ? MouseCursor::DraggingHandCursor
                     : (snapChip().contains (e.position) || gridChip().contains (e.position)) ? MouseCursor::PointingHandCursor
                     : MouseCursor::NormalCursor);
-    const String t = edge ? "Drag the edge: shorter or longer  (shift: without the grid)"
+    const String t = edge ? "Drag the edge: shorter or longer  (shift: without the grid, alt on the right edge: time stretch)"
                    : g == Grab::sec ? "Section: drag to move it  |  click: loop it  |  edges: length  |  right-click: duplicate, swap, rename"
                    : g == Grab::chord ? "Chord: drag to move it  |  click: change it  |  edges: length  |  right-click: chord tools"
-                   : g == Grab::clips ? "Drag: move (alt: copy, shift: without the grid)  |  edges: length  |  right-click: edit menu  |  ctrl+C/V/D, Del"
+                   : g == Grab::clips ? "Drag: move (alt: copy, shift: without the grid)  |  alt-click: cut here  |  edges: length  |  right-click: edit menu  |  ctrl+C/V/D, Del"
                    : snapChip().contains (e.position) ? "SNAP: clips, notes, sections and chords land on the grid (off: anywhere)"
                    : gridChip().contains (e.position) ? "The grid: bar, 1/4, 1/8, 1/16, 1/32, 1/64"
                    : "Double-click: new clip  |  drag on empty space: select a frame  |  right-click: edit menu";
@@ -1052,6 +1182,16 @@ void Arrange::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 bool Arrange::keyPressed (const KeyPress& k)
 {
     const auto cmd = ModifierKeys::commandModifier;
+    if (! compact && ! k.getModifiers().isAnyModifierKeyDown() && k.getKeyCode() >= '1' && k.getKeyCode() <= '8') { setTool (k.getKeyCode() - '0'); return true; }
+    if (hasRange())
+    {
+        if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) { s.rangeDelete (rangeA, rangeB, rangeTracks(), false); rangeR0 = rangeR1 = -1; return true; }
+        if (k == KeyPress (KeyPress::deleteKey, ModifierKeys::shiftModifier, 0) || k == KeyPress (KeyPress::backspaceKey, ModifierKeys::shiftModifier, 0))
+            { s.rangeDelete (rangeA, rangeB, rangeTracks(), true); rangeR0 = rangeR1 = -1; return true; }
+        if (k == KeyPress ('c', cmd, 0)) { s.rangeSelect (rangeA, rangeB, rangeTracks()); s.copyClips(); return true; }
+        if (k == KeyPress ('x', cmd, 0)) { s.rangeSelect (rangeA, rangeB, rangeTracks()); s.cutClips(); rangeR0 = rangeR1 = -1; return true; }
+    }
+    if (k == KeyPress::escapeKey && (tool != select || hasRange())) { rangeR0 = rangeR1 = -1; setTool (select); return true; }
     /* zoom like Cubase: G out, H in; Z: the whole song fits (Ableton) */
     if (k == KeyPress ('g', 0, 0) || k == KeyPress ('h', 0, 0))
     {
@@ -1772,9 +1912,11 @@ void PianoRoll::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 }
 
 /* ============================================================================ TrackView === */
-TrackView::TrackView (Session& s, Host& h) : arrange (s, h), keys (s), mixer (s, h, true), mods (s), zone (s)
+TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), mixer (s, h, true), mods (s), zone (s)
 {
     addAndMakeVisible (arrange);
+    addAndMakeVisible (tools);
+    arrange.onTool = [this] { tools.repaint(); };
     addAndMakeVisible (zone);
     addAndMakeVisible (zoneTab);
     zoneTab.textHeight = 11.0f;
@@ -1839,6 +1981,7 @@ void TrackView::paint (Graphics& g)
 void TrackView::resized()
 {
     auto r = getLocalBounds();
+    tools.setBounds (r.removeFromTop (34));
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
     editorTab.setBounds (tabs.removeFromLeft (84));
     tabs.removeFromLeft (6);
@@ -2280,4 +2423,267 @@ void Arrange::chordMenu (int index)
     m.addItem ("Fit the selected MIDI clips to the chords", ! cs.isEmpty() && ! s.selectedClips().isEmpty(), false, [this] { s.fitClipsToChords(); });
     m.addItem ("Clear all chords", ! cs.isEmpty(), false, [this] { s.setChords ({}); });
     m.showMenuAsync ({});
+}
+
+/* ============================================================================ the tools 1-8 === */
+String Arrange::toolName (int t)
+{
+    switch (t)
+    {
+        case select: return "1 ARROW: select, move, edges";
+        case range:  return "2 RANGE: drag over time and tracks";
+        case split:  return "3 SCISSORS: click a clip to cut it there";
+        case glue:   return "4 GLUE: click a clip to join it with the next one";
+        case erase:  return "5 ERASER: click or sweep over clips to delete them";
+        case zoom:   return "6 ZOOM: click in";
+        case mute:   return "7 MUTE: click or sweep over clips to mute them";
+        case draw:   return "8 PENCIL: drag on empty space for a new MIDI clip";
+        default:     return {};
+    }
+}
+
+void Arrange::toolIcon (Graphics& g, int t, Rectangle<float> r, Colour c)
+{
+    r = r.withSizeKeepingCentre (jmin (r.getWidth(), r.getHeight()), jmin (r.getWidth(), r.getHeight()));
+    const float x = r.getX(), y = r.getY(), w = r.getWidth();
+    auto P = [&] (float px, float py) { return Point<float> (x + px * w, y + py * w); };
+    const PathStrokeType st (jmax (1.4f, w * 0.09f), PathStrokeType::curved, PathStrokeType::rounded);
+    g.setColour (c);
+    Path p;
+    switch (t)
+    {
+        case select:
+            p.startNewSubPath (P (0.28f, 0.12f)); p.lineTo (P (0.28f, 0.82f)); p.lineTo (P (0.45f, 0.65f)); p.lineTo (P (0.58f, 0.92f));
+            p.lineTo (P (0.68f, 0.87f)); p.lineTo (P (0.55f, 0.61f)); p.lineTo (P (0.78f, 0.60f)); p.closeSubPath();
+            g.fillPath (p); return;
+        case range:
+            g.setColour (c.withAlpha (0.35f)); g.fillRect (Rectangle<float> (P (0.24f, 0.24f), P (0.76f, 0.76f)));
+            g.setColour (c);
+            p.startNewSubPath (P (0.34f, 0.16f)); p.lineTo (P (0.18f, 0.16f)); p.lineTo (P (0.18f, 0.84f)); p.lineTo (P (0.34f, 0.84f));
+            p.startNewSubPath (P (0.66f, 0.16f)); p.lineTo (P (0.82f, 0.16f)); p.lineTo (P (0.82f, 0.84f)); p.lineTo (P (0.66f, 0.84f));
+            g.strokePath (p, st); return;
+        case split:
+            g.drawEllipse (Rectangle<float> (P (0.14f, 0.62f), P (0.40f, 0.88f)), st.getStrokeThickness());
+            g.drawEllipse (Rectangle<float> (P (0.60f, 0.62f), P (0.86f, 0.88f)), st.getStrokeThickness());
+            p.startNewSubPath (P (0.34f, 0.64f)); p.lineTo (P (0.70f, 0.10f));
+            p.startNewSubPath (P (0.66f, 0.64f)); p.lineTo (P (0.30f, 0.10f));
+            g.strokePath (p, st); return;
+        case glue:
+            p.addRoundedRectangle (Rectangle<float> (P (0.18f, 0.42f), P (0.72f, 0.88f)), w * 0.08f);
+            g.strokePath (p, st);
+            p.clear(); p.startNewSubPath (P (0.45f, 0.42f)); p.lineTo (P (0.45f, 0.26f)); p.lineTo (P (0.62f, 0.12f));
+            g.strokePath (p, st);
+            g.fillEllipse (Rectangle<float> (P (0.70f, 0.08f), P (0.84f, 0.22f))); return;
+        case erase:
+        {
+            Path body; body.addRoundedRectangle (Rectangle<float> (P (0.2f, 0.36f), P (0.8f, 0.66f)), w * 0.06f);
+            body.applyTransform (AffineTransform::rotation (-0.6f, r.getCentreX(), r.getCentreY()));
+            g.strokePath (body, st);
+            Path half; half.addRectangle (Rectangle<float> (P (0.2f, 0.36f), P (0.45f, 0.66f)));
+            half.applyTransform (AffineTransform::rotation (-0.6f, r.getCentreX(), r.getCentreY()));
+            g.fillPath (half);
+            p.startNewSubPath (P (0.3f, 0.9f)); p.lineTo (P (0.85f, 0.9f)); g.strokePath (p, st); return;
+        }
+        case zoom:
+            g.drawEllipse (Rectangle<float> (P (0.14f, 0.14f), P (0.64f, 0.64f)), st.getStrokeThickness());
+            p.startNewSubPath (P (0.58f, 0.58f)); p.lineTo (P (0.86f, 0.86f));
+            p.startNewSubPath (P (0.27f, 0.39f)); p.lineTo (P (0.51f, 0.39f));
+            p.startNewSubPath (P (0.39f, 0.27f)); p.lineTo (P (0.39f, 0.51f));
+            g.strokePath (p, st); return;
+        case mute:
+            p.startNewSubPath (P (0.12f, 0.38f)); p.lineTo (P (0.28f, 0.38f)); p.lineTo (P (0.48f, 0.2f)); p.lineTo (P (0.48f, 0.8f));
+            p.lineTo (P (0.28f, 0.62f)); p.lineTo (P (0.12f, 0.62f)); p.closeSubPath();
+            g.fillPath (p);
+            p.clear(); p.startNewSubPath (P (0.62f, 0.36f)); p.lineTo (P (0.88f, 0.64f)); p.startNewSubPath (P (0.88f, 0.36f)); p.lineTo (P (0.62f, 0.64f));
+            g.strokePath (p, st); return;
+        case draw:
+        {
+            Path pen; pen.addRectangle (Rectangle<float> (P (0.40f, 0.04f), P (0.60f, 0.70f)));
+            pen.startNewSubPath (P (0.40f, 0.70f)); pen.lineTo (P (0.50f, 0.92f)); pen.lineTo (P (0.60f, 0.70f)); pen.closeSubPath();
+            pen.applyTransform (AffineTransform::rotation (0.7f, r.getCentreX(), r.getCentreY()));
+            g.strokePath (pen, st);
+            return;
+        }
+        default: return;
+    }
+}
+
+MouseCursor Arrange::toolCursor (int t)
+{
+    if (t == select) return MouseCursor::NormalCursor;
+    if (t == range) return MouseCursor::IBeamCursor;
+    static std::map<int, MouseCursor> made;
+    if (auto it = made.find (t); it != made.end()) return it->second;
+    Image im (Image::ARGB, 26, 26, true);
+    {
+        Graphics g (im);
+        for (auto d : { Point<float> (-1, 0), Point<float> (1, 0), Point<float> (0, -1), Point<float> (0, 1) })
+            toolIcon (g, t, Rectangle<float> (3, 3, 20, 20) + d, Colours::black);
+        toolIcon (g, t, Rectangle<float> (3, 3, 20, 20), Colours::white);
+    }
+    /* the hot spot: where the tool touches (scissors and pencil at their tip, the rest in the middle) */
+    const Point<int> hot = t == split ? Point<int> (13, 4) : t == draw ? Point<int> (5, 21) : Point<int> (13, 13);
+    return made.emplace (t, MouseCursor (ScaledImage (im), hot)).first->second;
+}
+
+void Arrange::setTool (int t)
+{
+    tool = jlimit ((int) select, (int) draw, t);
+    if (tool != range) rangeR0 = rangeR1 = -1;
+    setMouseCursor (toolCursor (tool));
+    if (onTool) onTool();
+    repaint();
+}
+
+void Arrange::zoomAt (float x, float factor)
+{
+    const double at = xToBeat (x);
+    pxPerBeat = jlimit (2.0f, 200.0f, pxPerBeat * factor);
+    scrollBeats = (float) jmax (0.0, at - (x - (float) headerW) / pxPerBeat);
+    repaint();
+}
+
+Array<te::AudioTrack*> Arrange::rangeTracks() const
+{
+    Array<te::AudioTrack*> out;
+    auto ts = s.tracks();
+    for (int i = jmin (rangeR0, rangeR1); i <= jmax (rangeR0, rangeR1); ++i) if (auto* t = ts[i]) out.add (t);
+    return out;
+}
+
+void Arrange::rangeMenu()
+{
+    PopupMenu m;
+    m.addItem ("Delete\tDel", [this] { s.rangeDelete (rangeA, rangeB, rangeTracks(), false); rangeR0 = rangeR1 = -1; repaint(); });
+    m.addItem ("Delete and close the gap\tShift+Del", [this] { s.rangeDelete (rangeA, rangeB, rangeTracks(), true); rangeR0 = rangeR1 = -1; repaint(); });
+    m.addItem ("Copy\tCtrl+C", [this] { s.rangeSelect (rangeA, rangeB, rangeTracks()); s.copyClips(); });
+    m.addItem ("Cut\tCtrl+X", [this] { s.rangeSelect (rangeA, rangeB, rangeTracks()); s.cutClips(); rangeR0 = rangeR1 = -1; repaint(); });
+    m.addItem ("Split at the edges", [this] { s.rangeSplit (rangeA, rangeB, rangeTracks()); });
+    m.addItem ("Select the clips inside", [this] { s.rangeSelect (rangeA, rangeB, rangeTracks()); setTool (select); });
+    m.addSeparator();
+    m.addItem ("Loop this range", [this] {
+        auto& ts = s.edit->tempoSequence;
+        s.edit->getTransport().setLoopRange ({ ts.toTime (te::BeatPosition::fromBeats (rangeA)), ts.toTime (te::BeatPosition::fromBeats (rangeB)) });
+        s.edit->getTransport().looping = true; repaint(); });
+    m.showMenuAsync ({});
+}
+
+void Arrange::sweep (Point<int> p)
+{
+    auto* t = s.tracks()[rowAt (p.y)];
+    if (t == nullptr) return;
+    auto* c = clipAt (p, t);
+    if (c == nullptr || std::find (swept.begin(), swept.end(), c->itemID) != swept.end()) return;
+    swept.push_back (c->itemID);
+    if (tool == erase) s.eraseClip (*c);
+    else { c->setMuted (sweepMute); s.changed(); }
+    repaint();
+}
+
+/* the bar above the arrangement: tools, SNAP and grid, Q, colour, FOLLOW */
+Rectangle<float> TrackView::Tools::item (int i) const
+{
+    const float x0 = toolRect (8).getRight() + 22.0f;
+    const float ws[] = { 58, 64, 34, 70, 74 };
+    float x = x0;
+    for (int k = 0; k < i; ++k) x += ws[k] + (k == 1 ? 14.0f : 6.0f);
+    return { x, 6.0f, ws[i], 22.0f };
+}
+
+void TrackView::Tools::paint (Graphics& g)
+{
+    using namespace theme;
+    coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 19, Colour (0xff17191d));
+    g.setColour (Colour (0x40000000)); g.drawHorizontalLine (getHeight() - 1, 0, (float) getWidth());
+    for (int t = 1; t <= 8; ++t)
+    {
+        auto r = toolRect (t);
+        const bool on = arr.tool == t;
+        g.setColour (on ? GLOW.withAlpha (0.25f) : Colour (0x10ffffff)); g.fillRoundedRectangle (r, 4);
+        g.setColour (on ? GLOW : Colour (0x28ffffff)); g.drawRoundedRectangle (r.reduced (0.5f), 4, 1);
+        Arrange::toolIcon (g, t, r.reduced (8, 4).translated (-2, 0), on ? TEXT : TEXT.withAlpha (0.7f));
+        print (g, String (t), r.removeFromRight (10).removeFromBottom (12).translated (-2, 0), Justification::centred, 9.0f, on ? GLOW : DIM);
+    }
+    auto chip = [&] (Rectangle<float> r, const String& t, bool lit)
+    {
+        g.setColour (lit ? GLOW.withAlpha (0.22f) : Colour (0x12ffffff)); g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (lit ? GLOW.withAlpha (0.8f) : Colour (0x30ffffff)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+        print (g, t, r, Justification::centred, 10.5f, lit ? TEXT : DIM);
+    };
+    const bool on = s.snapOn();
+    const double gb = s.gridBeats();
+    const int per = roundToInt (4.0 / gb);   /* grid steps per bar: 6, 12, 24 are triplets */
+    const bool tri = gb < 4 && std::abs (4.0 / gb - per) < 1.0e-6 && per % 3 == 0;
+    const String gn = gb >= 4 ? "BAR" : tri ? "1/" + String (per * 2 / 3) + "T"
+                    : gb >= 1 ? "1/4" : gb >= 0.5 ? "1/8" : gb >= 0.25 ? "1/16" : gb >= 0.125 ? "1/32" : "1/64";
+    chip (item (0), "SNAP", on);
+    chip (item (1), gn + "  v", on);
+    chip (item (2), "Q", false);
+    {
+        auto r = item (3);
+        chip (r, "COLOUR", false);
+        g.setColour (s.selectedClips().isEmpty() ? Colour (0x30ffffff) : Session::clipColour (*s.selectedClips()[0], s.selectedTrack() != nullptr ? s.colourOf (*s.selectedTrack()) : GLOW));
+        g.fillRect (r.reduced (6, 0).removeFromBottom (3).translated (0, -2));
+    }
+    chip (item (4), "FOLLOW", s.follow());
+    print (g, Arrange::toolName (arr.tool), Rectangle<float> (item (4).getRight() + 16, 0, (float) getWidth() - item (4).getRight() - 24, (float) getHeight()),
+           Justification::centredLeft, 11.0f, DIM);
+}
+
+void TrackView::Tools::mouseDown (const MouseEvent& e)
+{
+    for (int t = 1; t <= 8; ++t) if (toolRect (t).contains (e.position)) { arr.setTool (t); repaint(); return; }
+    if (item (0).contains (e.position)) { s.setSnap (! s.snapOn()); repaint(); arr.repaint(); return; }
+    if (item (1).contains (e.position))
+    {
+        PopupMenu m;
+        const std::pair<double, const char*> grids[] = { { 4.0, "Bar" }, { 1.0, "1/4" }, { 0.5, "1/8" }, { 0.25, "1/16" }, { 0.125, "1/32" }, { 0.0625, "1/64" },
+                                                         { 2.0 / 3.0, "1/4 triplet" }, { 1.0 / 3.0, "1/8 triplet" }, { 1.0 / 6.0, "1/16 triplet" } };
+        for (auto& [b, n] : grids)
+        {
+            if (b == 2.0 / 3.0) m.addSeparator();
+            m.addItem (n, true, std::abs (s.gridBeats() - b) < 1.0e-6, [this, b = b] { s.setGrid (b); if (! s.snapOn()) s.setSnap (true); repaint(); arr.repaint(); });
+        }
+        m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (item (1).toNearestInt())));
+        return;
+    }
+    if (item (2).contains (e.position))
+    {
+        if (s.selectedClips().isEmpty()) { arr.say ("Q: select clips first - their notes go onto the grid"); return; }
+        s.quantizeClips (s.gridBeats());
+        arr.say ("QUANTIZED to the grid");
+        return;
+    }
+    if (item (3).contains (e.position))
+    {
+        if (s.selectedClips().isEmpty()) { arr.say ("COLOUR: select clips first"); return; }
+        PopupMenu m;
+        const uint32 cols[] = { 0xffe0524a, 0xffef8a3c, 0xffe8c547, 0xff8fce4f, 0xff3fbf7f, 0xff35c2c9, 0xff3c8de8, 0xff6a6cf0, 0xffa45ee8, 0xffe05fb2, 0xffb0b4bc, 0xff7a6a58 };
+        const char* names[] = { "Red", "Orange", "Yellow", "Lime", "Green", "Teal", "Blue", "Indigo", "Purple", "Pink", "Grey", "Brown" };
+        for (int i = 0; i < 12; ++i)
+        {
+            PopupMenu::Item it (String (CharPointer_UTF8 ("\xe2\x96\xa0  ")) + names[i]);
+            it.colour = Colour (cols[i]);
+            it.action = [this, c = cols[i]] { s.colourClips (Colour (c)); repaint(); arr.repaint(); };
+            m.addItem (std::move (it));
+        }
+        m.addSeparator();
+        m.addItem ("Track colour", [this] { s.colourClips (Colours::transparentBlack); repaint(); arr.repaint(); });
+        m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (item (3).toNearestInt())));
+        return;
+    }
+    if (item (4).contains (e.position)) { s.setFollow (! s.follow()); repaint(); return; }
+}
+
+void TrackView::Tools::mouseMove (const MouseEvent& e)
+{
+    String t;
+    for (int k = 1; k <= 8; ++k) if (toolRect (k).contains (e.position)) t = Arrange::toolName (k) + "  (key " + String (k) + ")";
+    if (item (0).contains (e.position)) t = "SNAP: clips, notes, sections and chords land on the grid (off: anywhere)";
+    if (item (1).contains (e.position)) t = "The grid: bar down to 1/64, triplets too";
+    if (item (2).contains (e.position)) t = "Q: the notes of the selected clips go onto the grid";
+    if (item (3).contains (e.position)) t = "COLOUR: paint the selected clips";
+    if (item (4).contains (e.position)) t = "FOLLOW: the view turns the page with the playhead (off: it stays where you are)";
+    tip = t;
+    setMouseCursor (t.isNotEmpty() ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }

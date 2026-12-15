@@ -311,6 +311,19 @@ public:
     void splitClipsAtPlayhead();
     void glueClips();                                  /* MIDI clips on one track become one */
     void muteClips();
+    /* the tools 1-8 (Cubase): one clip at a time, where the mouse is */
+    void splitClipsAt (double beat, te::Clip* clicked);          /* clicked one selected: every selected clip under that beat */
+    bool glueToNext (te::Clip&);                                 /* with the next clip on its track: MIDI merges, split audio heals */
+    void eraseClip (te::Clip&);
+    void colourClips (Colour);                                   /* transparent: back to the track's colour */
+    static Colour clipColour (const te::Clip&, Colour fallback);
+    void stretchClip (te::Clip&, double newLengthBeats);         /* MIDI: notes scale; audio: tempo changes, pitch stays */
+    /* RANGE: a time span over some tracks */
+    void rangeSplit (double a, double b, const Array<te::AudioTrack*>&);
+    void rangeDelete (double a, double b, const Array<te::AudioTrack*>&, bool closeGap);
+    void rangeSelect (double a, double b, const Array<te::AudioTrack*>&);   /* split at the edges, select what is inside */
+    bool follow() const { return edit != nullptr && (bool) edit->state.getProperty ("d4wnFollow", false); }
+    void setFollow (bool on) { if (edit != nullptr) edit->state.setProperty ("d4wnFollow", on, nullptr); }
     void quantizeClips (double grid);
     void transposeClips (int semitones);
     void legatoClips();

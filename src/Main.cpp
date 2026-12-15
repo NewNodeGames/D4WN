@@ -479,6 +479,50 @@ private:
                     mc->setStart (ts.toTime (te::BeatPosition::fromBeats (mc->getStartBeat().inBeats() + 4.0)), true, false);
                     std::printf ("trim: offset %.2f beats\n", mc->getOffsetInBeats().inBeats());
                 }
+            if (args.contains ("tools"))
+            {
+                /* the tools 1-8: cut, glue, stretch, colour, draw, range delete with the gap closed */
+                auto& se = v.session;
+                auto& ts = se.edit->tempoSequence;
+                auto* t = se.tracks()[1];
+                auto beat = [&] (te::TimePosition p) { return ts.toBeats (p).inBeats(); };
+                if (auto* mc = dynamic_cast<te::MidiClip*> (t->getClips()[0]))
+                {
+                    const double a = beat (mc->getPosition().getStart()), len = beat (mc->getPosition().getEnd()) - a;
+                    const int n0 = t->getClips().size(), notes0 = mc->getSequence().getNumNotes();
+                    se.splitClipsAt (a + std::floor (len / 2), mc);
+                    expect (t->getClips().size() == n0 + 1, "SCISSORS: one clip becomes two");
+                    auto* first = t->getClips()[0];
+                    expect (se.glueToNext (*first) && t->getClips().size() == n0, "GLUE: the two halves join again");
+                    auto* glued = dynamic_cast<te::MidiClip*> (t->getClips()[0]);
+                    expect (glued != nullptr && glued->getSequence().getNumNotes() == notes0, "GLUE: no note lost");
+                    if (glued != nullptr)
+                    {
+                        const double n1 = glued->getSequence().getNotes()[1]->getStartBeat().inBeats();
+                        se.stretchClip (*glued, len * 2);
+                        const double l2 = beat (glued->getPosition().getEnd()) - beat (glued->getPosition().getStart());
+                        expect (std::abs (l2 - len * 2) < 1.0e-3 && std::abs (glued->getSequence().getNotes()[1]->getStartBeat().inBeats() - n1 * 2) < 1.0e-3, "STRETCH: twice as long, notes twice as far");
+                        se.stretchClip (*glued, len);
+                        expect (glued->getOffsetInBeats().inBeats() < 1.0e-6, "STRETCH: back and forth, the clip still starts with its first note");
+                        se.selectOnly (glued);
+                        se.colourClips (Colour (0xff3c8de8));
+                        expect (Session::clipColour (*glued, Colours::red) == Colour (0xff3c8de8), "COLOUR: the clip keeps its colour");
+                        se.selectOnly (nullptr);
+                    }
+                    auto* d1 = se.addClip (*t, te::BeatPosition::fromBeats (64), te::BeatDuration::fromBeats (4));
+                    auto* d2 = se.addClip (*t, te::BeatPosition::fromBeats (72), te::BeatDuration::fromBeats (4));
+                    expect (d1 != nullptr && d2 != nullptr, "PENCIL: new empty clips");
+                    Array<te::AudioTrack*> only; only.add (t);
+                    se.rangeDelete (64, 68, only, true);
+                    bool moved = false;
+                    for (auto* c : t->getClips()) if (std::abs (beat (c->getPosition().getStart()) - 68) < 1.0e-3) moved = true;
+                    expect (moved, "RANGE: deleted, the clip after it moved up 4 beats");
+                    std::printf ("tools: %d clips on the synth now\n", t->getClips().size());
+                    for (auto* c : t->getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c))
+                        std::printf ("  clip %.2f..%.2f off %.2f notes %d\n", beat (c->getPosition().getStart()), beat (c->getPosition().getEnd()), m->getOffsetInBeats().inBeats(), m->getSequence().getNumNotes());
+                }
+                v.keyPressed (KeyPress ('3', 0, 0));
+            }
             if (args.contains ("notes"))
             {
                 /* four notes of the synth clip selected: the inspector shows NOTES */

@@ -71,6 +71,25 @@ Editing like Cubase: Ctrl+click or drag a frame to select more, Alt+drag copies,
 paste / duplicate / repeat / split / glue / mute / quantize / transpose / legato / rename / colour.
 Ctrl+C, X, V, **D**, Del, Alt+X (split), Shift+M (mute), Ctrl+J (glue), G / H / Z (zoom).
 
+**The tool bar** above the arrangement, keys **1-8** like Cubase (Esc or 1: back to the arrow):
+
+| Key | Tool | What it does |
+|---|---|---|
+| 1 | Arrow | select, move, edges. Alt+click: cut there. Alt + right edge: **time stretch** (MIDI notes scale, audio keeps its pitch) |
+| 2 | Range | drag over time and tracks. Del: delete, Shift+Del: delete and close the gap, Ctrl+C / X, right-click: split at the edges, loop it |
+| 3 | Scissors | click a clip: cut it there (on the grid). Selected clips are cut together |
+| 4 | Glue | click a clip: joins it with the next one. Two halves of a cut heal back into one |
+| 5 | Eraser | click or sweep over clips: gone |
+| 6 | Zoom | click: in, Alt-click or right-click: out |
+| 7 | Mute | click or sweep over clips: muted (grey) |
+| 8 | Pencil | drag on empty space: a new MIDI clip (a click: one bar) |
+
+Next to it: **SNAP** and the grid (bar to 1/64, triplets), **Q** (the selected clips' notes onto the grid),
+**COLOUR** (paint the selected clips), **FOLLOW** (the view turns the page with the playhead - off by default, so
+nothing runs away while you zoom and edit). Bars, beats and the grid are drawn as lines over all tracks.
+
+**PRE** next to REC: the count-in before recording. Click: on / off, right-click: 1 beat to 2 bars.
+
 Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,
 right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **INSTRUMENTS** and **EFFECTS** as icons. Click: a new track / onto the selected track; drag onto a track. Right-click a plugin: favourite, add to your own folders (BASS, PADS ...), hide it. Every plugin menu shows your folders first.
 

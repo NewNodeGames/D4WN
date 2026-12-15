@@ -1,6 +1,14 @@
 # Changes
 
 ## Unreleased
+- New: the tool bar above the arrangement, keys 1-8 like Cubase - arrow, range, scissors, glue, eraser, zoom, mute, pencil; Esc goes back to the arrow
+- New: range tool over time and tracks - delete, delete and close the gap, copy, cut, split at the edges, loop it
+- New: glue heals two halves of a cut back into one clip (MIDI and audio); MIDI clips that are not halves merge
+- New: time stretch - Alt + drag a clip's right edge: MIDI notes scale, audio changes tempo and keeps its pitch
+- New: clip colours, muted clips turn grey
+- New: FOLLOW switch - off by default, the view no longer moves while you edit; on, it turns the page with the playhead
+- New: clearer grid in the arrangement - bars, beats and the snap grid as lines, triplet grids 1/4T, 1/8T, 1/16T
+- New: PRE button next to REC for the count-in (click: on / off, right-click: its length)
 - Fixed: a MIDI clip shortened from the left drew its notes outside itself - now, like Cubase and FL Studio, the notes stay where they play and the clip hides what lies before its start (pull the edge back to see them again); looped clips draw their repeats
 - Safety review of everything that points into a song: mixer meters hold their track (deleting a track while the mixer shows it is safe), the master meter follows a rebuilt audio engine (changing the interface), notes taken away by undo are dropped from the key editor, controller knobs and LEARN hold their parameters, the MOD cards and the session let go before another song opens; a self-test deletes a track while every view shows it
 - Fixed: after opening another song, the mixer's meters, the DEVICES cards and the INSPECTOR still pointed at the old song - closing D4WN or the next mixer rebuild could hang or crash

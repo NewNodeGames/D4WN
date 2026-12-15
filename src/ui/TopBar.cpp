@@ -4,7 +4,7 @@
 
 TopBar::TopBar (Session& se) : s (se)
 {
-    for (auto* b : { &play, &stop, &rec, &loop, &rewind, &click, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
         addAndMakeVisible (b);
 
     play.icon = CapButton::play; play.text = {};
@@ -40,6 +40,26 @@ TopBar::TopBar (Session& se) : s (se)
     rec.light = theme::REC;
     rec.isOn = [this] { return s.edit->getTransport().isRecording(); };
     rec.onClick = [this] { s.toggleRecord(); };
+    /* PRE: the count-in before recording, one click; right-click: how long (it remembers) */
+    pre.textHeight = 11.0f;
+    pre.isOn = [this] { return s.edit->getCountInMode() != te::Edit::CountIn::none; };
+    pre.onClick = [this] {
+        using C = te::Edit::CountIn;
+        auto& e = *s.edit;
+        if (e.getCountInMode() != C::none) { e.state.setProperty ("d4wnPreLen", (int) e.getCountInMode(), nullptr); e.setCountInMode (C::none); }
+        else e.setCountInMode ((C) (int) e.state.getProperty ("d4wnPreLen", (int) C::oneBar));
+    };
+    pre.onRightClick = [this] {
+        using C = te::Edit::CountIn;
+        PopupMenu m;
+        const std::pair<C, const char*> modes[] = { { C::none, "Off" }, { C::oneBeat, "1 beat" }, { C::twoBeat, "2 beats" }, { C::oneBar, "1 bar" }, { C::twoBar, "2 bars" } };
+        for (auto& [c, n] : modes) m.addItem (n, true, s.edit->getCountInMode() == c, [this, c = c] {
+            s.edit->setCountInMode (c);
+            if (c != C::none) s.edit->state.setProperty ("d4wnPreLen", (int) c, nullptr);
+            pre.repaint(); });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (pre));
+    };
+    pre.setTooltip ("PRE: count-in before recording (click: on / off, right-click: 1 beat to 2 bars)");
     loop.isOn = [this] { return s.edit->getTransport().looping.get(); };
     loop.onClick = [this] { auto& t = s.edit->getTransport(); t.looping = ! t.looping.get(); };
 
@@ -148,7 +168,7 @@ void TopBar::resized()
     r.removeFromLeft (compactLogo ? 52 : 160);
     r.removeFromLeft (8);
     const int tw = getWidth() < 1300 ? 42 : 50;
-    for (auto* b : { &play, &stop, &rec, &loop, &rewind, &click })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click })
     {
         if (! b->isVisible()) continue;
         b->setBounds (r.removeFromLeft (tw));

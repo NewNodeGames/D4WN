@@ -1484,6 +1484,170 @@ void Session::muteClips()
     changed();
 }
 
+void Session::splitClipsAt (double beat, te::Clip* clicked)
+{
+    const auto at = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, beat)));
+    Array<te::Clip*> cs;
+    if (clicked != nullptr && isClipSelected (clicked)) cs = selectedClips();
+    else if (clicked != nullptr) cs.add (clicked);
+    for (auto* c : cs)
+        if (c->getPosition().time.contains (at) && at > c->getPosition().getStart() + te::TimeDuration::fromSeconds (1.0e-4))
+            if (auto* ct = dynamic_cast<te::ClipTrack*> (c->getTrack())) ct->splitClip (*c, at);
+    clipSel.clear();
+    changed();
+}
+
+bool Session::glueToNext (te::Clip& c)
+{
+    auto* ct = dynamic_cast<te::ClipTrack*> (c.getTrack());
+    if (ct == nullptr) return false;
+    const auto end = c.getPosition().getEnd();
+    te::Clip* next = nullptr;
+    for (auto* o : ct->getClips())
+        if (o != &c && o->getPosition().getStart() >= end - te::TimeDuration::fromSeconds (1.0e-3)
+            && (next == nullptr || o->getPosition().getStart() < next->getPosition().getStart())) next = o;
+    if (next == nullptr) return false;
+    auto* m1 = dynamic_cast<te::MidiClip*> (&c);
+    auto* m2 = dynamic_cast<te::MidiClip*> (next);
+    if (m1 != nullptr && m2 != nullptr)
+    {
+        /* two halves of one cut (same notes inside, nothing moved): heal it, so long notes stay whole */
+        const double gapB = edit->tempoSequence.toBeats (m2->getPosition().getStart()).inBeats() - edit->tempoSequence.toBeats (m1->getPosition().getEnd()).inBeats();
+        const double offB = m2->getOffsetInBeats().inBeats() - (m1->getOffsetInBeats().inBeats() + m1->getLengthInBeats().inBeats());
+        if (std::abs (gapB) < 1.0e-4 && std::abs (offB) < 1.0e-4 && ! m1->isLooping() && ! m2->isLooping()
+            && m1->getSequence().state.isEquivalentTo (m2->getSequence().state))
+        {
+            const auto newEnd = m2->getPosition().getEnd();
+            m2->removeFromParent();
+            m1->setEnd (newEnd, true);
+            clipSel.clear(); changed();
+            return true;
+        }
+        Array<te::MidiClip*> both; both.add (m1); both.add (m2);
+        auto r = te::mergeMidiClips (both);
+        clipSel.clear(); changed();
+        return r.wasOk();
+    }
+    /* audio: two halves of one cut heal back into one clip, if nothing was moved in between */
+    auto* a1 = dynamic_cast<te::AudioClipBase*> (&c);
+    auto* a2 = dynamic_cast<te::AudioClipBase*> (next);
+    if (a1 == nullptr || a2 == nullptr || a1->getPlaybackFile() != a2->getPlaybackFile()) return false;
+    const auto p1 = a1->getPosition(), p2 = a2->getPosition();
+    const double gap = (p2.getStart() - p1.getEnd()).inSeconds();
+    const double src = (p2.getOffset() - (p1.getOffset() + p1.getLength())).inSeconds();
+    if (std::abs (gap - src) > 2.0e-3 || std::abs (a1->getSpeedRatio() - a2->getSpeedRatio()) > 1.0e-6) return false;
+    const auto newEnd = p2.getEnd();
+    a2->removeFromParent();
+    a1->setEnd (newEnd, true);
+    clipSel.clear(); changed();
+    return true;
+}
+
+void Session::eraseClip (te::Clip& c)
+{
+    clipSel.removeAllInstancesOf (c.itemID);
+    if (selectedClip() == &c) selectClip (nullptr);
+    c.removeFromParent();
+    changed();
+}
+
+Colour Session::clipColour (const te::Clip& c, Colour fallback)
+{
+    const String v = c.state.getProperty ("d4wnCol", String()).toString();
+    return v.isEmpty() ? fallback : Colour::fromString (v);
+}
+
+void Session::colourClips (Colour col)
+{
+    for (auto* c : selectedClips())
+    {
+        if (col.isTransparent()) c->state.removeProperty ("d4wnCol", &edit->getUndoManager());
+        else c->state.setProperty ("d4wnCol", col.toString(), &edit->getUndoManager());
+    }
+    changed();
+}
+
+void Session::stretchClip (te::Clip& c, double newLen)
+{
+    auto& ts = edit->tempoSequence;
+    const double start = ts.toBeats (c.getPosition().getStart()).inBeats();
+    const double oldLen = ts.toBeats (c.getPosition().getEnd()).inBeats() - start;
+    newLen = jmax (0.0625, newLen);
+    if (oldLen <= 1.0e-6 || std::abs (newLen - oldLen) < 1.0e-6) return;
+    const double f = newLen / oldLen;
+    auto* um = &edit->getUndoManager();
+    if (auto* m = dynamic_cast<te::MidiClip*> (&c))
+    {
+        const double off = m->getOffsetInBeats().inBeats();
+        for (auto* n : m->getSequence().getNotes())
+            n->setStartAndLength (te::BeatPosition::fromBeats ((n->getStartBeat().inBeats() - off) * f + off),
+                                  te::BeatDuration::fromBeats (n->getLengthBeats().inBeats() * f), um);
+        if (m->isLooping())
+            m->setLoopRangeBeats ({ te::BeatPosition::fromBeats (m->getLoopStartBeats().inBeats() * f), te::BeatDuration::fromBeats (m->getLoopLengthBeats().inBeats() * f) });
+    }
+    else if (auto* a = dynamic_cast<te::AudioClipBase*> (&c))
+    {
+        a->setAutoTempo (false);
+        a->setTimeStretchMode (te::TimeStretcher::soundtouchBetter);
+        a->setSpeedRatio (a->getSpeedRatio() / f);
+    }
+    c.setEnd (ts.toTime (te::BeatPosition::fromBeats (start + newLen)), true);
+    changed();
+}
+
+void Session::rangeSplit (double a, double b, const Array<te::AudioTrack*>& tracks)
+{
+    auto& ts = edit->tempoSequence;
+    for (double edge : { a, b })
+    {
+        const auto at = ts.toTime (te::BeatPosition::fromBeats (jmax (0.0, edge)));
+        for (auto* t : tracks)
+        {
+            Array<te::Clip*> under;
+            for (auto* c : t->getClips())
+                if (c->getPosition().time.contains (at) && at > c->getPosition().getStart() + te::TimeDuration::fromSeconds (1.0e-4)) under.add (c);
+            for (auto* c : under) t->splitClip (*c, at);
+        }
+    }
+    clipSel.clear();
+    changed();
+}
+
+static Array<te::Clip*> clipsInside (te::Edit& e, double a, double b, const Array<te::AudioTrack*>& tracks)
+{
+    Array<te::Clip*> in;
+    for (auto* t : tracks)
+        for (auto* c : t->getClips())
+        {
+            const double s = e.tempoSequence.toBeats (c->getPosition().getStart()).inBeats(), en = e.tempoSequence.toBeats (c->getPosition().getEnd()).inBeats();
+            if (s >= a - 1.0e-6 && en <= b + 1.0e-6) in.add (c);
+        }
+    return in;
+}
+
+void Session::rangeSelect (double a, double b, const Array<te::AudioTrack*>& tracks)
+{
+    rangeSplit (a, b, tracks);
+    setClipSelection (clipsInside (*edit, a, b, tracks));
+}
+
+void Session::rangeDelete (double a, double b, const Array<te::AudioTrack*>& tracks, bool closeGap)
+{
+    rangeSplit (a, b, tracks);
+    for (auto* c : clipsInside (*edit, a, b, tracks)) c->removeFromParent();
+    if (closeGap)
+    {
+        const auto shift = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b)) - edit->tempoSequence.toTime (te::BeatPosition::fromBeats (a));
+        const auto from = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b)) - te::TimeDuration::fromSeconds (1.0e-4);
+        for (auto* t : tracks)
+            for (auto* c : t->getClips())
+                if (c->getPosition().getStart() >= from) c->setStart (c->getPosition().getStart() - shift, false, true);
+    }
+    clipSel.clear();
+    selectClip (nullptr);
+    changed();
+}
+
 void Session::quantizeClips (double grid)
 {
     auto* um = &edit->getUndoManager();

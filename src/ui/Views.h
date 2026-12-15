@@ -45,7 +45,7 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
 private:
     Session& s;
-    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 };
+    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 };
     Array<double> taps;
 public:
     void tap();
@@ -79,6 +79,14 @@ public:
     void mouseMove (const MouseEvent&) override;
     ~Arrange() override;
     bool compact = false;               /* in BEAT: smaller rows, no record buttons */
+    /* the tools, keys 1-8 like Cubase */
+    enum Tool { select = 1, range, split, glue, erase, zoom, mute, draw };
+    int tool = select;
+    void setTool (int);
+    std::function<void()> onTool;
+    static void toolIcon (Graphics&, int tool, Rectangle<float>, Colour);
+    static String toolName (int tool);
+    void zoomAt (float x, float factor);
     void paint (Graphics&) override;
     void mouseDown (const MouseEvent&) override;
     void mouseDrag (const MouseEvent&) override;
@@ -155,6 +163,20 @@ private:
         return { x0, (float) timeH - 10.0f, jmax (0.0f, x1 - x0), 9.0f };
     }
     void clipMenu();
+    /* tool state: a range over tracks, a clip being drawn, clips swept by the eraser / mute tool, a stretch */
+    double rangeA = 0, rangeB = 0, rangeAnchor = 0; int rangeR0 = -1, rangeR1 = -1; bool ranging = false;
+    bool hasRange() const { return rangeR0 >= 0 && rangeB > rangeA + 1.0e-6; }
+    Array<te::AudioTrack*> rangeTracks() const;
+    void rangeMenu();
+    int drawRow = -1; double drawA = 0, drawB = 0;
+    std::vector<te::EditItemID> swept; bool sweepMute = true, sweeping = false;
+    bool stretching = false; te::Clip::Ptr stretchClip; double stretchLen = 0;
+    void sweep (Point<int>);
+    String note; uint32 noteUntil = 0;
+public:
+    void say (const String& m) { note = m; noteUntil = Time::getMillisecondCounter() + 3500; repaint(); }
+private:
+    static MouseCursor toolCursor (int tool);
 public:
     void paintOverChildren (Graphics& g) override
     {
@@ -184,7 +206,20 @@ private:
     void paintClip (Graphics&, te::Clip&, Rectangle<float>, bool selected);
     double shownBeat = -1;
     /* repaint only while something moves: no GUI load when nothing plays */
-    void timerCallback() override { auto b = s.beatsNow(); if (b != shownBeat) { shownBeat = b; repaint(); } }
+    void timerCallback() override
+    {
+        auto b = s.beatsNow();
+        if (noteUntil != 0 && Time::getMillisecondCounter() > noteUntil) { noteUntil = 0; repaint(); }
+        if (b == shownBeat) return;
+        shownBeat = b;
+        /* FOLLOW (off unless switched on): the view turns the page when the playhead leaves it */
+        if (s.follow() && s.edit->getTransport().isPlaying() && ! compact)
+        {
+            const float x = beatToX (b);
+            if (x > (float) getWidth() - 20 || x < (float) headerW) scrollBeats = (float) jmax (0.0, b - 2.0);
+        }
+        repaint();
+    }
     void changeListenerCallback (ChangeBroadcaster*) override { repaint(); }
 };
 
@@ -602,8 +637,22 @@ public:
     void setLower (int which);           /* 0 editor, 1 mixer, 2 mod, 3 plugin, -1 closed */
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
     void closePlugin();
+    void setTool (int t) { arrange.setTool (t); }
 private:
+    Session& s_;
     Arrange arrange;
+    struct Tools : Component, TooltipClient
+    {
+        Tools (Session& se, Arrange& a) : s (se), arr (a) {}
+        Session& s; Arrange& arr;
+        String tip;
+        String getTooltip() override { return tip; }
+        void paint (Graphics&) override;
+        void mouseDown (const MouseEvent&) override;
+        void mouseMove (const MouseEvent&) override;
+        Rectangle<float> toolRect (int t) const { return { 10.0f + (t - 1) * 38.0f, 4.0f, 34.0f, 26.0f }; }
+        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour, 4 FOLLOW */
+    } tools { s_, arrange };
     DockedPlugin docked;
     CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 };
     PianoRoll keys;
