@@ -413,6 +413,11 @@ private:
     int rowH = 40;
     OwnedArray<ArtKnob> knobs;
     CapButton makeBeat { "+ BEAT", 56 };
+    CapButton steps64 { "64", 57 }, steps128 { "128", 58 };
+    CapButton pageBtn[8] { { "1", 59 }, { "2", 60 }, { "3", 61 }, { "4", 62 }, { "5", 63 }, { "6", 64 }, { "7", 65 }, { "8", 66 } };
+    int viewPage = 0;
+    int perPage() const;    /* 32 steps when they fit, else 16: more steps than that go into pages */
+    int numPages() const;
     CapButton steps16 { "16", 41 }, steps32 { "32", 42 }, clear { "CLEAR", 43 }, random { "RANDOM", 44 }, addCh { "+ CHANNEL", 45 }, racksBtn { "RACKS", 53 };
     /* what the pads show and edit: the steps, or per step (Elektron style) velocity, chance, length */
     CapButton laneBtn[6] { { "STEPS", 46 }, { "VELOCITY", 47 }, { "CHANCE", 48 }, { "LENGTH", 49 }, { "PAN", 54 }, { "PITCH", 55 } };

@@ -326,6 +326,16 @@ private:
                 for (auto* w : { "synthwave drums", "synthwave bass", "synthwave chords", "synthwave melody" }) se.makeIdea (w, 1);
                 se.changed();
             }
+            if (args.contains ("steps128"))   /* 128 steps: four pages of 32 */
+                if (auto* sc = v.session.stepClip())
+                {
+                    auto p = sc->getPattern (0);
+                    p.setNumNotes (128);
+                    for (int st = 0; st < 128; st += 4) p.setNote (0, st, true);
+                    p.setNote (1, 100, true);
+                    expect (sc->getPattern (0).getNumNotes() == 128, "BEAT: 128 steps");
+                    v.session.changed();
+                }
             if (args.contains ("flow"))
             {
                 v.session.storeSceneMix (0); v.session.storeSceneMix (1);

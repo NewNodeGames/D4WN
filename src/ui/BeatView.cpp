@@ -16,6 +16,21 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     };
     steps16.onClick = [setSteps] { setSteps (16); };
     steps32.onClick = [setSteps] { setSteps (32); };
+    steps64.isOn = [numSteps] { return numSteps() == 64; };
+    steps128.isOn = [numSteps] { return numSteps() == 128; };
+    steps64.onClick = [this, setSteps] { setSteps (64); viewPage = 0; resized(); };
+    steps128.onClick = [this, setSteps] { setSteps (128); viewPage = 0; resized(); };
+    for (auto* b : { &steps64, &steps128 }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+    steps64.setTooltip ("64 steps: four bars, in pages (buttons under the steps)");
+    steps128.setTooltip ("128 steps: eight bars, in pages (buttons under the steps)");
+    for (int i = 0; i < 8; ++i)
+    {
+        addChildComponent (pageBtn[i]);
+        pageBtn[i].textHeight = 11.0f;
+        pageBtn[i].isOn = [this, i] { return viewPage == i; };
+        pageBtn[i].onClick = [this, i] { viewPage = i; repaint(); };
+        pageBtn[i].setTooltip ("Page " + String (i + 1) + " of the pattern (the page that plays has a *)");
+    }
     clear.onClick  = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).clear(); repaint(); } };
     random.onClick = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).randomiseSteps(); repaint(); } };
     addCh.onClick  = [this] {
@@ -162,7 +177,7 @@ ChannelRack::~ChannelRack() { s.removeChangeListener (this); }
 
 void ChannelRack::changeListenerCallback (ChangeBroadcaster*)
 {
-    for (auto* b : { &steps16, &steps32, &addCh }) b->setVisible (s.pro());
+    for (auto* b : { &steps16, &steps32, &steps64, &steps128, &addCh }) b->setVisible (s.pro());
     for (auto& b : laneBtn) b.setVisible (s.pro());
     if (! s.pro()) lane = 0;
     s.pushStepExtras();
@@ -194,7 +209,7 @@ void ChannelRack::resized()
     if (panelOpen) area.removeFromRight (panelW);
     auto head = area.removeFromTop (headH).reduced (10, 8);
     head.removeFromLeft (nameW + knobW + 10);
-    for (auto* b : { &steps16, &steps32 }) { b->setBounds (head.removeFromLeft (40)); head.removeFromLeft (4); }
+    for (auto* b : { &steps16, &steps32, &steps64, &steps128 }) { b->setBounds (head.removeFromLeft (b == &steps128 ? 44 : 38)); head.removeFromLeft (4); }
     head.removeFromLeft (10);
     for (auto* b : { &clear, &random }) { b->setBounds (head.removeFromLeft (70)); head.removeFromLeft (4); }
     head.removeFromLeft (10);
@@ -212,6 +227,12 @@ void ChannelRack::resized()
     rowH = 32;
     for (int i = 0; i < knobs.size(); ++i)
         knobs[i]->setBounds (nameW + 6, headH + i * rowH, knobW - 6, rowH);
+    {
+        const int np = numPages();
+        viewPage = jlimit (0, np - 1, viewPage);
+        auto pr = Rectangle<int> (nameW + knobW + 14, headH + knobs.size() * rowH + 8, 40 * 8, 26);
+        for (int i = 0; i < 8; ++i) { pageBtn[i].setVisible (i < np && np > 1); pageBtn[i].setBounds (pr.removeFromLeft (36)); pr.removeFromLeft (4); }
+    }
 
     auto p = panelArea().reduced (18, 0);
     {
@@ -263,8 +284,27 @@ Rectangle<float> ChannelRack::nameRect (int ch) const
     return { 10.0f, (float) (headH + ch * rowH) + 3.0f, (float) nameW - 10.0f, (float) rowH - 6.0f };
 }
 
-Rectangle<float> ChannelRack::padRect (int ch, int step, int) const
+int ChannelRack::perPage() const
 {
+    const int room = getWidth() - panelArea().getWidth() - (nameW + knobW + 14) - 10;
+    return room >= 32 * stepW + 7 * groupGap ? 32 : 16;
+}
+
+int ChannelRack::numPages() const
+{
+    auto* c = s.stepClip();
+    const int n = c != nullptr ? c->getPattern (0).getNumNotes() : 16;
+    return jlimit (1, 8, (n + perPage() - 1) / perPage());
+}
+
+Rectangle<float> ChannelRack::padRect (int ch, int step, int numSteps) const
+{
+    const int pp = perPage();
+    if (numSteps > pp)   /* more steps than fit: only the steps of the page in view have a pad */
+    {
+        if (step / pp != viewPage) return {};
+        step -= viewPage * pp;
+    }
     const float x0 = (float) (nameW + knobW + 14);
     return { x0 + (float) step * stepW + (float) (step / 4) * groupGap, (float) (headH + ch * rowH) + 3.0f, (float) stepW - 3.0f, (float) rowH - 6.0f };
 }
@@ -307,6 +347,7 @@ void ChannelRack::paint (Graphics& g)
         for (int st = 0; st < nSteps; ++st)
         {
             auto r = padRect (ch, st, nSteps);
+            if (r.isEmpty()) continue;
             const bool on = p.getNote (ch, st);
             /* every other group of four a shade lighter, as on the classic step sequencers */
             if ((st / 4) % 2 == 1 && ! on) { g.setColour (Colour (0x0effffff)); g.fillRoundedRectangle (r.expanded (1.5f), 4); }
@@ -474,7 +515,12 @@ void ChannelRack::timerCallback()
     const int n = c->getPattern (0).getNumNotes();
     const double nl = c->getPattern (0).getNoteLength().inBeats();
     const int now = s.edit->getTransport().isPlaying() ? (int) std::floor ((s.beatsNow() - c->getStartBeat().inBeats()) / nl) % jmax (1, n) : -1;
-    if (now != lastStep) { lastStep = now; repaint(); }
+    if (now != lastStep)
+    {
+        lastStep = now;
+        for (int i = 0; i < 8; ++i) { pageBtn[i].text = String (i + 1) + (n > perPage() && now >= 0 && now / perPage() == i ? String (" *") : String()); pageBtn[i].repaint(); }
+        repaint();
+    }
 }
 
 void ChannelRack::mouseDown (const MouseEvent& e)
