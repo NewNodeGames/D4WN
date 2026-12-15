@@ -154,3 +154,9 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_ideas COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x ideas WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()
+
+# D4WN keeps a PDB on Windows (not shipped): a crash report's offsets become file and line with it
+if(MSVC)
+    target_compile_options(SwtdDaw PRIVATE /Zi)
+    target_link_options(SwtdDaw PRIVATE /DEBUG /OPT:REF /OPT:ICF)
+endif()

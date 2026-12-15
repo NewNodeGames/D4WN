@@ -11,6 +11,33 @@
 #include "BinaryData.h"
 #include "ui/BugReport.h"
 
+#if JUCE_WINDOWS
+ #include <windows.h>
+ #include <psapi.h>
+/* where it crashed, as offsets into the modules - readable later with the PDB the build keeps */
+static String windowsCrashReport (void* info)
+{
+    String r;
+    auto* ep = (EXCEPTION_POINTERS*) info;
+    auto where = [] (void* addr) {
+        HMODULE mod = nullptr;
+        char name[MAX_PATH] = {};
+        if (GetModuleHandleExA (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR) addr, &mod) && mod != nullptr)
+        {
+            GetModuleFileNameA (mod, name, MAX_PATH);
+            return File (String (name)).getFileName() + "+0x" + String::toHexString ((int64) ((char*) addr - (char*) mod));
+        }
+        return "0x" + String::toHexString ((int64) addr);
+    };
+    if (ep != nullptr && ep->ExceptionRecord != nullptr)
+        r << "EXCEPTION 0x" << String::toHexString ((int64) ep->ExceptionRecord->ExceptionCode) << " at " << where (ep->ExceptionRecord->ExceptionAddress) << newLine;
+    void* frames[64] = {};
+    const int n = (int) CaptureStackBackTrace (0, 64, frames, nullptr);
+    for (int i = 0; i < n; ++i) r << "  " << i << ": " << where (frames[i]) << newLine;
+    return r;
+}
+#endif
+
 File logFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("d4wn.log"); }
 
 /* D4WN --shot <file.png> <view 0|1|2> [w h]: renders a view to a PNG without a window (for checks and CI) */
@@ -35,9 +62,20 @@ public:
         logger.reset (new FileLogger (logFile(), "D4WN " + String (DAW_VERSION) + " - " + SystemStats::getOperatingSystemName(), 0));
         Logger::setCurrentLogger (logger.get());
         /* a crash leaves its trace in the log (the autosave brings the song back at the next start) */
-        SystemStats::setApplicationCrashHandler ([] (void*) {
-            if (auto* l = Logger::getCurrentLogger()) l->writeToLog ("CRASH\n" + SystemStats::getStackBacktrace());
+        SystemStats::setApplicationCrashHandler ([] (void* info) {
+            String report = "CRASH " + String (DAW_VERSION) + "\n";
+           #if JUCE_WINDOWS
+            report << windowsCrashReport (info);
+           #else
+            ignoreUnused (info);
+           #endif
+            report << SystemStats::getStackBacktrace();
+            if (auto* l = Logger::getCurrentLogger()) l->writeToLog (report);
+            logFile().getSiblingFile ("crash.txt").replaceWithText (report);   /* the last crash, easy to find and send */
         });
+        /* D4WN_SMOKE=seconds: start normally, quit after that long (the Windows build checks the real start with it) */
+        if (const int smoke = SystemStats::getEnvironmentVariable ("D4WN_SMOKE", {}).getIntValue(); smoke > 0)
+            Timer::callAfterDelay (smoke * 1000, [] { std::printf ("smoke: alive\n"); std::fflush (stdout); JUCEApplicationBase::quit(); });
         /* the master carries more than four things (EQ, COMP, MASTER, STR34M1X, REFERENCE, CONTROL ROOM, SAFETY ...):
            the engine's default limit of four silently refused the rest */
         struct Behaviour : te::EngineBehaviour

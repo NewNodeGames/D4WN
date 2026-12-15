@@ -51,6 +51,20 @@ jobs:
           for v in 0 1 2 3; do timeout 120 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --shot view$v.png $v 1600 960 select; done
           timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --render builtin render.wav
           ls -la
+      - name: Start test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = "build/SwtdDaw_artefacts/Release/D4WN.exe"
+          & $exe --shot "$PWD/winshot.png" 1 1600 960 x | Out-Host
+          "shot exit: $LASTEXITCODE"
+          $env:D4WN_SMOKE = "12"
+          $p = Start-Process -FilePath $exe -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(90000)) { "still running after 90 s"; $p.Kill() }
+          "start exit: $($p.ExitCode)"
+          $crash = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "D4WN/crash.txt"
+          if (Test-Path $crash) { Get-Content $crash; exit 1 }
+          if ($p.ExitCode -ne 0) { exit 1 }
       - name: Package
         shell: bash
         run: |
@@ -69,6 +83,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ github.event.release.tag_name || github.ref_name }}" dist/* --clobber
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: D4WN-windows-pdb
+          path: build/SwtdDaw_artefacts/Release/*.pdb
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: D4WN-${{ matrix.name }}
