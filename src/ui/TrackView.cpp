@@ -1255,6 +1255,24 @@ void Arrange::mouseDrag (const MouseEvent& e)
     const double d = jmax (-minStart, delta);
     for (auto& [c, b] : dragStarts)
         c->setStart (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b + d)), false, true);
+    /* up and down: the clips go onto the track under the mouse (Cubase); racks keep their step clips */
+    const int row = rowAt (e.y);
+    const auto& all = s.tracks();
+    if (auto* from = dynamic_cast<te::AudioTrack*> (dragClip->getTrack()); row >= 0 && from != nullptr && all.indexOf (from) >= 0 && row != all.indexOf (from))
+    {
+        const int dr = row - all.indexOf (from);
+        bool ok = true;
+        std::vector<std::pair<te::Clip*, te::AudioTrack*>> moves;
+        for (auto& [c, b] : dragStarts)
+        {
+            auto* src = dynamic_cast<te::AudioTrack*> (c->getTrack());
+            const int ti = src != nullptr ? all.indexOf (src) + dr : -1;
+            auto* dst = ti >= 0 && ti < all.size() ? all[ti] : nullptr;
+            if (dst == nullptr || s.isRack (*src) || s.isRack (*dst) || c->getClipSlot() != nullptr) { ok = false; break; }
+            moves.push_back ({ c.get(), dst });
+        }
+        if (ok) for (auto& [c, dst] : moves) c->moveTo (*dst);
+    }
     repaint();   /* the clips move with the mouse, not only when it lets go */
 }
 
@@ -3283,8 +3301,13 @@ void TrackView::Tools::idea (bool again)
         const String t = w->getTextEditorContents ("t");
         if (r == 2 && ideaTrack.isValid())
         {
-            /* AGAIN: the last idea makes room for the next variation */
-            for (auto* tr : s.tracks()) if (tr->itemID == ideaTrack) { if (! s.isRack (*tr) || s.rackCount() > 1) s.deleteTrack (tr); break; }
+            /* AGAIN: the last idea makes room for the next variation (on your own track only its clip goes) */
+            if (s.ideaClip.isValid())
+            {
+                for (auto* tr : s.tracks()) for (auto* c : tr->getClips()) if (c->itemID == s.ideaClip) { c->removeFromParent(); break; }
+            }
+            else
+                for (auto* tr : s.tracks()) if (tr->itemID == ideaTrack) { if (! s.isRack (*tr) || s.rackCount() > 1) s.deleteTrack (tr); break; }
             ++ideaVariation;
         }
         else ideaVariation = 0;
@@ -3292,6 +3315,7 @@ void TrackView::Tools::idea (bool again)
         const String made = s.makeIdea (t, ideaVariation);
         ideaTrack = {};
         for (auto* tr : s.tracks()) if (tr->getName() == made) ideaTrack = tr->itemID;
+        if (s.ideaClip.isValid()) ideaTrack = s.ideaClip;
         arr.repaint();
     }), true);
 }

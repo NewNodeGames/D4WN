@@ -39,7 +39,8 @@ public:
     void setStepExtra (int ch, int st, bool pitch, float v);
     void pushStepExtras();
     /* IDEA (Ideas.cpp): "synthwave drums", "dnb bass", "house chords" -> a new rack or track with an editable part; returns its name */
-    String makeIdea (const String& text, int variation);                                     /* every lane its own named track, all in a group with the rack */
+    String makeIdea (const String& text, int variation);
+    te::EditItemID ideaClip;   /* set when IDEA wrote onto the selected instrument track instead of a new one */                                     /* every lane its own named track, all in a group with the rack */
     te::StepClip* stepClip() const;
     te::AudioTrack* selectedTrack() const;
     void selectTrack (te::AudioTrack*);

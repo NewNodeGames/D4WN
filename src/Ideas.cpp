@@ -41,6 +41,7 @@ Part findPart (const String& t)
 String Session::makeIdea (const String& text, int variation)
 {
     if (edit == nullptr) return {};
+    ideaClip = {};
     const int gi = findGenre (text);
     const auto& G = genres[gi];
     const Part part = findPart (text);
@@ -114,14 +115,27 @@ String Session::makeIdea (const String& text, int variation)
         return rack->getName();
     }
 
-    /* bass, chords and melody: a new track with the built-in synth and a 4-bar MIDI clip */
-    auto* t = addTrack (nullptr);
-    if (t == nullptr) return {};
+    /* bass, chords and melody: onto the selected instrument track (your synth plays it), else a new track with the built-in synth */
     const char* partName = part == Part::bass ? "BASS" : part == Part::chords ? "CHORDS" : "MELODY";
-    t->setName (String (G.name).toUpperCase() + " " + partName);
-    auto* c = addClip (*t, te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (16));
+    auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, selTrack));
+    const bool own = t != nullptr && ! isRack (*t) && isInstrumentTrack (*t);
+    double at = start;
+    if (own)
+        for (auto* cl : t->getClips())   /* no clip on top of yours: after the last one that is in the way */
+        {
+            const double a = edit->tempoSequence.toBeats (cl->getPosition().getStart()).inBeats(), b = edit->tempoSequence.toBeats (cl->getPosition().getEnd()).inBeats();
+            if (a < at + 16.0 && b > at) at = std::ceil (b / 4.0 - 1.0e-6) * 4.0;
+        }
+    if (! own)
+    {
+        t = addTrack (nullptr);
+        if (t == nullptr) return {};
+        t->setName (String (G.name).toUpperCase() + " " + partName);
+    }
+    auto* c = addClip (*t, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (16));
     if (c == nullptr) return {};
     c->setName (String (G.name) + " " + String (partName).toLowerCase());
+    if (own) ideaClip = c->itemID;
     auto& seq = c->getSequence();
     auto* um = &edit->getUndoManager();
     auto add = [&] (int note, double b, double len, int vel) { seq.addNote (jlimit (0, 127, note), te::BeatPosition::fromBeats (b), te::BeatDuration::fromBeats (len), vel, 0, um); };
@@ -129,8 +143,8 @@ String Session::makeIdea (const String& text, int variation)
     for (int bar = 0; bar < 4; ++bar)
     {
         const double b0 = bar * 4.0;
-        const int root = rootAt (start + b0);
-        const bool minor = minorAt (start + b0);
+        const int root = rootAt (at + b0);
+        const bool minor = minorAt (at + b0);
         if (part == Part::bass)
         {
             const int low = 36 + root;   /* C2 + root */
