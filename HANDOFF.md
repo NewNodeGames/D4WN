@@ -110,3 +110,5 @@ cmake --build build -j
 2. Homepage proposal (draft PR #151, branch d4wn-release): "home for the synths" band + section after the plugins - waiting for Tom's yes/no.
 3. Release 1.0.0 only after Tom's test and OK.
 - 15.12. 21:10: RELEASED 1.0.0 (Win zip, Mac pkg, Linux tar). Homepage PR #151 merged (band under hero + section #d4wn after the plugins), Discord post sent (vst channel). release.yml now has actions: write so it can start the tag build itself.
+- 16.12. 00:25: RELEASED 1.0.1 (Win setup+zip, Mac pkg+zip, Linux tar+deb), Discord post sent. New since 1.0.0: installers, REC arms the selected track, controller knobs pass to the plugin (REMOTE > KNOBS TO PLUGIN), 64/128 steps with pages, + BEAT button, IDEA onto own synth track, clips across tracks. CI: real start test on Win/Mac/Linux, clickall/delcheck tests; build.yml workflow_dispatch input release_tag rebuilds files into an existing release.
+- Open: Tom tests Launchkey MIDI learn + REC with real hardware in 1.0.1. Week plan: code signing (Windows/Mac warnings) to decide.
