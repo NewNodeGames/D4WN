@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Windows: a real installer (D4WN-...-windows-setup.exe) - installs to Program Files, start menu and desktop icon, uninstall in the Windows settings.
+- Linux: a .deb package - D4WN in the app menu, removable like any program.
+- Mac: also as a zip, so P0RT4L can install and update D4WN.
 
 ## 1.0.0
 First release. A free DAW with every SWTD instrument and effect built in, for Windows, Mac and Linux.
