@@ -732,7 +732,9 @@ private:
         void mouseDown (const MouseEvent&) override;
         void mouseMove (const MouseEvent&) override;
         Rectangle<float> toolRect (int t) const { return { 10.0f + (t - 1) * 38.0f, 4.0f, 34.0f, 26.0f }; }
-        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour, 4 FOLLOW */
+        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour, 4 FOLLOW, 5 IDEA */
+        void idea (bool again);
+        String ideaText; int ideaVariation = 0; te::EditItemID ideaTrack;
     } tools { s_, arrange };
     DockedPlugin docked;
     CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 };

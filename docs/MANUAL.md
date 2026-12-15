@@ -96,6 +96,10 @@ Right-click the group: rename, colour, ungroup (the tracks stay).
 
 **Audio clips:** the squares in the top corners are the fades (drag them in), the dot in the middle is the clip's gain (drag up / down). Double-click one: back to none / 0 dB. Audio clips moved over each other crossfade by themselves.
 
+**IDEA** (tool bar): type a genre and a part - "synthwave drums", "dnb bass", "house chords", "techno melody".
+D4WN makes a new rack or track with that part, all notes editable. Bass, chords and melody follow your chord lane
+(A minor without one). AGAIN: the next variation. Genres: house, techno, synthwave, dnb, hip hop, trap, trance, edm.
+
 **Track presets:** right-click a track > Track preset > Save this track as a preset: its instrument, effects and
 mixer settings (no clips). The same menu loads one as a new track.
 

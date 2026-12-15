@@ -3064,7 +3064,7 @@ void Arrange::sweep (Point<int> p)
 Rectangle<float> TrackView::Tools::item (int i) const
 {
     const float x0 = toolRect (8).getRight() + 22.0f;
-    const float ws[] = { 58, 64, 34, 70, 74 };
+    const float ws[] = { 58, 64, 34, 70, 74, 64 };
     float x = x0;
     for (int k = 0; k < i; ++k) x += ws[k] + (k == 1 ? 14.0f : 6.0f);
     return { x, 6.0f, ws[i], 22.0f };
@@ -3104,7 +3104,9 @@ void TrackView::Tools::paint (Graphics& g)
         g.fillRect (r.reduced (6, 0).removeFromBottom (3).translated (0, -2));
     }
     chip (item (4), "FOLLOW", s.follow());
-    print (g, Arrange::toolName (arr.tool), Rectangle<float> (item (4).getRight() + 16, 0, (float) getWidth() - item (4).getRight() - 24, (float) getHeight()),
+    cap (g, item (5), 0.0f, 0, WARN);
+    print (g, "IDEA", item (5), Justification::centred, 10.5f, WARN);
+    print (g, Arrange::toolName (arr.tool), Rectangle<float> (item (5).getRight() + 16, 0, (float) getWidth() - item (5).getRight() - 24, (float) getHeight()),
            Justification::centredLeft, 11.0f, DIM);
 }
 
@@ -3151,6 +3153,35 @@ void TrackView::Tools::mouseDown (const MouseEvent& e)
         return;
     }
     if (item (4).contains (e.position)) { s.setFollow (! s.follow()); repaint(); return; }
+    if (item (5).contains (e.position)) { idea (false); return; }
+}
+
+/* IDEA: type what you want ("synthwave drums", "dnb bass", "house chords"), get an editable part; AGAIN: the next one */
+void TrackView::Tools::idea (bool again)
+{
+    auto* w = new AlertWindow ("IDEA", "What do you want? A genre and a part, like \"synthwave drums\", \"dnb bass\", \"house chords\", \"techno melody\".\n"
+                                       "Genres: house, techno, synthwave, dnb, hip hop, trap, trance, edm.", MessageBoxIconType::NoIcon);
+    w->addTextEditor ("t", ideaText.isNotEmpty() ? ideaText : String ("synthwave drums"));
+    w->addButton ("MAKE IT", 1, KeyPress (KeyPress::returnKey));
+    if (ideaTrack.isValid()) w->addButton ("AGAIN (another one)", 2);
+    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    ignoreUnused (again);
+    w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r) {
+        if (r == 0) return;
+        const String t = w->getTextEditorContents ("t");
+        if (r == 2 && ideaTrack.isValid())
+        {
+            /* AGAIN: the last idea makes room for the next variation */
+            for (auto* tr : s.tracks()) if (tr->itemID == ideaTrack) { if (! s.isRack (*tr) || s.rackCount() > 1) s.deleteTrack (tr); break; }
+            ++ideaVariation;
+        }
+        else ideaVariation = 0;
+        ideaText = t;
+        const String made = s.makeIdea (t, ideaVariation);
+        ideaTrack = {};
+        for (auto* tr : s.tracks()) if (tr->getName() == made) ideaTrack = tr->itemID;
+        arr.repaint();
+    }), true);
 }
 
 void TrackView::Tools::mouseMove (const MouseEvent& e)
@@ -3162,6 +3193,7 @@ void TrackView::Tools::mouseMove (const MouseEvent& e)
     if (item (2).contains (e.position)) t = "Q: the notes of the selected clips go onto the grid";
     if (item (3).contains (e.position)) t = "COLOUR: paint the selected clips";
     if (item (4).contains (e.position)) t = "FOLLOW: the view turns the page with the playhead (off: it stays where you are)";
+    if (item (5).contains (e.position)) t = "IDEA: type \"synthwave drums\" or \"dnb bass\" and get a part to start from - free, offline";
     tip = t;
     setMouseCursor (t.isNotEmpty() ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }

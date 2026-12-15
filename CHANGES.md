@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- New: IDEA in the tool bar - type "synthwave drums", "dnb bass", "house chords" or "techno melody" and get a part to start from (house, techno, synthwave, dnb, hip hop, trap, trance, edm); bass, chords and melody follow the chord lane; AGAIN makes the next variation; a line says what is typical for the genre. Free and offline
+- Fixed: a new drum rack got two kits
 - New: FOLD in the key editor (F) - only the pitches the clip uses get a row, each named
 - New: STEP INPUT in the key editor (I) - play notes on your keyboard, each goes in and the step moves on by the grid; a chord stays together, right arrow is a rest
 - New: track presets - right-click a track > Track preset: save its instrument, effects and mixer settings, load them as a new track (Documents/D4WN/Track Presets)

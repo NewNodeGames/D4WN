@@ -380,7 +380,6 @@ te::AudioTrack* Session::newDrumRack()
     if (t == nullptr) return nullptr;
     t->setName ("BEAT " + String (rackCount()));
     t->setColour (theme::trackColour (tracks().size()));
-    if (auto k = newKit (true)) t->pluginList.insertPlugin (k, 0, nullptr);
     selectTrack (t);
     beatLane = 0;
     changed();

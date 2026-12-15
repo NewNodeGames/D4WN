@@ -33,7 +33,9 @@ public:
     bool isRack (const te::AudioTrack&) const;
     int rackCount() const;
     te::AudioTrack* newDrumRack();                             /* another BEAT rack with its own kit and pattern (FL Studio) */
-    void rackToChannels();                                     /* every lane its own named track, all in a group with the rack */
+    void rackToChannels();
+    /* IDEA (Ideas.cpp): "synthwave drums", "dnb bass", "house chords" -> a new rack or track with an editable part; returns its name */
+    String makeIdea (const String& text, int variation);                                     /* every lane its own named track, all in a group with the rack */
     te::StepClip* stepClip() const;
     te::AudioTrack* selectedTrack() const;
     void selectTrack (te::AudioTrack*);

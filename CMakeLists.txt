@@ -56,6 +56,7 @@ juce_add_binary_data(D4wnData SOURCES
 target_sources(SwtdDaw PRIVATE
     src/Main.cpp
     src/Session.cpp
+    src/Ideas.cpp
     src/WinKeys.cpp
     src/ui/Theme.cpp
     src/ui/TopBar.cpp
@@ -144,4 +145,5 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_racks COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x racks WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_presets COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x presets WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_fold COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x fold WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_ideas COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x ideas WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()

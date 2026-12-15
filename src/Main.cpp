@@ -634,6 +634,26 @@ private:
                     std::printf ("fold: %d rows, notes %d -> %d\n", rowsShown, before, mc->getSequence().getNumNotes());
                 }
             }
+            if (args.contains ("ideas"))
+            {
+                /* IDEA: a part from a few words - every genre, drums / bass / chords / melody */
+                auto& se = v.session;
+                int made = 0, empty = 0;
+                for (auto* g : { "house", "techno", "synthwave", "dnb", "hip hop", "trap", "trance", "edm" })
+                    for (auto* p : { " drums", " bass", " chords", " melody" })
+                    {
+                        const String name = se.makeIdea (String (g) + p, 0);
+                        if (name.isEmpty()) { ++empty; continue; }
+                        ++made;
+                        for (auto* t : se.tracks())
+                            if (t->getName() == name && ! se.isRack (*t))
+                                if (auto* mc = dynamic_cast<te::MidiClip*> (t->getClips()[0])) if (mc->getSequence().getNumNotes() == 0) ++empty;
+                    }
+                expect (made == 32 && empty == 0, "IDEA: every genre makes drums, bass, chords and a melody with notes");
+                std::printf ("ideas: %d made, %d empty, %d tracks:", made, empty, se.tracks().size());
+                for (int i = 0; i < jmin (8, se.tracks().size()); ++i) std::printf (" [%s]", se.tracks()[i]->getName().toRawUTF8());
+                std::printf ("\n");
+            }
             if (args.contains ("notes"))
             {
                 /* four notes of the synth clip selected: the inspector shows NOTES */
