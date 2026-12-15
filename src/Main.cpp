@@ -348,6 +348,47 @@ private:
                 expect (keys ? armed == synth : armed == nullptr, "REC: the selected instrument track is armed when nothing else is (when a keyboard is there)");
                 std::printf ("recarm: %s\n", armed != nullptr ? armed->getName().toRawUTF8() : "none");
             }
+            if (args.contains ("delcheck"))   /* a track goes while the mixer still shows it: nothing may touch freed memory */
+            {
+                auto& se = v.session;
+                v.setView (2);
+                MessageManager::getInstance()->runDispatchLoopUntil (100);
+                if (auto* t = se.tracks()[1]) se.deleteTrack (t);
+                int lit = 0;
+                for (auto* c : CapButton::all()) lit += c->lit() ? 1 : 0;   /* before the mixer rebuilt itself */
+                auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                MessageManager::getInstance()->runDispatchLoopUntil (200);
+                std::printf ("delcheck: %d tracks left, %d lit\n", se.tracks().size(), lit);
+                v.setView (args[2].getIntValue());
+            }
+            if (args.contains ("clickall"))   /* every visible button in every view clicked once: nothing may crash */
+            {
+                int clicks = 0;
+                auto shown = [&v] (Component* c) { for (; c != nullptr && c != &v; c = c->getParentComponent()) if (! c->isVisible()) return false; return c == &v; };
+                const StringArray skip { "BUG", "KO-FI", "DISCORD", "QUIT", "EXIT", "EXPORT", "BOUNCE", "MANUAL" };
+                for (int view : { 1, 0, 2, 4, 3, 1 })
+                {
+                    v.setView (view);
+                    MessageManager::getInstance()->runDispatchLoopUntil (60);
+                    Array<Component::SafePointer<CapButton>> now;
+                    for (auto* c : CapButton::all()) if (shown (c)) now.add (c);
+                    for (auto& c : now)
+                    {
+                        if (c == nullptr || ! shown (c) || ! c->onClick) continue;
+                        bool skipIt = false;
+                        for (auto& w : skip) skipIt = skipIt || c->text.toUpperCase().contains (w);
+                        if (skipIt) continue;
+                        c->onClick();
+                        ++clicks;
+                        MessageManager::getInstance()->runDispatchLoopUntil (15);
+                        PopupMenu::dismissAllActiveMenus();
+                        if (auto* mm = ModalComponentManager::getInstance()) mm->cancelAllModalComponents();
+                        for (auto* b : CapButton::all()) ignoreUnused (b->lit());
+                    }
+                }
+                v.session.edit->getTransport().stop (false, true);
+                std::printf ("clickall: %d clicks, %d tracks\n", clicks, v.session.tracks().size());
+            }
             if (args.contains ("flow"))
             {
                 v.session.storeSceneMix (0); v.session.storeSceneMix (1);

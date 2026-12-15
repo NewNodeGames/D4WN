@@ -65,6 +65,20 @@ jobs:
           $crash = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "D4WN/crash.txt"
           if (Test-Path $crash) { Get-Content $crash; exit 1 }
           if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Start test (Mac, Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          # the real start, as a user gets it: a fresh machine, the window open for 12 s, then quit on its own
+          if [ "$RUNNER_OS" = macOS ]; then B=build/SwtdDaw_artefacts/Release/D4WN.app/Contents/MacOS/D4WN; RUN=""; else B=build/SwtdDaw_artefacts/Release/D4WN; RUN="xvfb-run -a"; fi
+          rm -f "$HOME/Documents/D4WN/crash.txt"
+          set +e
+          D4WN_SMOKE=12 timeout 120 $RUN "$B" > start.log 2>&1; code=$?
+          set -e
+          grep -E "smoke|CRASH" start.log || true
+          echo "start exit: $code"
+          if [ -f "$HOME/Documents/D4WN/crash.txt" ]; then cat "$HOME/Documents/D4WN/crash.txt"; exit 1; fi
+          [ $code -eq 0 ]
       - name: Package
         shell: bash
         run: |
