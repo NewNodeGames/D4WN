@@ -642,14 +642,23 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
     auto* at = dynamic_cast<te::AudioTrack*> (c.getTrack());
     Colour col = Session::clipColour (c, at != nullptr ? s.colourOf (*at) : GLOW);
     if (c.isMuted()) col = Colour (0xff5a5d63);   /* muted: grey, like Cubase */
+    /* a clip is a lit panel behind smoked glass: the colour muted and a little different on every clip, the name
+       strip glowing from within, the body darker towards the bottom, a few specks of dust */
+    const uint32 seed = (uint32) c.itemID.getRawID();
+    if (! c.isMuted()) col = lampTint (col.withSaturation (col.getSaturation() * 0.78f), seed, 0);
     auto shape = chamfer (r, 5);
-    g.setColour (col.withAlpha (selected ? 0.42f : 0.26f));
+    g.setGradientFill (ColourGradient (col.withAlpha (selected ? 0.42f : 0.28f), 0, r.getY(), col.withAlpha (selected ? 0.24f : 0.13f), 0, r.getBottom(), false));
     g.fillPath (shape);
-    g.setColour (col.withAlpha (selected ? 1.0f : 0.85f));
-    g.fillRect (r.withHeight (14).withTrimmedRight (5));
-    g.setColour (selected ? Colours::white : col.withAlpha (0.9f));
+    auto strip = r.withHeight (14).withTrimmedRight (5);
+    g.setColour (col.withMultipliedBrightness (0.78f).withAlpha (selected ? 1.0f : 0.88f));
+    g.fillRect (strip);
+    g.setGradientFill (ColourGradient (col.interpolatedWith (Colours::white, 0.22f).withAlpha (0.55f), strip.getX() + strip.getWidth() * 0.3f, strip.getCentreY(),
+                                       col.withAlpha (0.0f), strip.getRight(), strip.getCentreY(), true));
+    g.fillRect (strip);
+    g.setColour (selected ? Colours::white.withAlpha (0.9f) : col.withAlpha (0.75f));
     g.strokePath (shape, PathStrokeType (selected ? 1.5f : 1.0f));
     print (g, c.getName(), r.withHeight (14).reduced (5, 0), Justification::centredLeft, 10.5f, Colour (0xff050607));
+    if (r.getWidth() > 30) dust (g, r.withTrimmedTop (15).reduced (2), seed, 0.6f);
 
     auto body = r.withTrimmedTop (15).reduced (3, 2);
     if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
@@ -659,7 +668,7 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
         int lo = 127, hi = 0;
         for (auto* n : notes) { lo = jmin (lo, n->getNoteNumber()); hi = jmax (hi, n->getNoteNumber()); }
         const float range = (float) jmax (12, hi - lo + 1), nh = jmax (1.5f, body.getHeight() / range);
-        g.setColour (TEXT.withAlpha (0.85f));
+        g.setColour (col.interpolatedWith (Colours::white, 0.55f).withAlpha (0.88f));   /* the notes glow in the clip's light */
         /* the notes where they play: shifted by the clip's offset (a clip trimmed on the left hides what lies before
            its start, like Cubase and FL Studio), repeated when it loops, never drawn outside the clip */
         Graphics::ScopedSaveState clip (g);
@@ -1770,10 +1779,12 @@ void PianoRoll::paint (Graphics& g)
             Rectangle<float> r (beatToX (n->getStartBeat().inBeats()), noteToY (n->getNoteNumber()),
                                 jmax (3.0f, (float) n->getLengthBeats().inBeats() * pxPerBeat - 1), noteH - 1);
             const float v = (float) n->getVelocity() / 127.0f;
-            g.setColour (GLOW.withAlpha (0.18f));
+            /* every note its own lamp: a little brighter or dimmer, a touch of a different tint */
+            const Colour lamp = lampTint (GLOW.withSaturation (GLOW.getSaturation() * 0.8f), (uint32) (n->getNoteNumber() * 131 + roundToInt (n->getStartBeat().inBeats() * 97)), 0);
+            g.setColour (lamp.withAlpha (0.16f));
             g.fillRoundedRectangle (r.expanded (1.5f), 3.0f);
-            g.setGradientFill (ColourGradient (GLOW.interpolatedWith (Colours::white, 0.35f * v), r.getX(), r.getY(),
-                                               GLOW.darker (0.6f - 0.3f * v), r.getX(), r.getBottom(), false));
+            g.setGradientFill (ColourGradient (lamp.interpolatedWith (Colours::white, 0.35f * v), r.getX(), r.getY(),
+                                               lamp.darker (0.6f - 0.3f * v), r.getX(), r.getBottom(), false));
             g.fillRoundedRectangle (r, 2.5f);
             const bool on = sel.contains (n);
             g.setColour (on ? Colours::white : Colour (0x90000000));

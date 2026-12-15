@@ -45,6 +45,7 @@ class TopBar : public Component, private Timer
 public:
     TopBar (Session&);
     std::function<void (int)> onView;
+    std::function<void()> onLook;   /* a look setting changed (rain) */
     std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode, onBug, onChords;
     std::function<bool()> chordsShown;
     std::function<bool (int)> lit;       /* which view button is lit (BEAT and MIX are tabs of TRACK) */
@@ -930,7 +931,7 @@ public:
     void openPalette();
 private:
     /* the neon clock: breath on the beat, a tube that flickers now and then */
-    std::unique_ptr<Component> boot;
+    std::unique_ptr<Component> boot, rain;
 public:
     static bool& bootOnOpen() { static bool b = false; return b; }
 private:

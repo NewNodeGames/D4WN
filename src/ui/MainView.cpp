@@ -57,6 +57,102 @@ struct BootCurtain : Component, Timer
 };
 }
 
+/* RAIN ON THE GLASS: a pane in front of everything with a few drops on it. Most just sit there; now and then one
+   lets go and runs down, leaving a wet streak that dries. On the beat they catch the light. Only the drops that
+   move are redrawn, so it costs next to nothing; clicks go straight through. SETUP > Rain on the glass. */
+namespace
+{
+struct RainGlass : Component, Timer
+{
+    struct Drop { float x, y, r, stretch, a; bool running = false; float vy = 0, trailTop = 0, trailA = 0, trailX = 0; float trailW = 0; };
+    std::vector<Drop> drops;
+    Random rnd;
+    double nextRun = 0;
+    float shimmer = 0, lastBreath = 0;
+    RainGlass() { setInterceptsMouseClicks (false, false); setOpaque (false); startTimerHz (15); }
+    void scatter()
+    {
+        drops.clear();
+        const int n = jlimit (14, 46, getWidth() * getHeight() / 48000);
+        for (int i = 0; i < n; ++i) drops.push_back (newDrop (rnd.nextFloat() * (float) getWidth(), rnd.nextFloat() * (float) getHeight()));
+    }
+    Drop newDrop (float x, float y)
+    {
+        Drop d { x, y, 2.0f + rnd.nextFloat() * rnd.nextFloat() * 5.0f, 1.0f + rnd.nextFloat() * 0.45f, 0.6f + 0.4f * rnd.nextFloat() };
+        return d;
+    }
+    void resized() override { scatter(); }
+    static Rectangle<int> area (const Drop& d) { return Rectangle<float> (d.x - d.r - 3, d.y - d.r * d.stretch - 3, d.r * 2 + 6, d.r * 2 * d.stretch + 6).getSmallestIntegerContainer(); }
+    static Rectangle<int> trail (const Drop& d) { return Rectangle<float> (d.trailX - d.trailW, d.trailTop, d.trailW * 2, d.y - d.trailTop + 2).getSmallestIntegerContainer(); }
+    void timerCallback() override
+    {
+        if (! isShowing() || drops.empty()) return;
+        const double now = Time::getMillisecondCounterHiRes();
+        if (nextRun == 0) nextRun = now + 4000.0;
+        /* one lets go */
+        if (now > nextRun)
+        {
+            auto& d = drops[(size_t) rnd.nextInt ((int) drops.size())];
+            if (! d.running && d.r > 2.0f) { d.running = true; d.vy = 0.5f; d.trailTop = d.y; d.trailX = d.x; d.trailW = d.r * 0.7f; d.trailA = 1.0f; }
+            nextRun = now + 3500.0 + rnd.nextFloat() * 9000.0;
+        }
+        /* on the beat the drops catch the light for a moment */
+        const float b = theme::breath();
+        const bool hit = b > 0.9f && lastBreath < 0.7f;
+        lastBreath = b;
+        if (hit) shimmer = 1.0f;
+        const bool shimmering = shimmer > 0.02f;
+        for (auto& d : drops)
+        {
+            if (shimmering) repaint (area (d));
+            if (d.running)
+            {
+                repaint (area (d));
+                d.vy = jmin (9.0f, d.vy * 1.12f + 0.12f);
+                d.y += d.vy;
+                d.x += (rnd.nextFloat() - 0.5f) * 0.6f;
+                d.r = jmax (1.2f, d.r - 0.012f);
+                repaint (area (d));
+                repaint (trail (d));
+                if (d.y > (float) getHeight() + 10 || d.y - d.trailTop > 260.0f + d.r * 60.0f) d.running = false;   /* it stops, or leaves the pane */
+            }
+            else if (d.trailA > 0.0f)
+            {
+                repaint (trail (d));
+                d.trailA -= 0.012f;   /* the streak dries */
+                if (d.trailA <= 0.0f) { d.trailA = 0; if (d.y > (float) getHeight()) d = newDrop (rnd.nextFloat() * (float) getWidth(), rnd.nextFloat() * (float) getHeight() * 0.3f); }
+            }
+        }
+        shimmer *= 0.6f;
+    }
+    void paint (Graphics& g) override
+    {
+        for (auto& d : drops)
+        {
+            if (d.trailA > 0.0f)
+            {
+                g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.0f), d.trailX, d.trailTop, Colours::white.withAlpha (0.06f * d.trailA), d.trailX, d.y, false));
+                g.fillRoundedRectangle (trail (d).toFloat().reduced (1.0f, 0), d.trailW);
+            }
+            const float h = d.r * d.stretch, a = d.a * (1.0f + 0.8f * shimmer);
+            auto e = Rectangle<float> (d.x - d.r, d.y - h, d.r * 2, h * 2);
+            /* a drop bends the light: it darkens what is behind it, a dark rim on top, a bright crescent
+               below where the light comes through, a small sharp highlight, a soft shadow on the glass */
+            g.setColour (Colours::black.withAlpha (0.16f * a));
+            g.fillEllipse (e.translated (0.6f, 1.2f));
+            g.setColour (Colour (0xff0a1418).withAlpha (0.35f * a));
+            g.fillEllipse (e);
+            g.setGradientFill (ColourGradient (Colours::black.withAlpha (0.0f), d.x, d.y - h, Colour (0xffcfefff).withAlpha (0.32f * a), d.x, d.y + h, false));
+            g.fillEllipse (e.reduced (d.r * 0.12f, h * 0.06f));
+            g.setColour (Colours::black.withAlpha (0.3f * a));
+            g.drawEllipse (e, 0.7f);
+            g.setColour (Colours::white.withAlpha (0.65f * a));
+            g.fillEllipse (d.x - d.r * 0.5f, d.y - h * 0.6f, d.r * 0.42f, d.r * 0.36f);
+        }
+    }
+};
+}
+
 MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this), rig (session), live (session)
 {
     addAndMakeVisible (top);
@@ -125,6 +221,10 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
         top.repaint (0, top.getHeight() - 20, top.getWidth(), 20);
     };
     neon.startTimerHz (20);
+    rain = std::make_unique<RainGlass>();
+    addChildComponent (*rain);
+    rain->setVisible (theme::lookSettings().getBoolValue ("rain", true));
+    top.onLook = [this] { rain->setVisible (theme::lookSettings().getBoolValue ("rain", true)); resized(); };
     if (bootOnOpen())
     {
         auto* dev = engine.getDeviceManager().deviceManager.getCurrentAudioDevice();
@@ -545,6 +645,7 @@ void MainView::resized()
     for (Component* c : { (Component*) &track, (Component*) &mixRoom, (Component*) &rig, (Component*) &live })
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
+    if (rain) { rain->setBounds (getLocalBounds()); rain->toFront (false); }
     if (boot) { boot->setBounds (getLocalBounds()); boot->toFront (false); }
     if (bugCard) bugCard->setBounds (getLocalBounds());
     if (palette) palette->setBounds (getLocalBounds());

@@ -457,6 +457,7 @@ private:
                #endif
                 auto img = dlg->createComponentSnapshot (dlg->getLocalBounds(), true, 1.0f);
                 PNGImageFormat png; FileOutputStream os (File ("/tmp/plugdlg.png")); os.setPosition (0); os.truncate(); png.writeImageToStream (img, os);
+                for (auto& d : kl.getTypes()) if (d.fileOrIdentifier.startsWith ("/fake/")) kl.removeType (d);   /* never keep the test entries */
             }
             if (args.contains ("palette")) v.openPalette();
             if (args.contains ("auto"))

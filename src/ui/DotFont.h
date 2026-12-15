@@ -78,12 +78,15 @@ inline void draw (Graphics& g, const String& textIn, Rectangle<float> r, float p
                     if (dimOff) { g.setColour (c.withAlpha (0.06f)); g.fillEllipse (cx - d * 0.5f, cy - d * 0.5f, d, d); }
                     continue;
                 }
+                /* every dot its own little lamp: a touch brighter or dimmer, now and then a tired one */
+                const uint32 h = (uint32) ((i * 131 + row * 17 + col * 7 + t.hashCode()) * 2654435761u) >> 24;
+                const Colour lamp = c.withMultipliedBrightness (h < 14 ? 0.62f : 0.86f + 0.2f * (float) h / 255.0f);
                 if (glow && pitch >= 3.0f)
                 {
-                    g.setColour (c.withAlpha (0.18f));
+                    g.setColour (lamp.withAlpha (0.18f));
                     g.fillEllipse (cx - d, cy - d, d * 2.0f, d * 2.0f);
                 }
-                g.setColour (c);
+                g.setColour (lamp);
                 g.fillEllipse (cx - d * 0.5f, cy - d * 0.5f, d, d);
             }
     }

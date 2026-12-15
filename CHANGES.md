@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Rain on the glass: a few drops sit on a pane in front of D4WN, now and then one runs down and leaves a streak that dries; on the beat they catch the light (SETUP > Rain on the glass)
+- The worn light everywhere: clips are lit panels with a glowing name strip and their notes glow in the clip's light, piano roll notes and the dots of the instrument tiles each have their own lamp, step sequencer pads and name plates breathe with the neon
 - Mastering: while LISTEN AND MASTER listens, a scan log types its findings line by line (low end, sides, top end, dynamics, loudness, target), then the verdict and what it sets
 - Start: a few terminal lines on black (engine, sample rate, instruments found, MIDI), then the room fades in while its neon strikes - under two seconds, a click skips it, no sound
 - The neon breathes: lit buttons, the sun in the logo and the line under the top bar pulse softly on the beat while the song plays and breathe slowly when it rests; now and then one lit tube flickers for a moment

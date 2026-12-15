@@ -109,6 +109,8 @@ TopBar::TopBar (Session& se) : s (se)
         const char* stopNames[3] = { "Back to the start (or the loop's start)", "Back to where PLAY began", "Stay where it stopped" };
         for (int k = 0; k < 3; ++k) os.addItem (stopNames[k], true, s.onStopMode() == k, [this, k] { s.setOnStopMode (k); });
         m.addSubMenu ("When you stop", os);
+        m.addItem ("Rain on the glass", true, theme::lookSettings().getBoolValue ("rain", true),
+                   [this] { auto& f = theme::lookSettings(); f.setValue ("rain", ! f.getBoolValue ("rain", true)); f.saveIfNeeded(); if (onLook) onLook(); });
         m.addItem ("PANIC: every note off (Shift+Esc)", [this] { s.panic(); });
         m.addItem ("Audio: safe settings (restart the interface, 256 samples)", [this] {
             /* after a driver got confused (crackle that stays, whatever is picked): close, reopen, a safe buffer */
