@@ -2485,6 +2485,8 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     };
     layout.setItemLayout (0, 120, -1.0, -0.55);
     layout.setItemLayout (1, 6, 6, 6);
+    /* dragging the bar sets one height for every tab (and leaves the big view) */
+    bar.onMoved = [this] { if (auto* lc = lowerComp (lower)) { maxed = false; userLowerH = lc->getHeight(); } };
     layout.setItemLayout (2, 120, -1.0, -0.45);
 }
 
@@ -2536,7 +2538,8 @@ void TrackView::setLower (int which)
     bar.setVisible (which >= 0);
     if (which < 0) maxed = false;
     /* the mixer needs height for its channel sections: it opens taller */
-    const double share = maxed ? 0.88 : which == mixT ? 0.66 : 0.45;
+    const double avail = jmax (200.0, (double) getHeight() - 64.0);
+    const double share = maxed ? 0.88 : userLowerH > 0 ? jlimit (0.15, 0.88, userLowerH / avail) : which == mixT ? 0.66 : 0.45;
     layout.setItemLayout (0, maxed ? 70 : 100, -1.0, -(1.0 - share));
     layout.setItemLayout (2, 120, -1.0, -share);
     for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &plugTab }) b->repaint();
@@ -2632,9 +2635,13 @@ void InstrumentZone::rebuild()
     {
         auto swtd = s.swtdInstruments();
         for (auto& d : swtd) if (! isDrum (d)) add (d, "SWTD SYNTHS", false);
-        for (auto& d : swtd) if (isDrum (d)) add (d, "SWTD DRUM MACHINES", false);
         { Item it; it.name = "4OSC"; it.group = "BUILT IN"; it.id = "inst:builtin"; it.key = "builtin"; now.add (it); }
-        for (auto& d : s.otherInstruments()) add (d, "OTHER INSTRUMENTS", false);
+        for (auto& d : s.otherInstruments()) if (! isDrum (d)) add (d, "OTHER INSTRUMENTS", false);
+    }
+    else if (tab == 1)
+    {
+        for (auto& d : s.swtdInstruments()) if (isDrum (d)) add (d, "SWTD DRUM MACHINES", false);
+        for (auto& d : s.otherInstruments()) if (isDrum (d)) add (d, "OTHER DRUM MACHINES", false);
     }
     else
     {
@@ -2668,9 +2675,11 @@ void InstrumentZone::layoutTiles()
     auto& lib = PluginLibrary::get();
     if (shelf >= lib.folders.size()) shelf = -2;
     auto top = getLocalBounds().reduced (10, 8);
-    tabRects[0] = top.removeFromTop (24).toFloat();
-    tabRects[1] = tabRects[0].removeFromRight (tabRects[0].getWidth() / 2).reduced (2, 0);
-    tabRects[0] = tabRects[0].reduced (2, 0);
+    {
+        auto tr = top.removeFromTop (24).toFloat();
+        const float tw = tr.getWidth() / 3.0f;
+        for (auto& x : tabRects) x = tr.removeFromLeft (tw).reduced (2, 0);
+    }
     top.removeFromTop (6);
     search.setBounds (top.removeFromTop (28));
     top.removeFromTop (6);
@@ -2718,12 +2727,12 @@ void InstrumentZone::paint (Graphics& g)
     g.fillAll (Colour (0xff0c0d10));
     g.setColour (Colour (0x14ffffff));
     g.drawVerticalLine (0, 0, (float) getHeight());
-    static const char* tabNames[2] = { "INSTRUMENTS", "EFFECTS" };
-    for (int i = 0; i < 2; ++i)
+    static const char* tabNames[3] = { "INSTRUMENTS", "DRUM MACHINES", "EFFECTS" };
+    for (int i = 0; i < 3; ++i)
     {
         g.setColour (i == tab ? theme::GLOW.withAlpha (0.16f) : Colour (0x0affffff));
         g.fillRoundedRectangle (tabRects[i], 5.0f);
-        theme::print (g, tabNames[i], tabRects[i], Justification::centred, 11.0f, i == tab ? theme::GLOW : theme::DIM);
+        theme::print (g, tabNames[i], tabRects[i], Justification::centred, 9.5f, i == tab ? theme::GLOW : theme::DIM);
     }
     for (auto& c : chips)
     {
@@ -2773,7 +2782,7 @@ void InstrumentZone::mouseMove (const MouseEvent& e)
 {
     const int h = tileAt (e.position);
     if (h != hover) { hover = h; repaint(); }
-    setMouseCursor (h >= 0 || chipAt (e.position) != -99 || tabRects[0].contains (e.position) || tabRects[1].contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+    setMouseCursor (h >= 0 || chipAt (e.position) != -99 || tabRects[0].contains (e.position) || tabRects[1].contains (e.position) || tabRects[2].contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }
 
 void InstrumentZone::newFolder (std::function<void (int)> then)
@@ -2842,7 +2851,7 @@ void InstrumentZone::tileMenu (int i)
 void InstrumentZone::mouseDown (const MouseEvent& e)
 {
     dragging = false;
-    for (int t = 0; t < 2; ++t)
+    for (int t = 0; t < 3; ++t)
         if (tabRects[t].contains (e.position)) { if (tab != t) { tab = t; scrollY = 0; rebuild(); } return; }
     const int c = chipAt (e.position);
     if (c != -99)

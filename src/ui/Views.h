@@ -28,6 +28,14 @@ void installPluginSpaceHook (std::function<void()>);   /* Windows: Space is PLAY
 void removePluginSpaceHook();
 inline std::function<bool (te::Plugin&)>& pluginDock() { static std::function<bool (te::Plugin&)> f; return f; }
 
+/* a resizer bar that says when the user moved it */
+struct ZoneBar : StretchableLayoutResizerBar
+{
+    using StretchableLayoutResizerBar::StretchableLayoutResizerBar;
+    std::function<void()> onMoved;
+    void hasBeenMoved() override { StretchableLayoutResizerBar::hasBeenMoved(); if (onMoved) onMoved(); }
+};
+
 /* ------------------------------------------------------------------------------- top bar --- */
 class TopBar : public Component, private Timer
 {
@@ -672,7 +680,7 @@ private:
     Array<std::pair<String, float>> headers;
     struct Chip { int id; String text; Rectangle<float> r; };   /* -2 ALL, -1 stars, >= 0 a folder, -3 new */
     Array<Chip> chips;
-    Rectangle<float> tabRects[2];
+    Rectangle<float> tabRects[3];
     int tab = 0, shelf = -2, dropChip = -99, topH = 120;
     int hover = -1, scrollY = 0, contentH = 0;
     bool dragging = false;
@@ -754,12 +762,13 @@ private:
     void tabClick (int which);
     int lastTab = -1; uint32 lastTabAt = 0;
     bool maxed = false;                  /* double-click a tab: the lower zone almost fills the screen */
+    int userLowerH = -1;                 /* the height the user dragged the lower zone to: kept for every tab */
     ModView mods;
     InstrumentZone zone;
     bool zoneOpen = true;
     int lower = 0;
     StretchableLayoutManager layout;
-    StretchableLayoutResizerBar bar { &layout, 1, false };
+    ZoneBar bar { &layout, 1, false };
 };
 
 /* ------------------------------------------------------------------------- CHORD MODE bar --- */

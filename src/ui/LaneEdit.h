@@ -258,17 +258,29 @@ public:
         auto r = getLocalBounds().withTrimmedTop (showTitle ? 44 : 18);
         const int w = r.getWidth();
         auto row = [&r] (int h) { auto x = r.removeFromTop (h); r.removeFromTop (10); return x; };
-        auto split = [] (Rectangle<int> x, Array<Component*> cs, int gap = 4) {
-            const int cw = (x.getWidth() - gap * (cs.size() - 1)) / jmax (1, cs.size());
+        /* in a wide zone, buttons and knobs keep their size and sit side by side - they don't stretch over the screen */
+        const bool wide = w >= 640;
+        auto split = [wide] (Rectangle<int> x, Array<Component*> cs, int gap = 4, int maxW = 128) {
+            int cw = (x.getWidth() - gap * (cs.size() - 1)) / jmax (1, cs.size());
+            if (wide) cw = jmin (cw, maxW);
             for (auto* c : cs) { c->setBounds (x.removeFromLeft (cw)); x.removeFromLeft (gap); }
         };
         auto knobRow = [&] (Array<int> which) {
             auto x = row (70);
             Array<Component*> cs;
             for (int k : which) cs.add (knobs[knobWhich.indexOf (k)]);
-            split (x.withTrimmedTop (16), cs, 6);
+            split (x.withTrimmedTop (16), cs, 10, 76);
         };
-        if (page == 1)
+        if (page == 1 && wide)
+        {
+            /* the waveform takes all the height that is left: a taller zone = a bigger wave */
+            wave.setBounds (r.removeFromTop (jmax (104, r.getHeight() - 28 - 10 - 4 - 70 - 10)));
+            r.removeFromTop (10);
+            split (row (28), { &loadBtn, &revBtn, &normBtn, &sliceBtn, &fitBtn }, 6, 120);
+            r.removeFromTop (4);
+            knobRow ({ kit::TUNE, kit::FINE, kit::GAIN, kit::PAN, kit::FADEIN, kit::FADEOUT });
+        }
+        else if (page == 1)
         {
             wave.setBounds (row (104));
             split (row (28), { &loadBtn, &revBtn, &normBtn });
@@ -282,19 +294,19 @@ public:
             r.removeFromTop (4);
             knobRow ({ kit::ATTACK, kit::DECAY, kit::RELEASE });
             r.removeFromTop (26);
-            split (row (28).withTrimmedLeft (0), { &filterBtn[0], &filterBtn[1], &filterBtn[2], &filterBtn[3] });
+            split (row (28).withTrimmedLeft (0), { &filterBtn[0], &filterBtn[1], &filterBtn[2], &filterBtn[3] }, 4, 90);
             knobRow ({ kit::CUTOFF, kit::RESO, kit::DRIVE });
         }
         else
         {
             r.removeFromTop (20);
-            split (row (28), { &chokeBtn[0], &chokeBtn[1], &chokeBtn[2], &chokeBtn[3], &chokeBtn[4] });
+            split (row (28), { &chokeBtn[0], &chokeBtn[1], &chokeBtn[2], &chokeBtn[3], &chokeBtn[4] }, 4, 64);
             r.removeFromTop (16);
-            split (row (28), { &gateBtn });
+            split (row (28), { &gateBtn }, 4, 160);
             r.removeFromTop (4);
             knobRow ({ kit::SWING });
             r.removeFromTop (6);
-            split (row (30), { &dupBtn, &ownBtn });
+            split (row (30), { &dupBtn, &ownBtn }, 4, 200);
         }
         ignoreUnused (w);
     }

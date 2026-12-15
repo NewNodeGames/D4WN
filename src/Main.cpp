@@ -390,6 +390,7 @@ private:
                         t->insertWaveClip ("Kick " + String (bar + 1), f, { { te::TimePosition::fromSeconds (bar * 1.94), te::TimeDuration::fromSeconds (0.6) }, {} }, false);
                 }
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
+            for (int i = 0; i < 8; ++i) if (args.contains ("tab" + String (i))) v.lowerZone (i);
             if (args.contains ("palette")) v.openPalette();
             if (args.contains ("auto"))
                 if (auto* t = v.session.tracks()[1])

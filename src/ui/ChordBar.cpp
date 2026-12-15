@@ -214,13 +214,17 @@ void ChordBar::resized()
     auto row2 = left.removeFromTop (30);
     setsMenu.setBounds (row2.removeFromLeft (100));
     auto right = r.removeFromRight (250);
-    auto a = right.removeFromTop (right.getHeight() / 2).reduced (0, 2);
+    right.removeFromTop (jlimit (0, 22, right.getHeight() - 66));
+    auto a = right.removeFromTop (jmin (32, right.getHeight() / 2)).reduced (0, 2);
     followBtn.setBounds (a.removeFromLeft (140)); a.removeFromLeft (6); splitBtn.setBounds (a);
-    auto b = right.reduced (0, 2);
+    right.removeFromTop (4);
+    auto b = right.removeFromTop (jmin (32, right.getHeight())).reduced (0, 2);
     voiceBtn.setBounds (b.removeFromLeft (120)); b.removeFromLeft (6); bassBtn.setBounds (b);
     r.reduce (14, 0);
-    const int w = r.getWidth() / 8;
-    for (int i = 0; i < 8; ++i) pads[i]->setBounds (r.getX() + i * w, r.getY(), w - 6, r.getHeight());
+    /* pads keep a sensible size: a bigger zone doesn't make giant keys */
+    const int w = jmin (r.getWidth() / 8, 124), h = jmin (r.getHeight(), 84);
+    const int x0 = r.getX() + (r.getWidth() - w * 8) / 2;
+    for (int i = 0; i < 8; ++i) pads[i]->setBounds (x0 + i * w, r.getY(), w - 6, h);
 }
 
 /* ---- a pad: the chord's name big, its key below; hold it to hear it; right-click: change the chord ---- */
