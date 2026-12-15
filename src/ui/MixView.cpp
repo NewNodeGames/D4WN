@@ -102,7 +102,6 @@ public:
 private:
     Session& s;
     te::AudioTrack* t;
-    te::AudioTrack::Ptr keep { t };   /* held: a deleted track stays valid until the strip is rebuilt */
     int hover = -1, dragging = -1;
     static constexpr float range = 18.0f;
 
@@ -675,7 +674,6 @@ private:
     Session& s;
     Host& host;
     te::AudioTrack* t;
-    te::AudioTrack::Ptr keep { t };   /* held: a deleted track stays valid until the strip is rebuilt */
     int idx;
     bool compact;
     void pumpMenu()
@@ -1144,7 +1142,7 @@ struct ChannelDetail : Component, private ChangeListener
         auto* now = s.selectedTrack();
         if (now != t || eq == nullptr)
         {
-            t = now; keep = now;
+            t = now;
             eq = std::make_unique<EqDisplay> (s, t);
             addAndMakeVisible (*eq);
             const Colour c = t != nullptr ? s.colourOf (*t) : GLOW;
@@ -1243,7 +1241,6 @@ struct ChannelDetail : Component, private ChangeListener
     Session& s;
     Host& host;
     te::AudioTrack* t = nullptr;
-    te::AudioTrack::Ptr keep;   /* held: a deleted track stays valid until the next show */
     std::unique_ptr<EqDisplay> eq;
     int shownFx = -1;
     CapButton compOn { "COMP", 921 }, compType { "GLUE", 922 }, addFx { "+ INSERT", 923 };
