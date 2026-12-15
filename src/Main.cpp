@@ -320,6 +320,12 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("showcase"))   /* the homepage picture: a few IDEA parts, one open in the key editor */
+            {
+                auto& se = v.session;
+                for (auto* w : { "synthwave drums", "synthwave bass", "synthwave chords", "synthwave melody" }) se.makeIdea (w, 1);
+                se.changed();
+            }
             if (args.contains ("flow"))
             {
                 v.session.storeSceneMix (0); v.session.storeSceneMix (1);
@@ -831,6 +837,9 @@ private:
             }
             if (args[5] == "beginner") { v.session.setMode (Session::Mode::beginner); v.applyMode(); }
             if (args[5] == "select" || args[6] == "select") v.session.selectClip (dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]));
+            if (args.contains ("showcase"))
+                for (int i = v.session.tracks().size(); --i >= 0;)
+                    if (auto* c = dynamic_cast<te::MidiClip*> (v.session.tracks()[i]->getClips().getFirst())) { v.session.selectOnly (c); v.session.selectClip (c); break; }
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));
             MessageManager::getInstance()->runDispatchLoopUntil (200);
             if (args.contains ("meters")) v.demoMeters();

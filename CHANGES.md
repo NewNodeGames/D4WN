@@ -1,7 +1,7 @@
 # Changes
 
 ## Unreleased
-- IDEA writes bass, chords and melody onto the selected instrument track, so your own synth plays them (a new track only when none is selected); AGAIN then swaps just that clip.
+- IDEA writes bass, chords and melody onto the selected track when it holds your own synth or hardware, so that instrument plays them (otherwise a new track as before); AGAIN then swaps just that clip.
 - Clips can be dragged up and down onto other tracks, like in Cubase.
 - BEAT at the top works again when TRACK is open (it opened the drums and closed them in the same click).
 - Fix: D4WN closed right after starting on Windows (the breathing neon asked the master's hidden mute button about a track it doesn't have)

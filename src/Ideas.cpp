@@ -118,7 +118,12 @@ String Session::makeIdea (const String& text, int variation)
     /* bass, chords and melody: onto the selected instrument track (your synth plays it), else a new track with the built-in synth */
     const char* partName = part == Part::bass ? "BASS" : part == Part::chords ? "CHORDS" : "MELODY";
     auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, selTrack));
-    const bool own = t != nullptr && ! isRack (*t) && isInstrumentTrack (*t);
+    bool own = t != nullptr && ! isRack (*t) && isInstrumentTrack (*t);
+    if (own && ! isHardware (*t))   /* your own synth only: a built-in 4OSC track (another idea) gets a new track */
+    {
+        own = false;
+        for (auto* p : t->pluginList) if (p->isSynth() && dynamic_cast<te::FourOscPlugin*> (p) == nullptr) own = true;
+    }
     double at = start;
     if (own)
         for (auto* cl : t->getClips())   /* no clip on top of yours: after the last one that is in the way */
