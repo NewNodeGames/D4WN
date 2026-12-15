@@ -1063,6 +1063,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
     const double d = jmax (-minStart, delta);
     for (auto& [c, b] : dragStarts)
         c->setStart (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b + d)), false, true);
+    repaint();   /* the clips move with the mouse, not only when it lets go */
 }
 
 void Arrange::mouseUp (const MouseEvent& e)

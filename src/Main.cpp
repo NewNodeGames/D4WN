@@ -191,6 +191,10 @@ private:
                     centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
             }
             setVisible (true);
+            /* in front of the folder it was started from (Windows keeps a new window behind it otherwise) */
+            Process::makeForegroundProcess();
+            toFront (true);
+            Timer::callAfterDelay (400, [sp = Component::SafePointer<Component> (this)] { if (sp != nullptr) { Process::makeForegroundProcess(); sp->toFront (true); } });
             getContentComponent()->grabKeyboardFocus();
             if (auto* mv = dynamic_cast<MainView*> (getContentComponent()))
                 {

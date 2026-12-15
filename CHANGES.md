@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Fixed: clips dragged in TRACK were only drawn at their new place after letting go - they move with the mouse now
+- Fixed: D4WN started behind the folder it was opened from - it comes to the front
 - New: one main view - TRACK on top, everything else as tabs under it: MIX, EDIT, DRUMS, SAMPLER, CHORDS, REMOTE, MODS (double-click a tab: big); BEAT and MIX are no longer separate screens, F2 / F3 / F6 open their tabs
 - New: SAMPLER tab - the selected drum lane's sample, shape and playing, big; REMOTE tab - the controller, the last message it sent, what its 8 knobs do on this track, LEARN, find again, teach the knobs
 - New: groups - tracks go into a group with its own mixer channel (fader, pan, M/S, effects for the whole group); the group row opens and closes and shows its tracks' clips when closed
