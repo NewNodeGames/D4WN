@@ -732,10 +732,10 @@ private:
                 }
                 expect (se.groups().isEmpty() && se.groupOf (*synth) == nullptr, "UNGROUP: the group is gone, the synth is back");
                 auto* g2 = se.makeGroup ({ synth }, "SYNTHS");
-                se.addTrack (nullptr);
-                if (auto* extra = se.tracks().getLast(); extra != nullptr && g2 != nullptr) se.addToGroup (*extra, *g2);
+                auto* added = se.addTrack (nullptr);   /* (not tracks().getLast(): with sends the FX returns sit at the end) */
+                if (added != nullptr && g2 != nullptr) se.addToGroup (*added, *g2);
                 expect (g2 != nullptr && g2->getAllSubTracks (false).size() == 2, "GROUP: a second track joins");
-                if (auto* extra = se.tracks().getLast())
+                if (auto* extra = added)
                 {
                     auto* inner = se.makeGroup ({ extra }, "INNER");
                     expect (inner != nullptr && se.groupChain (*extra).size() == 2 && se.groupOf (*inner) == g2, "GROUP in a GROUP: the inner one sits in the outer one");
