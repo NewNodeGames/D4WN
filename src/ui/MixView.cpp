@@ -171,11 +171,11 @@ public:
         pan.set = [this] (float x) { if (auto* v = vol()) v->setPan (x * 2.0f - 1.0f); };
         pan.resetTo = 0.5f;
         pan.setTooltip ("Pan (double-click: centre)");
-        mute.isOn = [this] { return t->isMuted (false); };
-        mute.onClick = [this] { t->setMute (! t->isMuted (false)); };
+        mute.isOn = [this] { return t != nullptr && t->isMuted (false); };   /* the master has none: never ask a track it doesn't have */
+        mute.onClick = [this] { if (t != nullptr) t->setMute (! t->isMuted (false)); };
         mute.light = WARN;
-        solo.isOn = [this] { return t->isSolo (false); };
-        solo.onClick = [this] { t->setSolo (! t->isSolo (false)); };
+        solo.isOn = [this] { return t != nullptr && t->isSolo (false); };
+        solo.onClick = [this] { if (t != nullptr) t->setSolo (! t->isSolo (false)); };
 
         compOn.textHeight = 10.0f;
         compOn.isOn = [this] { auto* c = s.compOf (t); return c != nullptr && c->isEnabled(); };

@@ -834,6 +834,9 @@ private:
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));
             MessageManager::getInstance()->runDispatchLoopUntil (200);
             if (args.contains ("meters")) v.demoMeters();
+            /* every button asked whether it is lit - hidden ones too (the neon asks them all; a crash here once
+               killed the start on Windows: the master's mute asked a track the master doesn't have) */
+            { int lit = 0; for (auto* c : CapButton::all()) lit += c->lit() ? 1 : 0; std::printf ("buttons: %d, lit %d\n", CapButton::all().size(), lit); }
             if (args.contains ("scan")) v.demoScan();
             auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
             out.deleteFile();

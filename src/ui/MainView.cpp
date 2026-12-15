@@ -110,7 +110,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
         if (now >= nextFlicker && theme::flickerSeed() == 0)
         {
             Array<CapButton*> lit;
-            for (auto* c : CapButton::all()) if (c->lit() && c->isShowing()) lit.add (c);
+            for (auto* c : CapButton::all()) if (c->isShowing() && c->lit()) lit.add (c);
             if (! lit.isEmpty()) { theme::flickerSeed() = lit[Random::getSystemRandom().nextInt (lit.size())]->seed(); flickerEnd = now + 450.0; }
             nextFlicker = now + 20000.0 + Random::getSystemRandom().nextFloat() * 40000.0;
         }
@@ -120,7 +120,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
             else theme::flickerLevel() = Random::getSystemRandom().nextFloat() < 0.45f ? 0.35f + 0.2f * Random::getSystemRandom().nextFloat() : 1.0f;
         }
         if (std::abs (b - old) < 0.004f && theme::flickerSeed() == 0) return;
-        for (auto* c : CapButton::all()) if (c->lit() && c->isShowing()) c->repaint();
+        for (auto* c : CapButton::all()) if (c->isShowing() && c->lit()) c->repaint();
         top.repaint (0, 0, 220, top.getHeight());
         top.repaint (0, top.getHeight() - 20, top.getWidth(), 20);
     };
