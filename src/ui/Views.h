@@ -118,29 +118,34 @@ private:
     int laneH (int i) const { auto* t = s.tracks()[i]; return t != nullptr && ! hidden (i) && autoShown (*t) ? autoH : 0; }
     /* GROUPS: a header row above the first member; a closed group hides its members */
     static constexpr int groupH = 28;
-    bool hidden (int i) const { auto* t = s.tracks()[i]; auto* g = t != nullptr ? s.groupOf (*t) : nullptr; return g != nullptr && s.groupClosed (*g); }
-    te::FolderTrack* headBefore (int i) const
+    /* groups can sit inside groups: a track's chain of groups, outermost first */
+    Array<te::FolderTrack*> chainOf (int i) const { auto* t = s.tracks()[i]; return t != nullptr ? s.groupChain (*t) : Array<te::FolderTrack*>(); }
+    bool groupShown (te::FolderTrack& g) const { for (auto* a : s.groupChain (g)) if (s.groupClosed (*a)) return false; return true; }
+    bool hidden (int i) const { for (auto* g : chainOf (i)) if (s.groupClosed (*g)) return true; return false; }
+    /* the groups whose header row comes right before track i (it is their first track), outermost first */
+    Array<te::FolderTrack*> headsBefore (int i) const
     {
-        auto ts = s.tracks();
-        auto* t = ts[i];
-        auto* g = t != nullptr ? s.groupOf (*t) : nullptr;
-        if (g == nullptr || (i > 0 && s.groupOf (*ts[i - 1]) == g)) return nullptr;
-        return g;
+        Array<te::FolderTrack*> out;
+        auto here = chainOf (i), before = i > 0 ? chainOf (i - 1) : Array<te::FolderTrack*>();
+        for (auto* g : here) if (! before.contains (g)) out.add (g);
+        return out;
     }
-    int rowTop (int i) const
+    te::FolderTrack* headBefore (int i) const { auto h = headsBefore (i); return h.isEmpty() ? nullptr : h.getFirst(); }
+    int shownHeads (int i) const { int n = 0; for (auto* g : headsBefore (i)) if (groupShown (*g)) ++n; return n; }
+    int blockTop (int i) const   /* where track i's group headers (if any) begin */
     {
         int y = rulerH - scrollY;
-        for (int j = 0; j < i; ++j) { if (headBefore (j) != nullptr) y += groupH; if (! hidden (j)) y += rowH() + laneH (j); }
-        if (headBefore (i) != nullptr) y += groupH;
+        for (int j = 0; j < i; ++j) { y += shownHeads (j) * groupH; if (! hidden (j)) y += rowH() + laneH (j); }
         return y;
     }
+    int rowTop (int i) const { return blockTop (i) + shownHeads (i) * groupH; }
     Rectangle<int> rowOf (int i) const { return { 0, rowTop (i), getWidth(), hidden (i) ? 0 : rowH() }; }
     Rectangle<int> groupRect (te::FolderTrack&) const;
     te::FolderTrack* groupAt (int y) const;
     Rectangle<float> groupButton (te::FolderTrack& g, int which) const   /* 0 open/close, 1 mute, 2 solo */
     {
         auto r = groupRect (g).toFloat();
-        if (which == 0) return { 8.0f, r.getCentreY() - 9.0f, 18.0f, 18.0f };
+        if (which == 0) return { 8.0f + (float) s.groupChain (g).size() * 5.0f, r.getCentreY() - 9.0f, 18.0f, 18.0f };
         return { (float) headerW - (which == 1 ? 66.0f : 36.0f), r.getCentreY() - 10.0f, 26.0f, 20.0f };
     }
     void groupMenu (te::FolderTrack&);
@@ -440,6 +445,7 @@ private:
     Array<int> shownVcas;
     OwnedArray<GroupStrip> groupStrips;
     Array<te::EditItemID> shownGroups;
+    Array<Component*> order;              /* left to right: each group's channel right after its tracks */
     std::unique_ptr<MixStrip> master;
     Array<te::EditItemID> shown;
     int stripW() const { return compact ? 76 : 118; }
@@ -593,7 +599,8 @@ private:
 public:
     void setPluginMode (bool);
     /* in TRACK's DRUMS tab: the arrangement is right above, so no playlist of its own */
-    void embed() { showPlaylist = false; playlist.setVisible (false); bar.setVisible (false); rack.onTogglePlaylist = nullptr; rack.hidePlaylistButton(); resized(); }
+    bool embedded = false;
+    void embed() { embedded = true; showPlaylist = false; playlist.setVisible (false); bar.setVisible (false); rack.onTogglePlaylist = nullptr; rack.hidePlaylistButton(); resized(); }
 private:
     void changeListenerCallback (ChangeBroadcaster*) override;
     StretchableLayoutManager layout;

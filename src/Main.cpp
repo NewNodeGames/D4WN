@@ -548,6 +548,11 @@ private:
                 se.addTrack (nullptr);
                 if (auto* extra = se.tracks().getLast(); extra != nullptr && g2 != nullptr) se.addToGroup (*extra, *g2);
                 expect (g2 != nullptr && g2->getAllSubTracks (false).size() == 2, "GROUP: a second track joins");
+                if (auto* extra = se.tracks().getLast())
+                {
+                    auto* inner = se.makeGroup ({ extra }, "INNER");
+                    expect (inner != nullptr && se.groupChain (*extra).size() == 2 && se.groupOf (*inner) == g2, "GROUP in a GROUP: the inner one sits in the outer one");
+                }
                 std::printf ("groups: %d, members %d\n", se.groups().size(), g2 != nullptr ? g2->getAllSubTracks (false).size() : 0);
             }
             if (args.contains ("notes"))

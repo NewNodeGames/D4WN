@@ -37,7 +37,7 @@ int Arrange::rowAt (int y) const
     int top = rulerH - scrollY;
     for (int i = 0; i < n; ++i)
     {
-        if (headBefore (i) != nullptr) { if (y < top + groupH) return -1; top += groupH; }   /* a group's header row */
+        { const int hh = shownHeads (i) * groupH; if (y < top + hh) return -1; top += hh; }   /* group header rows */
         if (hidden (i)) continue;
         const int h = rowH() + laneH (i);
         if (y < top + h) return i;
@@ -50,7 +50,13 @@ Rectangle<int> Arrange::groupRect (te::FolderTrack& g) const
 {
     auto ts = s.tracks();
     for (int i = 0; i < ts.size(); ++i)
-        if (headBefore (i) == &g) return { 0, rowTop (i) - groupH, getWidth(), groupH };
+        if (headsBefore (i).contains (&g))
+        {
+            if (! groupShown (g)) return {};
+            int y = blockTop (i);
+            for (auto* h : headsBefore (i)) { if (h == &g) break; if (groupShown (*h)) y += groupH; }
+            return { 0, y, getWidth(), groupH };
+        }
     return {};
 }
 
@@ -258,10 +264,11 @@ void Arrange::paint (Graphics& g)
             g.setColour (gc.withAlpha (0.45f)); g.drawHorizontalLine (rr.getBottom() - 1, (float) headerW, (float) getWidth());
             if (s.groupClosed (*gr))
             {
-                auto subs = gr->getAllSubTracks (false);
+                Array<te::ClipTrack*> subs;
+                for (auto* st : gr->getAllSubTracks (true)) if (auto* ct0 = dynamic_cast<te::ClipTrack*> (st)) subs.add (ct0);
                 const float bh = jmax (2.0f, (float) (groupH - 8) / (float) jmax (1, subs.size()));
                 for (int k = 0; k < subs.size(); ++k)
-                    if (auto* ct = dynamic_cast<te::ClipTrack*> (subs[k]))
+                    if (auto* ct = subs[k])
                         for (auto* c : ct->getClips())
                         {
                             auto range = c->getEditTimeRange();
@@ -437,14 +444,17 @@ void Arrange::paint (Graphics& g)
             if (rr.isEmpty()) continue;
             const Colour gc = s.groupColour (*gr);
             g.setColour (gc.withAlpha (0.16f)); g.fillRect (rr);
-            g.setColour (gc); g.fillRect (rr.withWidth (4.0f));
+            /* the bars of the groups it sits in, then its own */
+            auto outer = s.groupChain (*gr);
+            for (int k = 0; k < outer.size(); ++k) { g.setColour (s.groupColour (*outer[k])); g.fillRect (rr.withX ((float) k * 5.0f).withWidth (4.0f)); }
+            g.setColour (gc); g.fillRect (rr.withX ((float) outer.size() * 5.0f).withWidth (4.0f));
             auto tri = groupButton (*gr, 0).reduced (4);
             Path p;
             if (s.groupClosed (*gr)) p.addTriangle (tri.getX(), tri.getY(), tri.getX(), tri.getBottom(), tri.getRight(), tri.getCentreY());
             else p.addTriangle (tri.getX(), tri.getY(), tri.getRight(), tri.getY(), tri.getCentreX(), tri.getBottom());
             g.setColour (TEXT); g.fillPath (p);
             const int n = gr->getAllSubTracks (false).size();
-            print (g, gr->getName() + "  (" + String (n) + ")", rr.withTrimmedLeft (30).withTrimmedRight (76), Justification::centredLeft, 12.5f, TEXT);
+            print (g, gr->getName() + "  (" + String (n) + ")", rr.withTrimmedLeft (30.0f + (float) outer.size() * 5.0f).withTrimmedRight (76), Justification::centredLeft, 12.5f, TEXT);
             for (int b = 1; b <= 2; ++b)
             {
                 auto br = groupButton (*gr, b);
@@ -458,11 +468,12 @@ void Arrange::paint (Graphics& g)
         {
             if (hidden (i)) continue;
             auto* t = ts[i];
-            auto* grp = s.groupOf (*t);
+            auto chain = chainOf (i);
             auto r = rowOf (i).withWidth (headerW).toFloat();
             const Colour tc = s.colourOf (*t);
             if (t == sel) { g.setColour (tc.withAlpha (0.10f)); g.fillRect (r); }
-            if (grp != nullptr) { g.setColour (s.groupColour (*grp)); g.fillRect (r.withWidth (4.0f)); r.removeFromLeft (7.0f); }
+            for (auto* grp : chain) { g.setColour (s.groupColour (*grp)); g.fillRect (r.withWidth (4.0f)); r.removeFromLeft (5.0f); }
+            if (! chain.isEmpty()) r.removeFromLeft (2.0f);
             g.setColour (tc.withAlpha (t == sel ? 1.0f : 0.75f));
             g.fillRect (r.withWidth (t == sel ? 5.0f : 3.0f).reduced (0, 1));
             g.setColour (Colour (0x50000000));

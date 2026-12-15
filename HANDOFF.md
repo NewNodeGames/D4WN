@@ -72,4 +72,5 @@ cmake --build build -j
 - ArtKnob paints the SWTD segment ring (Theme.cpp) - every knob in D4WN.
 - One main view: TrackView lower tabs `editT, mixT, modsT, pluginT, drumsT, samplerT, chordsT, remoteT`; MainView's BeatView (embed()) and MixView are adopted into the lower zone; setView(0/2) opens DRUMS/MIX. Old chord bar unused (toggleChords opens the tab).
 - Self-tests: `x tools`, `x groups` (ctest app_tools, app_groups).
-- Open: mixer in a low lower zone is cramped (double-click the tab for big); group strip sits after all tracks (not next to its members); nested groups not supported; DRUMS tab still has its own D4WN RACK / PLUGIN tabs.
+- Nested groups: `Session::groupChain`, Arrange `headsBefore / blockTop / groupShown`. Mixer `order` puts each GroupStrip after its last track. BeatView `embedded`: no own tabs, beat instrument docks in TrackView's PLUGIN tab.
+- SWTD look: `theme::cap` flat two-colour buttons, ArtFader segment ladder, ArtKnob segment ring.

@@ -804,7 +804,7 @@ private:
 MixView::MixView (Session& se, Host& h, bool compactView) : s (se), host (h), compact (compactView)
 {
     /* another song is about to replace this one: let go of its meters and tracks first (they die with it) */
-    s.beforeSongChange.push_back ([this] { strips.clear(); groupStrips.clear(); shownGroups.clear(); master.reset(); shown.clear(); });
+    s.beforeSongChange.push_back ([this] { order.clear(); strips.clear(); groupStrips.clear(); shownGroups.clear(); master.reset(); shown.clear(); });
     addAndMakeVisible (viewport);
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (false, true);
@@ -833,19 +833,29 @@ void MixView::changeListenerCallback (ChangeBroadcaster*)
 
 void MixView::rebuild()
 {
+    order.clear();
     strips.clear();
     shown.clear();
-    shownPro = s.pro();
-    int i = 0;
-    for (auto* t : s.tracks())
-    {
-        shown.add (t->itemID);
-        content.addAndMakeVisible (strips.add (new MixStrip (s, host, t, i++, compact)));
-    }
     groupStrips.clear();
     shownGroups.clear();
-    int gi = 0;
-    for (auto* gt : s.groups()) { shownGroups.add (gt->itemID); content.addAndMakeVisible (groupStrips.add (new GroupStrip (s, host, *gt, gi++))); }
+    shownPro = s.pro();
+    int i = 0, gi = 0;
+    std::map<te::FolderTrack*, GroupStrip*> made;
+    for (auto* gt : s.groups()) { shownGroups.add (gt->itemID); made[gt] = groupStrips.add (new GroupStrip (s, host, *gt, gi++)); content.addAndMakeVisible (made[gt]); }
+    auto ts = s.tracks();
+    for (int k = 0; k < ts.size(); ++k)
+    {
+        auto* t = ts[k];
+        shown.add (t->itemID);
+        auto* st = strips.add (new MixStrip (s, host, t, i++, compact));
+        content.addAndMakeVisible (st);
+        order.add (st);
+        /* a group ends here when the next track is not in it any more: its channel follows (inner groups first) */
+        auto chain = s.groupChain (*t);
+        auto next = k + 1 < ts.size() ? s.groupChain (*ts[k + 1]) : Array<te::FolderTrack*>();
+        for (int c = chain.size(); --c >= 0;)
+            if (! next.contains (chain[c]) && made.count (chain[c]) > 0) order.add (made[chain[c]]);
+    }
     vcaStrips.clear();
     shownVcas.clear();
     for (auto& v : s.vcas()) { shownVcas.add (v.id); content.addAndMakeVisible (vcaStrips.add (new VcaStrip (s, v.id, compact))); }
@@ -883,20 +893,24 @@ void MixView::resized()
     if (master) master->setBounds (r.removeFromRight (compact ? 92 : 150));
     r.removeFromRight (4);
     viewport.setBounds (r);
-    const int n = strips.size() + vcaStrips.size() + groupStrips.size();
-    const bool scroll = n * w + 16 > r.getWidth();
-    content.setSize (jmax (r.getWidth(), n * w + 16), r.getHeight() - (scroll ? 8 : 0));
+    const int total = (strips.size() + vcaStrips.size()) * w + groupStrips.size() * (jmax (w, 104) + 6) + 16;
+    const bool scroll = total > r.getWidth();
+    content.setSize (jmax (r.getWidth(), total), r.getHeight() - (scroll ? 8 : 0));
     int x = 0;
-    for (auto* st : strips) { st->setBounds (x, 0, w, content.getHeight()); x += w; }
+    for (auto* st : order)
+    {
+        const bool grp = dynamic_cast<GroupStrip*> (st) != nullptr;
+        const int sw = grp ? jmax (w, 104) : w;
+        st->setBounds (x, 0, sw, content.getHeight());
+        x += sw + (grp ? 6 : 0);
+    }
     x += 8;
-    for (auto* st : groupStrips) { st->setBounds (x, 0, jmax (w, 104), content.getHeight()); x += jmax (w, 104); }
-    if (! groupStrips.isEmpty()) x += 8;
     for (auto* st : vcaStrips) { st->setBounds (x, 0, w, content.getHeight()); x += w; }
 }
 
 void MixView::paint (Graphics& g)
 {
     g.fillAll (BG);
-    auto free = getLocalBounds().toFloat().withTrimmedRight (compact ? 96.0f : 154.0f).withTrimmedLeft ((float) ((strips.size() + vcaStrips.size() + groupStrips.size()) * stripW() + 16));
+    auto free = getLocalBounds().toFloat().withTrimmedRight (compact ? 96.0f : 154.0f).withTrimmedLeft ((float) ((strips.size() + vcaStrips.size()) * stripW() + groupStrips.size() * (jmax (stripW(), 104) + 6) + 16));
     if (! compact && free.getWidth() > 200) makerTag (g, free.removeFromBottom (36).reduced (16, 8));
 }

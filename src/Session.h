@@ -228,6 +228,7 @@ public:
     /* GROUPS (Cubase folder + group channel, Bitwig group track): members play through the group's fader and effects */
     Array<te::FolderTrack*> groups() const;
     te::FolderTrack* groupOf (te::Track&) const;
+    Array<te::FolderTrack*> groupChain (te::Track&) const;      /* its groups, outermost first */
     Colour groupColour (te::FolderTrack&) const;
     te::FolderTrack* makeGroup (const Array<te::AudioTrack*>& members, const String& name);
     void addToGroup (te::AudioTrack&, te::FolderTrack&);

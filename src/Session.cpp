@@ -1939,6 +1939,13 @@ Array<te::FolderTrack*> Session::groups() const { return te::getTracksOfType<te:
 
 te::FolderTrack* Session::groupOf (te::Track& t) const { return dynamic_cast<te::FolderTrack*> (t.getParentTrack()); }
 
+Array<te::FolderTrack*> Session::groupChain (te::Track& t) const
+{
+    Array<te::FolderTrack*> out;
+    for (auto* p = groupOf (t); p != nullptr; p = groupOf (*p)) out.insert (0, p);
+    return out;
+}
+
 Colour Session::groupColour (te::FolderTrack& g) const
 {
     const String v = g.state.getProperty ("d4wnCol", String()).toString();
@@ -1950,8 +1957,7 @@ Colour Session::groupColour (te::FolderTrack& g) const
 te::FolderTrack* Session::makeGroup (const Array<te::AudioTrack*>& members, const String& name)
 {
     if (members.isEmpty()) return nullptr;
-    te::Track* first = members.getFirst();
-    if (auto* old = groupOf (*first)) first = old;   /* no groups inside groups: the new one goes before the old */
+    te::Track* first = members.getFirst();   /* inside a group, the new group goes into it: groups in groups */
     /* the group goes where the first member was, and is a submix: its own fader, meter and effects */
     auto g = edit->insertNewFolderTrack (te::TrackInsertPoint (*first, true), nullptr, true);
     if (g == nullptr) return nullptr;

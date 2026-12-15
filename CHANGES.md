@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- New: groups inside groups (a track in a group: Group > New group makes one inside it); each level shows its colour bar
+- New: in the mixer a group's channel sits right after its tracks
+- Changed: DRUMS is the step rack only - the drum machine's own panel opens in the lower zone's PLUGIN tab like every plugin (one row of tabs)
 - New: the SWTD look everywhere - faders as a ladder of segments that light up (like the knobs' ring), buttons flat and square in two colours (a hairline when off, filled when on), the same for the tool bar and the group buttons
 - Mixer in the lower zone opens taller; on a low screen the insert slots give way instead of covering the sends
 - Fixed: clips dragged in TRACK were only drawn at their new place after letting go - they move with the mouse now

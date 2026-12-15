@@ -733,7 +733,7 @@ BeatView::BeatView (Session& se, Host& h) : s (se), rack (se), playlist (se, h)
         const bool rack = ! s.rackPlays();
         s.setRackPlays (rack);
         docked.clear();                 /* the machine's panel opens again, now in the right view */
-        setPluginMode (! rack);
+        if (! embedded) setPluginMode (! rack);
     };
     playsBtn.setTooltip ("Who plays the beat: the drum machine's own sequencer (its SEQ view) or D4WN's step rack");
     rackTab.setTooltip ("D4WN's step sequencer");
@@ -750,6 +750,8 @@ bool BeatView::hasDockable() const { return dynamic_cast<te::ExternalPlugin*> (s
 
 void BeatView::setPluginMode (bool on)
 {
+    /* in the DRUMS tab the drum machine's panel opens in the lower zone's PLUGIN tab, like every plugin */
+    if (on && embedded) { if (auto* p = s.beatInstrument()) openPluginWindow (*p); on = false; }
     pluginMode = on && hasDockable();
     if (pluginMode) docked.show (s.beatInstrument()); else docked.clear();
     docked.setVisible (pluginMode);
@@ -762,6 +764,17 @@ void BeatView::changeListenerCallback (ChangeBroadcaster*)
 {
     const bool dockable = hasDockable();
     const bool wasVisible = pluginTab.isVisible();
+    if (embedded)
+    {
+        /* one tab bar only: no RACK / PLUGIN tabs of its own; who plays the beat stays a button */
+        rackTab.setVisible (false);
+        pluginTab.setVisible (false);
+        auto* inst = s.beatInstrument();
+        playsBtn.setVisible (dockable && s.linked());
+        if (dockable) playsBtn.text = s.rackPlays() ? String ("PLAYS: D4WN RACK") : "PLAYS: " + inst->getName().toUpperCase();
+        resized();
+        return;
+    }
     rackTab.setVisible (dockable);
     pluginTab.setVisible (dockable);
     if (dockable)
@@ -784,6 +797,7 @@ void BeatView::paint (Graphics& g) { g.fillAll (theme::BG); }
 void BeatView::resized()
 {
     auto r = getLocalBounds();
+    if (embedded && playsBtn.isVisible()) playsBtn.setBounds (r.removeFromTop (30).reduced (10, 3).removeFromRight (230));
     if (rackTab.isVisible())
     {
         auto tabs = r.removeFromTop (34).reduced (10, 4);

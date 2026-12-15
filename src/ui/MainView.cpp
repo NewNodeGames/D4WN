@@ -26,8 +26,6 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
     session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); inspector.forget(); devices.forget(); });
     pluginDock() = [this] (te::Plugin& p) {
-        if (p.getOwnerTrack() != nullptr && p.getOwnerTrack() == session.beatTrack() && &p == session.beatInstrument())
-        { setView (0); beat.setPluginMode (true); return true; }
         if (! track.showPlugin (p)) return false;
         setView (1);
         return true;
