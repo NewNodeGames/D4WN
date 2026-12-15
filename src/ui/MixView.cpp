@@ -611,6 +611,141 @@ private:
 
 /* =============================================================================== MixView === */
 /* a VCA: only a fader (relative to its members' own), its name and how many it moves */
+/* a GROUP's channel: the members play through it - fader, pan, M/S, its effects, a meter (Cubase's group channel) */
+class GroupStrip : public Component
+{
+public:
+    GroupStrip (Session& se, Host& h, te::FolderTrack& folder, int index)
+        : s (se), host (h), g (&folder), fader ((uint32) (900 + index * 13)), pan (34.0f, (uint32) (950 + index)),
+          mute ("M", (uint32) (960 + index)), solo ("S", (uint32) (970 + index)), fx ("+ FX", (uint32) (980 + index))
+    {
+        for (auto* c : { (Component*) &fader, (Component*) &pan, (Component*) &mute, (Component*) &solo, (Component*) &fx }) addAndMakeVisible (c);
+        const Colour gc = s.groupColour (folder);
+        fader.light = gc; pan.light = gc;
+        fader.get = [this] { auto* v = g->getVolumePlugin(); return v != nullptr ? te::decibelsToVolumeFaderPosition (v->getVolumeDb()) : 0.0f; };
+        fader.set = [this] (float x) { if (auto* v = g->getVolumePlugin()) v->setVolumeDb (te::volumeFaderPositionToDB (x)); repaint(); };
+        fader.scaleToPos = [] (float db) { return te::decibelsToVolumeFaderPosition (db); };
+        fader.resetTo = te::decibelsToVolumeFaderPosition (0.0f);
+        fader.setTooltip ("GROUP: all its tracks together (double-click: 0 dB)");
+        pan.bipolar = true;
+        pan.get = [this] { auto* v = g->getVolumePlugin(); return v != nullptr ? (v->getPan() + 1.0f) * 0.5f : 0.5f; };
+        pan.set = [this] (float x) { if (auto* v = g->getVolumePlugin()) v->setPan (x * 2.0f - 1.0f); };
+        pan.resetTo = 0.5f;
+        mute.isOn = [this] { return g->isMuted (false); };
+        mute.onClick = [this] { g->setMute (! g->isMuted (false)); };
+        mute.light = WARN;
+        solo.isOn = [this] { return g->isSolo (false); };
+        solo.onClick = [this] { g->setSolo (! g->isSolo (false)); };
+        fx.textHeight = 10.5f;
+        fx.onClick = [this] { host.showEffectMenu ([this] (const PluginDescription& d) { s.addEffect (*g, d); repaint(); }); };
+        fx.setTooltip ("An effect on the whole group (reverb on all synths, glue on all drums)");
+        for (auto* p : g->pluginList)
+            if (auto* lm = dynamic_cast<te::LevelMeterPlugin*> (p)) { meterPlug = lm; measurer = &lm->measurer; measurer->addClient (client); break; }
+    }
+    ~GroupStrip() override { if (measurer != nullptr) measurer->removeClient (client); }
+
+    void tick()
+    {
+        for (int c = 0; c < 2; ++c)
+        {
+            const float db = client.getAndClearAudioLevel (c).dB;
+            level[c] = db > level[c] ? db : jmax (-100.0f, level[c] - 1.2f);
+        }
+        if (level[0] == shown[0] && level[1] == shown[1]) return;
+        shown[0] = level[0]; shown[1] = level[1];
+        repaint (meter().toNearestInt().expanded (2));
+    }
+
+    Array<te::Plugin*> effects() const
+    {
+        Array<te::Plugin*> out;
+        for (auto* p : g->pluginList)
+            if (dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr) out.add (p);
+        return out;
+    }
+    Rectangle<float> slot (int i) const { return { 6.0f, 34.0f + (float) i * 22.0f, (float) getWidth() - 12.0f, 19.0f }; }
+    Rectangle<float> meter() const { auto f = fader.getBounds().toFloat(); return { f.getRight() + 2.0f, f.getY() + 14.0f, 10.0f, f.getHeight() - 28.0f }; }
+
+    void paint (Graphics& gr) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (1, 0);
+        coat (gr, r.toNearestInt(), getTopLevelComponent()->getLocalBounds(), 400);
+        const Colour gc = s.groupColour (*g);
+        gr.setColour (gc.withAlpha (0.08f)); gr.fillRect (r);
+        print (gr, "GROUP  " + String (g->getAllSubTracks (false).size()), r.withHeight (28.0f), Justification::centred, 10.0f, DIM);
+        auto fxs = effects();
+        for (int i = 0; i < fxs.size() && i < 6; ++i)
+        {
+            auto sr = slot (i);
+            gr.setColour (fxs[i]->isEnabled() ? Colour (0xff1b1e23) : Colour (0xff121316)); gr.fillRoundedRectangle (sr, 3);
+            gr.setColour (gc.withAlpha (fxs[i]->isEnabled() ? 0.9f : 0.3f)); gr.fillRect (sr.withWidth (3.0f));
+            print (gr, fxs[i]->getName(), sr.withTrimmedLeft (8), Justification::centredLeft, 10.0f, fxs[i]->isEnabled() ? TEXT : DIM);
+        }
+        auto m = meter();
+        gr.setColour (Colour (0xff040405)); gr.fillRect (m);
+        for (int c = 0; c < 2; ++c)
+        {
+            auto bar = m.reduced (1).withWidth ((m.getWidth() - 3) / 2).translated ((float) c * (m.getWidth() - 1) / 2, 0);
+            const float norm = jlimit (0.0f, 1.0f, te::decibelsToVolumeFaderPosition (level[c]));
+            gr.setColour (level[c] > -1.0f ? WARN : GLOW);
+            gr.fillRect (bar.withTop (bar.getBottom() - norm * bar.getHeight()));
+        }
+        auto nm = r.removeFromBottom (32.0f);
+        gr.setColour (gc.withAlpha (0.9f)); gr.fillRect (nm);
+        print (gr, g->getName(), nm.reduced (4, 0), Justification::centred, 11.0f, Colour (0xff0b0c0e));
+        auto* v = g->getVolumePlugin();
+        const float db = v != nullptr ? v->getVolumeDb() : 0.0f;
+        print (gr, db <= -95.0f ? String ("-inf") : String (db, 1), r.removeFromBottom (24.0f), Justification::centred, 11.0f, GLOW);
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds().withTrimmedBottom (56);
+        const int fh = jlimit (150, 290, (int) (getHeight() * 0.36f));
+        fader.setBounds (r.removeFromBottom (fh).reduced (20, 0).translated (-6, 0));
+        r.removeFromBottom (4);
+        auto ms = r.removeFromBottom (24).reduced (6, 0);
+        mute.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (2, 1));
+        solo.setBounds (ms.reduced (2, 1));
+        pan.setBounds (r.removeFromBottom (44).withSizeKeepingCentre (44, 44));
+        r.removeFromBottom (4);
+        fx.setBounds (r.removeFromBottom (24).reduced (8, 1));
+    }
+    void mouseDown (const MouseEvent& e) override
+    {
+        auto fxs = effects();
+        for (int i = 0; i < fxs.size() && i < 6; ++i)
+            if (slot (i).contains (e.position))
+            {
+                te::Plugin::Ptr p (fxs[i]);
+                if (! e.mods.isPopupMenu()) { openPluginWindow (*p); return; }
+                PopupMenu m;
+                m.addItem ("Open", [p] { openPluginWindow (*p); });
+                m.addItem (p->isEnabled() ? "Bypass" : "On", [this, p] { p->setEnabled (! p->isEnabled()); repaint(); });
+                m.addItem ("Remove", [this, p] { p->deleteFromParent(); s.changed(); repaint(); });
+                m.showMenuAsync ({});
+                return;
+            }
+        if (e.mods.isPopupMenu())
+        {
+            te::FolderTrack::Ptr keep (g);
+            PopupMenu m;
+            m.addItem ("Ungroup (the tracks stay)", [this, keep] { s.ungroup (*keep); });
+            m.showMenuAsync ({});
+        }
+    }
+private:
+    Session& s;
+    Host& host;
+    te::FolderTrack::Ptr g;
+    te::Plugin::Ptr meterPlug;
+    te::LevelMeasurer* measurer = nullptr;
+    te::LevelMeasurer::Client client;
+    float level[2] { -100.0f, -100.0f }, shown[2] { 1.0f, 1.0f };
+    ArtFader fader;
+    ArtKnob pan;
+    CapButton mute, solo, fx;
+};
+
 class VcaStrip : public Component
 {
 public:
@@ -669,7 +804,7 @@ private:
 MixView::MixView (Session& se, Host& h, bool compactView) : s (se), host (h), compact (compactView)
 {
     /* another song is about to replace this one: let go of its meters and tracks first (they die with it) */
-    s.beforeSongChange.push_back ([this] { strips.clear(); master.reset(); shown.clear(); });
+    s.beforeSongChange.push_back ([this] { strips.clear(); groupStrips.clear(); shownGroups.clear(); master.reset(); shown.clear(); });
     addAndMakeVisible (viewport);
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (false, true);
@@ -687,7 +822,10 @@ void MixView::changeListenerCallback (ChangeBroadcaster*)
     for (auto* t : s.tracks()) ids.add (t->itemID);
     Array<int> v;
     for (auto& x : s.vcas()) v.add (x.id);
-    if (ids != shown || shownPro != s.pro() || v != shownVcas) rebuild();
+    Array<te::EditItemID> gids;
+    for (auto* gt : s.groups()) gids.add (gt->itemID);
+    if (ids != shown || shownPro != s.pro() || v != shownVcas || gids != shownGroups) rebuild();
+    for (auto* st : groupStrips) st->repaint();
     for (auto* st : vcaStrips) st->repaint();
     for (auto* st : strips) st->repaint();
     if (master) master->repaint();
@@ -704,6 +842,10 @@ void MixView::rebuild()
         shown.add (t->itemID);
         content.addAndMakeVisible (strips.add (new MixStrip (s, host, t, i++, compact)));
     }
+    groupStrips.clear();
+    shownGroups.clear();
+    int gi = 0;
+    for (auto* gt : s.groups()) { shownGroups.add (gt->itemID); content.addAndMakeVisible (groupStrips.add (new GroupStrip (s, host, *gt, gi++))); }
     vcaStrips.clear();
     shownVcas.clear();
     for (auto& v : s.vcas()) { shownVcas.add (v.id); content.addAndMakeVisible (vcaStrips.add (new VcaStrip (s, v.id, compact))); }
@@ -717,6 +859,7 @@ void MixView::timerCallback()
 {
     if (! isShowing()) return;
     for (auto* st : strips) st->tick();
+    for (auto* st : groupStrips) st->tick();
     if (master) master->tick();
 }
 
@@ -740,18 +883,20 @@ void MixView::resized()
     if (master) master->setBounds (r.removeFromRight (compact ? 92 : 150));
     r.removeFromRight (4);
     viewport.setBounds (r);
-    const int n = strips.size() + vcaStrips.size();
-    const bool scroll = n * w + (vcaStrips.isEmpty() ? 0 : 8) > r.getWidth();
-    content.setSize (jmax (r.getWidth(), n * w + 8), r.getHeight() - (scroll ? 8 : 0));
+    const int n = strips.size() + vcaStrips.size() + groupStrips.size();
+    const bool scroll = n * w + 16 > r.getWidth();
+    content.setSize (jmax (r.getWidth(), n * w + 16), r.getHeight() - (scroll ? 8 : 0));
     int x = 0;
     for (auto* st : strips) { st->setBounds (x, 0, w, content.getHeight()); x += w; }
     x += 8;
+    for (auto* st : groupStrips) { st->setBounds (x, 0, jmax (w, 104), content.getHeight()); x += jmax (w, 104); }
+    if (! groupStrips.isEmpty()) x += 8;
     for (auto* st : vcaStrips) { st->setBounds (x, 0, w, content.getHeight()); x += w; }
 }
 
 void MixView::paint (Graphics& g)
 {
     g.fillAll (BG);
-    auto free = getLocalBounds().toFloat().withTrimmedRight (compact ? 96.0f : 154.0f).withTrimmedLeft ((float) ((strips.size() + vcaStrips.size()) * stripW() + 8));
+    auto free = getLocalBounds().toFloat().withTrimmedRight (compact ? 96.0f : 154.0f).withTrimmedLeft ((float) ((strips.size() + vcaStrips.size() + groupStrips.size()) * stripW() + 16));
     if (! compact && free.getWidth() > 200) makerTag (g, free.removeFromBottom (36).reduced (16, 8));
 }

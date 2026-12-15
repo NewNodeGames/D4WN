@@ -257,7 +257,7 @@ void Session::buildDefaultSong()
 
 te::AudioTrack* Session::addBeatTrack()
 {
-    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, tracks().getLast()), nullptr);
+    auto t = edit->insertNewAudioTrack (endOfSong(), nullptr);
     if (t == nullptr) return nullptr;
     t->setName ("BEAT");
     t->state.setProperty (beatID, true, nullptr);
@@ -270,7 +270,7 @@ te::AudioTrack* Session::addBeatTrack()
 
 te::AudioTrack* Session::addSynthWithChords()
 {
-    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, tracks().getLast()), nullptr);
+    auto t = edit->insertNewAudioTrack (endOfSong(), nullptr);
     if (t == nullptr) return nullptr;
     t->setName ("SYNTH");
     t->setColour (theme::trackColour (0));
@@ -404,7 +404,7 @@ void Session::selectClip (te::MidiClip* c)
 te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
 {
     auto ts = tracks();
-    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, ts.getLast()), nullptr);
+    auto t = edit->insertNewAudioTrack (endOfSong(), nullptr);
     if (t == nullptr) return nullptr;
 
     te::Plugin::Ptr p = instrument != nullptr
@@ -433,7 +433,7 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
 te::AudioTrack* Session::addAudioTrack()
 {
     auto ts = tracks();
-    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, ts.getLast()), nullptr);
+    auto t = edit->insertNewAudioTrack (endOfSong(), nullptr);
     if (t == nullptr) return nullptr;
     int n = 1;
     for (auto* x : ts) if (! isInstrumentTrack (*x) && x != beatTrack()) ++n;
@@ -478,6 +478,7 @@ void Session::deleteTrack (te::AudioTrack* t)
     if (t == nullptr || t == beatTrack()) return;
     if (t->itemID == selTrack) selTrack = {};
     edit->deleteTrack (t);
+    dropEmptyGroups();
     changed();
 }
 
@@ -532,7 +533,7 @@ Array<PluginDescription> Session::otherInstruments() const { return pick (engine
 Array<PluginDescription> Session::swtdEffects() const      { return pick (engine, true, false); }
 Array<PluginDescription> Session::otherEffects() const     { return pick (engine, false, false); }
 
-void Session::addEffect (te::AudioTrack& t, const PluginDescription& d)
+void Session::addEffect (te::Track& t, const PluginDescription& d)
 {
     if (auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
     {
@@ -855,7 +856,7 @@ bool Session::isClockOut (const String& name) const
 te::AudioTrack* Session::addHardware (const var& dev)
 {
     auto ts = tracks();
-    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, ts.getLast()), nullptr);
+    auto t = edit->insertNewAudioTrack (endOfSong(), nullptr);
     if (t == nullptr) return nullptr;
     t->setName (dev["name"].toString().toUpperCase());
     t->state.setProperty (hwID, dev["id"].toString(), nullptr);
@@ -1048,7 +1049,7 @@ te::AudioTrack* Session::returnTrack (int bus, bool create)
 {
     for (auto* t : tracks()) if (isReturnTrack (*t) && (int) t->state[returnID] == bus) return t;
     if (! create) return nullptr;
-    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, tracks().getLast()), nullptr);
+    auto t = edit->insertNewAudioTrack (endOfSong(), nullptr);
     if (t == nullptr) return nullptr;
     t->state.setProperty (returnID, bus, nullptr);
     t->setName (bus == busReverb ? "FX REVERB" : "FX DELAY");
@@ -1908,16 +1909,95 @@ void Session::setChordMode (bool on)
 
 void Session::moveTrackNextTo (te::AudioTrack& moving, te::AudioTrack& target, bool after)
 {
-    /* straight in the song's tree: both are top-level tracks, so this is one move with undo */
+    /* next to the target in its own group (or at the top level): one move with undo; dropped next to a track
+       in a group, a track joins that group, and leaves it the same way */
+    if (&moving == &target) return;
     auto parent = target.state.getParent();
-    if (&moving == &target || moving.state.getParent() != parent) return;
-    const int from = parent.indexOf (moving.state);
-    int to = parent.indexOf (target.state) + (after ? 1 : 0);
-    if (from < to) --to;   /* the moving one leaves its old place first */
-    if (from < 0 || to < 0 || from == to) return;
-    parent.moveChild (from, to, &edit->getUndoManager());
+    if (moving.state.getParent() == parent)
+    {
+        const int from = parent.indexOf (moving.state);
+        int to = parent.indexOf (target.state) + (after ? 1 : 0);
+        if (from < to) --to;   /* the moving one leaves its old place first */
+        if (from < 0 || to < 0 || from == to) return;
+        parent.moveChild (from, to, &edit->getUndoManager());
+    }
+    else edit->moveTrack (&moving, te::TrackInsertPoint (target, ! after));
+    dropEmptyGroups();
     changed();
 }
+
+te::TrackInsertPoint Session::endOfSong() const
+{
+    auto top = te::getTopLevelTracks (*edit);
+    te::Track* last = nullptr;
+    for (auto* t : top) if (dynamic_cast<te::AudioTrack*> (t) != nullptr || dynamic_cast<te::FolderTrack*> (t) != nullptr) last = t;
+    return te::TrackInsertPoint (nullptr, last);
+}
+
+/* --------------------------------------------------------------------------------- GROUPS --- */
+Array<te::FolderTrack*> Session::groups() const { return te::getTracksOfType<te::FolderTrack> (*edit, true); }
+
+te::FolderTrack* Session::groupOf (te::Track& t) const { return dynamic_cast<te::FolderTrack*> (t.getParentTrack()); }
+
+Colour Session::groupColour (te::FolderTrack& g) const
+{
+    const String v = g.state.getProperty ("d4wnCol", String()).toString();
+    if (v.isNotEmpty()) return Colour::fromString (v);
+    const uint32 cols[] = { 0xff8b5cff, 0xff35c2c9, 0xffef8a3c, 0xff3fbf7f, 0xffe05fb2, 0xffe8c547 };
+    return Colour (cols[jmax (0, groups().indexOf (&g)) % 6]);
+}
+
+te::FolderTrack* Session::makeGroup (const Array<te::AudioTrack*>& members, const String& name)
+{
+    if (members.isEmpty()) return nullptr;
+    te::Track* first = members.getFirst();
+    if (auto* old = groupOf (*first)) first = old;   /* no groups inside groups: the new one goes before the old */
+    /* the group goes where the first member was, and is a submix: its own fader, meter and effects */
+    auto g = edit->insertNewFolderTrack (te::TrackInsertPoint (*first, true), nullptr, true);
+    if (g == nullptr) return nullptr;
+    g->setName (name.isNotEmpty() ? name : "GROUP");
+    te::Track* prev = nullptr;
+    for (auto* m : members)
+    {
+        edit->moveTrack (m, te::TrackInsertPoint (g.get(), prev));
+        prev = m;
+    }
+    dropEmptyGroups();
+    changed();
+    return g.get();
+}
+
+void Session::dropEmptyGroups()
+{
+    for (auto* g : groups())
+        if (g->getAllSubTracks (false).isEmpty()) edit->deleteTrack (g);
+}
+
+void Session::addToGroup (te::AudioTrack& t, te::FolderTrack& g)
+{
+    auto subs = g.getAllSubTracks (false);
+    edit->moveTrack (&t, te::TrackInsertPoint (&g, subs.isEmpty() ? nullptr : subs.getLast()));
+    dropEmptyGroups();
+    changed();
+}
+
+void Session::leaveGroup (te::AudioTrack& t)
+{
+    if (auto* g = groupOf (t)) { edit->moveTrack (&t, te::TrackInsertPoint (*g, false)); dropEmptyGroups(); changed(); }
+}
+
+void Session::ungroup (te::FolderTrack& g)
+{
+    /* the members go back to the top level where the group was; the group's effects go with it */
+    auto subs = g.getAllSubTracks (false);
+    te::Track* prev = &g;
+    for (auto* t : subs) { edit->moveTrack (t, te::TrackInsertPoint (*prev, false)); prev = t; }
+    edit->deleteTrack (&g);
+    changed();
+}
+
+bool Session::groupClosed (te::FolderTrack& g) const { return (bool) g.state.getProperty ("d4wnClosed", false); }
+void Session::setGroupClosed (te::FolderTrack& g, bool closed) { g.state.setProperty ("d4wnClosed", closed, nullptr); changed(); }
 
 /* ------------------------------------------------------------------------------- export --- */
 te::Renderer::Parameters Session::renderParams (const File& f, bool master)
@@ -2025,7 +2105,7 @@ void Session::bounceInPlace (te::AudioTrack& t)
     const auto name = t.getName();
     renderQueue.push_back ({ p, [this, id, name] (const File& out) {
         auto* src = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, id));
-        auto nt = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, src), nullptr);
+        auto nt = edit->insertNewAudioTrack (te::TrackInsertPoint (*src, false), nullptr);
         if (nt == nullptr) return;
         nt->setName (name + " AUDIO");
         ensureChannelStrip (nt->pluginList);
@@ -2894,7 +2974,7 @@ void Session::laneToOwnTrack (int ch)
     const auto noteLen = p.getNoteLength();
 
     auto ts = tracks();
-    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, beatTrack()), nullptr);
+    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (*beatTrack(), false), nullptr);
     if (t == nullptr) return;
     t->setName (name.toUpperCase());
     t->setColour (theme::trackColour (ts.size() + 1));

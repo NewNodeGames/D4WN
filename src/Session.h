@@ -67,7 +67,7 @@ public:
 
     /* plugins: our own (swtdr34mz) first */
     Array<PluginDescription> swtdInstruments() const, otherInstruments() const, swtdEffects() const, otherEffects() const;
-    void addEffect (te::AudioTrack&, const PluginDescription&);
+    void addEffect (te::Track&, const PluginDescription&);
     static bool isSwtd (const PluginDescription&);
     static bool isSwtdPlugin (te::Plugin&);
 
@@ -223,7 +223,19 @@ public:
     void setSnap (bool on) { edit->state.setProperty ("d4wnSnap", on, nullptr); changed(); }
     void setGrid (double g) { edit->state.setProperty ("d4wnGrid", g, nullptr); edit->state.setProperty ("d4wnSnap", true, nullptr); changed(); }
     double snapBeat (double b) const { if (! snapOn()) return b; const double g = gridBeats(); return std::round (b / g) * g; }
-    void moveTrackNextTo (te::AudioTrack& moving, te::AudioTrack& target, bool after);   /* the mixer's drag and drop: the arrangement follows */
+    void moveTrackNextTo (te::AudioTrack& moving, te::AudioTrack& target, bool after);
+    te::TrackInsertPoint endOfSong() const;                       /* after the last top-level track */
+    /* GROUPS (Cubase folder + group channel, Bitwig group track): members play through the group's fader and effects */
+    Array<te::FolderTrack*> groups() const;
+    te::FolderTrack* groupOf (te::Track&) const;
+    Colour groupColour (te::FolderTrack&) const;
+    te::FolderTrack* makeGroup (const Array<te::AudioTrack*>& members, const String& name);
+    void addToGroup (te::AudioTrack&, te::FolderTrack&);
+    void leaveGroup (te::AudioTrack&);
+    void ungroup (te::FolderTrack&);
+    bool groupClosed (te::FolderTrack&) const;
+    void setGroupClosed (te::FolderTrack&, bool closed);
+    void dropEmptyGroups();   /* the mixer's drag and drop: the arrangement follows */
     void surfaceScan();
     void surfaceTick();
     void surfaceRelearn();

@@ -34,8 +34,63 @@ int Arrange::rowAt (int y) const
     if (y < rulerH) return -1;
     const int n = s.tracks().size();
     int top = rulerH - scrollY;
-    for (int i = 0; i < n; ++i) { const int h = rowH() + laneH (i); if (y < top + h) return i; top += h; }
+    for (int i = 0; i < n; ++i)
+    {
+        if (headBefore (i) != nullptr) { if (y < top + groupH) return -1; top += groupH; }   /* a group's header row */
+        if (hidden (i)) continue;
+        const int h = rowH() + laneH (i);
+        if (y < top + h) return i;
+        top += h;
+    }
     return n + (y - top) / rowH();
+}
+
+Rectangle<int> Arrange::groupRect (te::FolderTrack& g) const
+{
+    auto ts = s.tracks();
+    for (int i = 0; i < ts.size(); ++i)
+        if (headBefore (i) == &g) return { 0, rowTop (i) - groupH, getWidth(), groupH };
+    return {};
+}
+
+te::FolderTrack* Arrange::groupAt (int y) const
+{
+    if (y < rulerH) return nullptr;
+    for (auto* g : s.groups()) if (groupRect (*g).contains (headerW / 2, y)) return g;
+    return nullptr;
+}
+
+void Arrange::groupMenu (te::FolderTrack& g)
+{
+    PopupMenu m;
+    te::FolderTrack::Ptr keep (&g);
+    m.addItem (s.groupClosed (g) ? "Open the group" : "Close the group", [this, keep] { s.setGroupClosed (*keep, ! s.groupClosed (*keep)); repaint(); });
+    m.addItem ("Rename ...", [this, keep] {
+        auto* w = new AlertWindow ("Rename group", {}, MessageBoxIconType::NoIcon);
+        w->addTextEditor ("n", keep->getName());
+        w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
+        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->enterModalState (true, ModalCallbackFunction::create ([this, keep, w] (int r) { if (r == 1) { keep->setName (w->getTextEditorContents ("n").toUpperCase()); s.changed(); } }), true);
+    });
+    PopupMenu col;
+    const uint32 cols[] = { 0xffe0524a, 0xffef8a3c, 0xffe8c547, 0xff8fce4f, 0xff3fbf7f, 0xff35c2c9, 0xff3c8de8, 0xff8b5cff, 0xffe05fb2, 0xffb0b4bc };
+    const char* names[] = { "Red", "Orange", "Yellow", "Lime", "Green", "Teal", "Blue", "Violet", "Pink", "Grey" };
+    for (int i = 0; i < 10; ++i)
+    {
+        PopupMenu::Item it (String (CharPointer_UTF8 ("\xe2\x96\xa0  ")) + names[i]);
+        it.colour = Colour (cols[i]);
+        it.action = [this, keep, c = cols[i]] { keep->state.setProperty ("d4wnCol", Colour (c).toString(), nullptr); s.changed(); repaint(); };
+        col.addItem (std::move (it));
+    }
+    m.addSubMenu ("Colour", col);
+    if (auto* sel = s.selectedTrack(); sel != nullptr && s.groupOf (*sel) != &g)
+        m.addItem ("Put " + sel->getName() + " into this group", [this, keep, sel] { s.addToGroup (*sel, *keep); repaint(); });
+    m.addItem ("Effect on the whole group ...", [this, keep] {
+        host.showEffectMenu ([this, keep] (const PluginDescription& d) { s.addEffect (*keep, d); });
+    });
+    m.addSeparator();
+    m.addItem ("Ungroup (the tracks stay)", [this, keep] { s.ungroup (*keep); repaint(); });
+    m.showMenuAsync ({});
 }
 
 /* the knob a track's automation lane shows: chosen on the lane's name, volume until then */
@@ -122,7 +177,7 @@ Rectangle<float> Arrange::clipRect (te::Clip& c, int row) const
     auto r = rowOf (row);
     auto range = c.getEditTimeRange();
     const float x0 = beatToX (beatOf (*s.edit, range.getStart())), x1 = beatToX (beatOf (*s.edit, range.getEnd()));
-    return { x0, (float) r.getY() + 3.0f, jmax (4.0f, x1 - x0), (float) rowH() - 6.0f };
+    return { x0, (float) r.getY() + 3.0f, jmax (4.0f, x1 - x0), (float) jmax (0, r.getHeight() - 6) };
 }
 
 te::Clip* Arrange::clipAt (Point<int> p, te::AudioTrack* t) const
@@ -151,6 +206,7 @@ void Arrange::paint (Graphics& g)
         g.reduceClipRegion (lane);
         for (int i = 0; i < ts.size(); ++i)
         {
+            if (hidden (i)) continue;
             auto r = rowOf (i);
             g.setColour (i % 2 ? WELL_HI : WELL);
             g.fillRect (r.withTrimmedLeft (headerW));
@@ -173,6 +229,7 @@ void Arrange::paint (Graphics& g)
             }
             for (int i = 0; i < ts.size(); ++i)
             {
+                if (hidden (i)) continue;
                 g.setColour (Colour (0x16ffffff));
                 g.drawHorizontalLine (rowOf (i).getBottom() - 1, (float) headerW, (float) getWidth());
             }
@@ -187,8 +244,32 @@ void Arrange::paint (Graphics& g)
             g.setColour (GLOW.withAlpha (0.85f)); g.drawRect (rr, 1.0f);
         }
         for (int i = 0; i < ts.size(); ++i)
-            for (auto* c : ts[i]->getClips())
-                paintClip (g, *c, clipRect (*c, i), c == selClip || s.isClipSelected (c));
+            if (! hidden (i))
+                for (auto* c : ts[i]->getClips())
+                    paintClip (g, *c, clipRect (*c, i), c == selClip || s.isClipSelected (c));
+        /* GROUP rows: a band in the group's colour; closed, it shows where its members play */
+        for (auto* gr : s.groups())
+        {
+            auto rr = groupRect (*gr);
+            if (rr.isEmpty()) continue;
+            const Colour gc = s.groupColour (*gr);
+            g.setColour (gc.withAlpha (0.10f)); g.fillRect (rr.withTrimmedLeft (headerW));
+            g.setColour (gc.withAlpha (0.45f)); g.drawHorizontalLine (rr.getBottom() - 1, (float) headerW, (float) getWidth());
+            if (s.groupClosed (*gr))
+            {
+                auto subs = gr->getAllSubTracks (false);
+                const float bh = jmax (2.0f, (float) (groupH - 8) / (float) jmax (1, subs.size()));
+                for (int k = 0; k < subs.size(); ++k)
+                    if (auto* ct = dynamic_cast<te::ClipTrack*> (subs[k]))
+                        for (auto* c : ct->getClips())
+                        {
+                            auto range = c->getEditTimeRange();
+                            const float x0 = beatToX (beatOf (*s.edit, range.getStart())), x1 = beatToX (beatOf (*s.edit, range.getEnd()));
+                            g.setColour (gc.withAlpha (0.75f));
+                            g.fillRect (x0, (float) rr.getY() + 4.0f + (float) k * bh, jmax (2.0f, x1 - x0), jmax (1.5f, bh - 1.0f));
+                        }
+            }
+        }
         if (drawRow >= 0 && drawRow < ts.size())
         {
             auto r = rowOf (drawRow).toFloat().reduced (0, 3);
@@ -348,12 +429,39 @@ void Arrange::paint (Graphics& g)
     {
         Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (head.withTrimmedTop (rulerH));
+        /* group headers: the colour, open / close, name, how many, M and S */
+        for (auto* gr : s.groups())
+        {
+            auto rr = groupRect (*gr).withWidth (headerW).toFloat();
+            if (rr.isEmpty()) continue;
+            const Colour gc = s.groupColour (*gr);
+            g.setColour (gc.withAlpha (0.16f)); g.fillRect (rr);
+            g.setColour (gc); g.fillRect (rr.withWidth (4.0f));
+            auto tri = groupButton (*gr, 0).reduced (4);
+            Path p;
+            if (s.groupClosed (*gr)) p.addTriangle (tri.getX(), tri.getY(), tri.getX(), tri.getBottom(), tri.getRight(), tri.getCentreY());
+            else p.addTriangle (tri.getX(), tri.getY(), tri.getRight(), tri.getY(), tri.getCentreX(), tri.getBottom());
+            g.setColour (TEXT); g.fillPath (p);
+            const int n = gr->getAllSubTracks (false).size();
+            print (g, gr->getName() + "  (" + String (n) + ")", rr.withTrimmedLeft (30).withTrimmedRight (76), Justification::centredLeft, 12.5f, TEXT);
+            for (int b = 1; b <= 2; ++b)
+            {
+                auto br = groupButton (*gr, b);
+                const bool on = b == 1 ? gr->isMuted (false) : gr->isSolo (false);
+                g.setColour (on ? (b == 1 ? WARN : GLOW).withAlpha (0.8f) : Colour (0x18ffffff)); g.fillRoundedRectangle (br, 3);
+                print (g, b == 1 ? "M" : "S", br, Justification::centred, 11.0f, on ? Colour (0xff050607) : TEXT);
+            }
+            g.setColour (Colour (0x50000000)); g.drawHorizontalLine ((int) rr.getBottom() - 1, 0, (float) headerW);
+        }
         for (int i = 0; i < ts.size(); ++i)
         {
+            if (hidden (i)) continue;
             auto* t = ts[i];
+            auto* grp = s.groupOf (*t);
             auto r = rowOf (i).withWidth (headerW).toFloat();
             const Colour tc = s.colourOf (*t);
             if (t == sel) { g.setColour (tc.withAlpha (0.10f)); g.fillRect (r); }
+            if (grp != nullptr) { g.setColour (s.groupColour (*grp)); g.fillRect (r.withWidth (4.0f)); r.removeFromLeft (7.0f); }
             g.setColour (tc.withAlpha (t == sel ? 1.0f : 0.75f));
             g.fillRect (r.withWidth (t == sel ? 5.0f : 3.0f).reduced (0, 1));
             g.setColour (Colour (0x50000000));
@@ -598,6 +706,15 @@ void Arrange::mouseDown (const MouseEvent& e)
         s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, rulerDown))));
         return;
     }
+    if (auto* gr = groupAt (e.y))
+    {
+        if (e.mods.isPopupMenu()) { groupMenu (*gr); return; }
+        if (groupButton (*gr, 1).contains (e.position)) { gr->setMute (! gr->isMuted (false)); repaint(); return; }
+        if (groupButton (*gr, 2).contains (e.position)) { gr->setSolo (! gr->isSolo (false)); repaint(); return; }
+        if (e.x < headerW && (groupButton (*gr, 0).contains (e.position) || e.getNumberOfClicks() > 1)) s.setGroupClosed (*gr, ! s.groupClosed (*gr));
+        repaint();
+        return;
+    }
     if (e.x < headerW)
     {
         if (addButton().contains (e.getPosition())) { host.showInstrumentMenu ([this] (const PluginDescription* d) { s.addTrack (d); }); return; }
@@ -633,8 +750,24 @@ void Arrange::mouseDown (const MouseEvent& e)
                 w->enterModalState (true, ModalCallbackFunction::create ([this, t, w] (int r) { if (r == 1) { t->setName (w->getTextEditorContents ("n")); s.changed(); } }), true);
             });
             m.addItem ("Duplicate track", t != s.beatTrack(), false, [this, t] {
-                if (auto nt = s.edit->copyTrack (t, te::TrackInsertPoint (nullptr, t))) { nt->setName (t->getName() + " 2"); s.changed(); }
+                if (auto nt = s.edit->copyTrack (t, te::TrackInsertPoint (*t, false))) { nt->setName (t->getName() + " 2"); s.changed(); }
             });
+            {
+                PopupMenu gm;
+                gm.addItem ("New group with this track", [this, t] { s.makeGroup ({ t }, "GROUP"); repaint(); });
+                Array<te::AudioTrack*> clipTracks;
+                for (auto* c : s.selectedClips()) if (auto* ct = dynamic_cast<te::AudioTrack*> (c->getTrack())) clipTracks.addIfNotAlreadyThere (ct);
+                if (clipTracks.size() > 1)
+                    gm.addItem ("New group with the tracks of the selected clips (" + String (clipTracks.size()) + ")", [this, clipTracks] { s.makeGroup (clipTracks, "GROUP"); repaint(); });
+                for (auto* gr : s.groups())
+                    if (s.groupOf (*t) != gr)
+                    {
+                        te::FolderTrack::Ptr keep (gr);
+                        gm.addItem ("Into " + gr->getName(), [this, t, keep] { s.addToGroup (*t, *keep); repaint(); });
+                    }
+                if (s.groupOf (*t) != nullptr) gm.addItem ("Take out of the group", [this, t] { s.leaveGroup (*t); repaint(); });
+                m.addSubMenu ("Group", gm);
+            }
             m.addItem ("Bounce to audio (the original is muted)", ! s.exporting(), false, [this, t] { s.bounceInPlace (*t); });
             m.addSeparator();
             m.addItem ("Delete track", t != s.beatTrack(), false, [this, t] { s.deleteTrack (t); });

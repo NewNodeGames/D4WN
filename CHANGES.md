@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- New: groups - tracks go into a group with its own mixer channel (fader, pan, M/S, effects for the whole group); the group row opens and closes and shows its tracks' clips when closed
+- New: one knob for all of D4WN - the SWTD knob from the plugins, a ring of segments with a dot and a pointer; pan and detune light from the middle
 - New: the tool bar above the arrangement, keys 1-8 like Cubase - arrow, range, scissors, glue, eraser, zoom, mute, pencil; Esc goes back to the arrow
 - New: range tool over time and tracks - delete, delete and close the gap, copy, cut, split at the edges, loop it
 - New: glue heals two halves of a cut back into one clip (MIDI and audio); MIDI clips that are not halves merge

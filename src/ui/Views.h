@@ -115,9 +115,35 @@ private:
     /* rows: each track, with its automation lane under it when shown (A on the header) */
     static constexpr int autoH = 66;
     bool autoShown (te::AudioTrack& t) const { return ! compact && (bool) t.state.getProperty ("d4wnAuto", false); }
-    int laneH (int i) const { auto* t = s.tracks()[i]; return t != nullptr && autoShown (*t) ? autoH : 0; }
-    int rowTop (int i) const { int y = rulerH - scrollY; for (int j = 0; j < i; ++j) y += rowH() + laneH (j); return y; }
-    Rectangle<int> rowOf (int i) const { return { 0, rowTop (i), getWidth(), rowH() }; }
+    int laneH (int i) const { auto* t = s.tracks()[i]; return t != nullptr && ! hidden (i) && autoShown (*t) ? autoH : 0; }
+    /* GROUPS: a header row above the first member; a closed group hides its members */
+    static constexpr int groupH = 28;
+    bool hidden (int i) const { auto* t = s.tracks()[i]; auto* g = t != nullptr ? s.groupOf (*t) : nullptr; return g != nullptr && s.groupClosed (*g); }
+    te::FolderTrack* headBefore (int i) const
+    {
+        auto ts = s.tracks();
+        auto* t = ts[i];
+        auto* g = t != nullptr ? s.groupOf (*t) : nullptr;
+        if (g == nullptr || (i > 0 && s.groupOf (*ts[i - 1]) == g)) return nullptr;
+        return g;
+    }
+    int rowTop (int i) const
+    {
+        int y = rulerH - scrollY;
+        for (int j = 0; j < i; ++j) { if (headBefore (j) != nullptr) y += groupH; if (! hidden (j)) y += rowH() + laneH (j); }
+        if (headBefore (i) != nullptr) y += groupH;
+        return y;
+    }
+    Rectangle<int> rowOf (int i) const { return { 0, rowTop (i), getWidth(), hidden (i) ? 0 : rowH() }; }
+    Rectangle<int> groupRect (te::FolderTrack&) const;
+    te::FolderTrack* groupAt (int y) const;
+    Rectangle<float> groupButton (te::FolderTrack& g, int which) const   /* 0 open/close, 1 mute, 2 solo */
+    {
+        auto r = groupRect (g).toFloat();
+        if (which == 0) return { 8.0f, r.getCentreY() - 9.0f, 18.0f, 18.0f };
+        return { (float) headerW - (which == 1 ? 66.0f : 36.0f), r.getCentreY() - 10.0f, 26.0f, 20.0f };
+    }
+    void groupMenu (te::FolderTrack&);
     Rectangle<int> laneOf (int i) const { return { 0, rowTop (i) + rowH(), getWidth(), laneH (i) }; }
     Rectangle<float> autoChip (int i) const { auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * 32 - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
     te::AutomatableParameter* autoParam (te::AudioTrack&) const;
@@ -392,6 +418,7 @@ private:
 };
 
 class MixStrip;
+class GroupStrip;
 class MixView : public Component, public DragAndDropContainer, private Timer, private ChangeListener
 {
 public:
@@ -408,6 +435,8 @@ private:
     OwnedArray<MixStrip> strips;
     OwnedArray<Component> vcaStrips;
     Array<int> shownVcas;
+    OwnedArray<GroupStrip> groupStrips;
+    Array<te::EditItemID> shownGroups;
     std::unique_ptr<MixStrip> master;
     Array<te::EditItemID> shown;
     int stripW() const { return compact ? 76 : 118; }

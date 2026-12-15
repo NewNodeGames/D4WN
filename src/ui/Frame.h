@@ -295,6 +295,7 @@ private:
                 k->set = [ap] (float x) { ap->setNormalisedParameter (x, sendNotification); };
                 k->text = [ap] { return ap->getCurrentValueAsString(); };
                 k->resetTo = ap->valueRange.convertTo0to1 (ap->getDefaultValue().value_or (ap->getCurrentValue()));
+                k->bipolar = ap->valueRange.start < 0 && std::abs (ap->valueRange.end + ap->valueRange.start) < 1.0e-4f;   /* pan, detune: lit from the middle */
                 k->setVisible (true);
             }
             if (pump == nullptr && t != s.beatTrack() && s.beatTrack() != nullptr && inst != nullptr)
@@ -496,6 +497,7 @@ private:
             k->set = [ap] (float x) { ap->setNormalisedParameter (x, sendNotification); };
             k->text = [ap] { return ap->getCurrentValueAsString().substring (0, 7); };
             k->resetTo = ap->valueRange.convertTo0to1 (ap->getDefaultValue().value_or (ap->getCurrentValue()));
+            k->bipolar = ap->valueRange.start < 0 && std::abs (ap->valueRange.end + ap->valueRange.start) < 1.0e-4f;
             k->setTooltip (ap->getParameterName() + "  |  right-click: LEARN a controller knob for it");
             k->onRightClick = [this, ap] { s.startKnobLearn (p.get(), ap); };
             k->repaint();

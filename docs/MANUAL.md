@@ -88,6 +88,12 @@ Next to it: **SNAP** and the grid (bar to 1/64, triplets), **Q** (the selected c
 **COLOUR** (paint the selected clips), **FOLLOW** (the view turns the page with the playhead - off by default, so
 nothing runs away while you zoom and edit). Bars, beats and the grid are drawn as lines over all tracks.
 
+**Groups** (Cubase's folder with a group channel): right-click a track header > Group > New group with this
+track, then put more tracks in (Group > Into ..., or drag a header next to a member). The group row closes and
+opens (triangle or double-click) and shows where its tracks play when closed; M and S work for all of them.
+In the mixer each group has its own channel - fader, pan, M/S and **+ FX** for an effect on the whole group.
+Right-click the group: rename, colour, ungroup (the tracks stay).
+
 **PRE** next to REC: the count-in before recording. Click: on / off, right-click: 1 beat to 2 bars.
 
 Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,

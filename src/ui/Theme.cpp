@@ -200,31 +200,43 @@ void D4wnLook::drawButtonText (Graphics& g, TextButton& b, bool, bool)
 /* ---------------------------------------------------------------------------------- knob --- */
 void ArtKnob::paint (Graphics& g)
 {
+    /* the SWTD knob, as in the plugins: a ring of segments that light up to the value, a dot in the middle
+       and a pointer - one look for every knob in D4WN */
     auto b = getLocalBounds().toFloat();
-    const float size = jmin (d, b.getWidth(), b.getHeight());
-    auto r = b.withSizeKeepingCentre (size, size).reduced (2);
+    const float size = jmin (d, b.getWidth(), b.getHeight() - (text ? 9.0f : 0.0f));
+    auto r = b.withSizeKeepingCentre (size, size).reduced (1.5f);
+    if (text) r = r.withY (b.getY() + 1.5f);
     const float v = get ? jlimit (0.0f, 1.0f, get()) : 0.5f;
     const float a0 = -0.75f * MathConstants<float>::pi, a1 = 0.75f * MathConstants<float>::pi;
-    const float av = a0 + (a1 - a0) * v, from = bipolar ? 0.0f : a0;
-    const float thick = jmax (2.5f, size * 0.09f);
-    auto ring = r.reduced (thick * 0.5f);
-    Path track; track.addCentredArc (ring.getCentreX(), ring.getCentreY(), ring.getWidth() * 0.5f, ring.getHeight() * 0.5f, 0, a0, a1, true);
-    g.setColour (theme::LINE_HI);
-    g.strokePath (track, PathStrokeType (thick, PathStrokeType::curved, PathStrokeType::butt));
-    Path val; val.addCentredArc (ring.getCentreX(), ring.getCentreY(), ring.getWidth() * 0.5f, ring.getHeight() * 0.5f, 0, jmin (from, av), jmax (from, av), true);
-    g.setColour (light.withAlpha (0.18f));
-    g.strokePath (val, PathStrokeType (thick * 2.2f, PathStrokeType::curved, PathStrokeType::butt));
-    g.setColour (light);
-    g.strokePath (val, PathStrokeType (thick, PathStrokeType::curved, PathStrokeType::butt));
-    /* the body: a dark machined disc with a bright index */
-    auto body = r.reduced (thick * 1.8f);
-    g.setGradientFill (ColourGradient (Colour (0xff23272d), body.getX(), body.getY(), Colour (0xff0b0c0f), body.getX(), body.getBottom(), false));
-    g.fillEllipse (body);
-    g.setColour (Colour (0x22ffffff));
-    g.drawEllipse (body, 1.0f);
-    const float cx = body.getCentreX(), cy = body.getCentreY(), R = body.getWidth() * 0.5f;
+    const float av = a0 + (a1 - a0) * v;
+    const float cx = r.getCentreX(), cy = r.getCentreY(), R = r.getWidth() * 0.5f;
+    const int n = jlimit (11, 25, roundToInt (size / 2.6f));
+    const float len = jmax (3.0f, R * 0.26f), w = jmax (1.6f, R * 1.5f * MathConstants<float>::pi / (float) n * 0.55f);
+    const float mid = 0.5f;
+    for (int i = 0; i < n; ++i)
+    {
+        const float t = (float) i / (float) (n - 1);
+        const float a = a0 + (a1 - a0) * t;
+        const bool lit = bipolar ? (v >= mid ? (t >= mid - 1.0e-3f && t <= v + 0.5f / n) : (t <= mid + 1.0e-3f && t >= v - 0.5f / n))
+                                 : t <= v + 0.5f / (float) n;
+        const float r0 = R - len, r1 = R;
+        Line<float> seg (cx + std::sin (a) * r0, cy - std::cos (a) * r0, cx + std::sin (a) * r1, cy - std::cos (a) * r1);
+        if (lit)
+        {
+            g.setColour (light.withAlpha (0.16f));
+            g.drawLine (seg, w * 2.2f);
+            g.setColour (light);
+        }
+        else g.setColour (theme::LINE_HI.withAlpha (0.85f));
+        g.drawLine (seg, w);
+    }
+    /* the pointer from the dot to the inside of the ring */
+    const float dot = jmax (3.0f, R * 0.22f);
+    g.setColour (Colour (0xff0b0c0f));
+    g.fillEllipse (cx - dot - 1.0f, cy - dot - 1.0f, (dot + 1.0f) * 2.0f, (dot + 1.0f) * 2.0f);
     g.setColour (theme::TEXT);
-    g.drawLine (cx + std::sin (av) * R * 0.35f, cy - std::cos (av) * R * 0.35f, cx + std::sin (av) * R * 0.9f, cy - std::cos (av) * R * 0.9f, 2.0f);
+    g.drawLine (cx, cy, cx + std::sin (av) * (R - len - 2.5f), cy - std::cos (av) * (R - len - 2.5f), jmax (2.0f, R * 0.12f));
+    g.fillEllipse (cx - dot, cy - dot, dot * 2.0f, dot * 2.0f);
     if (text) { g.setColour (theme::DIM); g.setFont (theme::mono (10.0f)); g.drawText (text(), b.removeFromBottom (11), Justification::centred); }
 }
 

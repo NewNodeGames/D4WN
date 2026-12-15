@@ -523,6 +523,29 @@ private:
                 }
                 v.keyPressed (KeyPress ('3', 0, 0));
             }
+            if (args.contains ("groups"))
+            {
+                /* GROUPS: a submix folder - members stay tracks, play through it, close and ungroup */
+                auto& se = v.session;
+                auto* synth = se.tracks()[1];
+                const int n0 = se.tracks().size();
+                auto* g1 = se.makeGroup ({ synth }, "SYNTHS");
+                expect (g1 != nullptr && se.groupOf (*synth) == g1 && g1->isSubmixFolder(), "GROUP: made, the synth is in it, it has its own channel");
+                expect (se.tracks().size() == n0, "GROUP: the tracks stay tracks");
+                if (g1 != nullptr)
+                {
+                    g1->setMute (true);
+                    expect (synth->isMuted (true), "GROUP: muting the group mutes its members");
+                    g1->setMute (false);
+                    se.ungroup (*g1);
+                }
+                expect (se.groups().isEmpty() && se.groupOf (*synth) == nullptr, "UNGROUP: the group is gone, the synth is back");
+                auto* g2 = se.makeGroup ({ synth }, "SYNTHS");
+                se.addTrack (nullptr);
+                if (auto* extra = se.tracks().getLast(); extra != nullptr && g2 != nullptr) se.addToGroup (*extra, *g2);
+                expect (g2 != nullptr && g2->getAllSubTracks (false).size() == 2, "GROUP: a second track joins");
+                std::printf ("groups: %d, members %d\n", se.groups().size(), g2 != nullptr ? g2->getAllSubTracks (false).size() : 0);
+            }
             if (args.contains ("notes"))
             {
                 /* four notes of the synth clip selected: the inspector shows NOTES */
