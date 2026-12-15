@@ -679,11 +679,28 @@ void Session::stop()
     changed();
 }
 
+te::AudioTrack* Session::armForRecord()
+{
+    for (auto* t : tracks()) if (isArmed (*t)) return t;
+    auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, selTrack));
+    if (t == nullptr || isRack (*t)) t = nullptr;
+    if (t == nullptr) for (auto* c : tracks()) if (! isRack (*c) && isInstrumentTrack (*c)) { t = c; break; }
+    if (t == nullptr) return nullptr;
+    setArmed (*t, true);
+    return isArmed (*t) ? t : nullptr;
+}
+
 void Session::toggleRecord()
 {
     auto& tr = edit->getTransport();
     if (tr.isRecording()) stopPlay();
-    else tr.record (false);
+    else
+    {
+        /* REC with no track armed: the selected track records (an instrument its keyboard, an audio track its input) */
+        if (auto* t = armForRecord()) say ("REC on " + t->getName() + " - R on a track picks where it goes");
+        else say ("Nothing to record from: plug in a MIDI keyboard (or pick an audio input in SETUP), then REC again");
+        tr.record (false);
+    }
     changed();
 }
 

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- REC with no track armed: the selected track records (an instrument from your MIDI keyboard) instead of an error.
 - BEAT: 64 and 128 steps. Steps that don't fit go into pages (buttons 1-8 under the steps, * marks the page that plays) - 32 steps on a small screen too.
 - BEAT without a beat track: a big + BEAT button (the + CHANNEL it pointed to was hidden in the simple mode); no empty step panel.
 - Windows: a real installer (D4WN-...-windows-setup.exe) - installs to Program Files, start menu and desktop icon, uninstall in the Windows settings.

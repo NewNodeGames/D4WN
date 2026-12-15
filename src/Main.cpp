@@ -336,6 +336,18 @@ private:
                     expect (sc->getPattern (0).getNumNotes() == 128, "BEAT: 128 steps");
                     v.session.changed();
                 }
+            if (args.contains ("recarm"))   /* REC with nothing armed: the selected instrument track gets armed */
+            {
+                auto& se = v.session;
+                for (auto* t : se.tracks()) se.setArmed (*t, false);
+                auto* synth = se.tracks()[1];
+                se.selectTrack (synth);
+                auto* armed = se.armForRecord();
+                bool keys = false;
+                for (auto* in : se.edit->getAllInputDevices()) keys = keys || in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice;
+                expect (keys ? armed == synth : armed == nullptr, "REC: the selected instrument track is armed when nothing else is (when a keyboard is there)");
+                std::printf ("recarm: %s\n", armed != nullptr ? armed->getName().toRawUTF8() : "none");
+            }
             if (args.contains ("flow"))
             {
                 v.session.storeSceneMix (0); v.session.storeSceneMix (1);
