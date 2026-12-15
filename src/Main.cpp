@@ -432,6 +432,19 @@ private:
                     for (auto* p : v.session.edit->getMasterPluginList()) on |= dynamic_cast<MonitorPlugin*> (p) != nullptr;
                     expect (on, "CONTROL ROOM sits on the master");
                 }
+            if (args.contains ("plugfile"))
+            {
+                /* one plugin file, no folder scan: it lands on a new track */
+                const File f (args[args.indexOf ("plugfile") + 1]);
+                const int before = v.session.tracks().size();
+                v.session.usePluginFiles ({ f }, nullptr);
+                const int after = v.session.tracks().size();
+                auto* t = v.session.tracks().getLast();
+                std::printf ("plugfile: %d -> %d tracks, last: %s\n", before, after, t != nullptr ? t->getName().toRawUTF8() : "-");
+                expect (after == before + 1, "a dropped plugin file makes a new track");
+                auto& kl = v.session.engine.getPluginManager().knownPluginList;
+                for (auto& d : kl.getTypes()) if (d.fileOrIdentifier.contains (f.getFileName())) kl.removeType (d);   /* do not keep it in this machine's list */
+            }
             if (args.contains ("novice")) { v.session.setMode (Session::Mode::beginner); v.applyMode(); v.setView (args[2].getIntValue()); }
             if (args.contains ("plugdlg"))
             {

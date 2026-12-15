@@ -78,6 +78,10 @@ public:
     /* plugins: our own (swtdr34mz) first */
     Array<PluginDescription> swtdInstruments() const, otherInstruments() const, swtdEffects() const, otherEffects() const;
     void addEffect (te::Track&, const PluginDescription&);
+    /* plugin files dropped in or opened one by one: only these files are scanned (no folder scan), remembered for next time */
+    static bool isPluginFile (const File&);
+    Array<PluginDescription> scanPluginFiles (const Array<File>&);
+    void usePluginFiles (const Array<File>&, te::AudioTrack* onto);   /* instruments: new track (or onto's instrument), effects: onto / selected track */
     static bool isSwtd (const PluginDescription&);
     static bool isSwtdPlugin (te::Plugin&);
 

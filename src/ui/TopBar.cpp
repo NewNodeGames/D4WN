@@ -96,6 +96,8 @@ TopBar::TopBar (Session& se) : s (se)
             m.addSubMenu ("Time machine (earlier versions)", tm, tm.getNumItems() > 0);
         }
         m.addSeparator();
+        m.addItem ("Open a plugin file ... (only that file is scanned)", [this] { if (onOpenPlugin) onOpenPlugin(); });
+        m.addSeparator();
         m.addItem ("Export song (WAV, mastered) ...  (Ctrl+E)", [this] { if (onExport) onExport (false); });
         m.addItem ("Export stems (one WAV per track) ...", [this] { if (onExport) onExport (true); });
         if (s.exporting()) m.addItem ("Stop the export", [this] { s.cancelExport(); });

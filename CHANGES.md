@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Plugins one by one, no folder scan: drag a .vst3 (or .component / .lv2) onto D4WN - an instrument gets a new track, dropped on a track it replaces its instrument or adds the effect there; also FILE > Open a plugin file, and SCAN A FOLDER in Find plugins. Loaded plugins are remembered
 - Darker, night-blue tones instead of neutral grey for the room, panels and lines
 - The worn light everywhere: clips are lit panels with a glowing name strip and their notes glow in the clip's light, piano roll notes and the dots of the instrument tiles each have their own lamp, step sequencer pads and name plates breathe with the neon
 - Mastering: while LISTEN AND MASTER listens, a scan log types its findings line by line (low end, sides, top end, dynamics, loudness, target), then the verdict and what it sets

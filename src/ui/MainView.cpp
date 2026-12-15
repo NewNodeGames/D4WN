@@ -144,6 +144,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
         if (v == 1) return top.view == 1 && track.lowerTab() != TrackView::drumsT;
         return top.view == v; };
     top.onPlugins = [this] { scanPlugins(); };
+    top.onOpenPlugin = [this] { openPluginFile(); };
     top.onSettings = [this] { audioSettings(); };
     top.onBug = [this] { reportBug(); };
     top.onChords = [this] { toggleChords(); };
@@ -712,7 +713,21 @@ struct PluginFolders : Component, private ChangeListener
         : formats (f), known (k), scanner (f, k, dead, nullptr, true)
     {
         addChildComponent (scanner);
-        for (auto* b : { &scan, &clear, &openAll }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+        for (auto* b : { &scan, &folder, &clear, &openAll }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+        folder.setTooltip ("Scan only one folder you pick (e.g. a test folder) instead of all plugin folders");
+        folder.onClick = [this] {
+            folderChooser = std::make_unique<FileChooser> ("Scan only this folder", File());
+            folderChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [this] (const FileChooser& fc) {
+                const auto dir = fc.getResult();
+                if (! dir.isDirectory()) return;
+                for (auto* fmt : formats.getFormats())
+                {
+                    if (! fmt->canScanForPlugins()) continue;
+                    auto files = fmt->searchPathsForPlugins (FileSearchPath (dir.getFullPathName()), true, false);
+                    if (! files.isEmpty()) scanner.scanFor (*fmt, files);
+                }
+            });
+        };
         scan.setTooltip ("Look for new plugins (pick the format) - plugins of any maker work in D4WN");
         scan.onClick = [this] {
             PopupMenu m;
@@ -833,13 +848,14 @@ struct PluginFolders : Component, private ChangeListener
     {
         g.fillAll (theme::BG);
         theme::print (g, String (total) + " plugins from " + String (root.getNumSubItems()) + " makers  |  right-click: remove",
-                      getLocalBounds().reduced (12, 10).removeFromTop (30).withTrimmedLeft (420).toFloat(), Justification::centredLeft, 10.5f, theme::DIM);
+                      getLocalBounds().reduced (12, 10).removeFromTop (30).withTrimmedLeft (544).toFloat(), Justification::centredLeft, 10.5f, theme::DIM);
     }
     void resized() override
     {
         auto r = getLocalBounds().reduced (12, 10);
         auto top = r.removeFromTop (30);
-        scan.setBounds (top.removeFromLeft (150)); top.removeFromLeft (6);
+        scan.setBounds (top.removeFromLeft (130)); top.removeFromLeft (6);
+        folder.setBounds (top.removeFromLeft (130)); top.removeFromLeft (6);
         clear.setBounds (top.removeFromLeft (120)); top.removeFromLeft (6);
         openAll.setBounds (top.removeFromLeft (130));
         r.removeFromTop (8);
@@ -849,7 +865,8 @@ struct PluginFolders : Component, private ChangeListener
     AudioPluginFormatManager& formats;
     KnownPluginList& known;
     PluginListComponent scanner;
-    CapButton scan { "SCAN FOR NEW", 401 }, clear { "REMOVE ALL", 402 }, openAll { "OPEN / CLOSE ALL", 403 };
+    CapButton scan { "SCAN FOR NEW", 401 }, folder { "SCAN A FOLDER", 404 }, clear { "REMOVE ALL", 402 }, openAll { "OPEN / CLOSE ALL", 403 };
+    std::unique_ptr<FileChooser> folderChooser;
     TreeView tree;
     Root root;
     int total = 0;
@@ -860,6 +877,19 @@ std::unique_ptr<Component> makePluginFolders (te::Engine& e, const File& dead)
 {
     auto& pm = e.getPluginManager();
     return std::make_unique<PluginFolders> (pm.pluginFormatManager, pm.knownPluginList, dead);
+}
+
+/* one plugin file, no folder scan: for testing a new plugin without waiting for a big plugin folder */
+void MainView::openPluginFile()
+{
+    chooser = std::make_unique<FileChooser> ("Open a plugin file (VST3, AU, LV2)", File(), "*.vst3;*.component;*.lv2;*.dll");
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::canSelectDirectories
+                              | FileBrowserComponent::canSelectMultipleItems,
+                          [this] (const FileChooser& fc) {
+                              Array<File> fs;
+                              for (auto& f : fc.getResults()) if (Session::isPluginFile (f)) fs.add (f);
+                              if (! fs.isEmpty()) session.usePluginFiles (fs, nullptr);
+                          });
 }
 
 void MainView::scanPlugins()

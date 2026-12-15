@@ -3438,3 +3438,52 @@ void Session::copyMixVersion()
     ValueTree c (other); c.appendChild (captureMixVersion (*this), nullptr); ab.appendChild (c, nullptr);
     changed();
 }
+
+/* ------------------------------------------------------------------ plugin files, one by one --- */
+bool Session::isPluginFile (const File& f)
+{
+    return f.hasFileExtension ("vst3;component;lv2;clap") || (f.hasFileExtension ("dll") && f.existsAsFile());
+}
+
+Array<PluginDescription> Session::scanPluginFiles (const Array<File>& files)
+{
+    Array<PluginDescription> out;
+    auto& pm = engine.getPluginManager();
+    for (auto& f : files)
+    {
+        if (! isPluginFile (f)) continue;
+        for (auto* fmt : pm.pluginFormatManager.getFormats())
+        {
+            if (! fmt->fileMightContainThisPluginType (f.getFullPathName())) continue;
+            OwnedArray<PluginDescription> found;
+            pm.knownPluginList.scanAndAddFile (f.getFullPathName(), true, found, *fmt);
+            for (auto* d : found) out.add (*d);
+            if (! found.isEmpty()) break;
+        }
+    }
+    return out;
+}
+
+void Session::usePluginFiles (const Array<File>& files, te::AudioTrack* onto)
+{
+    auto found = scanPluginFiles (files);
+    if (found.isEmpty()) { say ("No plugin found in " + (files.isEmpty() ? String() : files[0].getFileName()) + " (VST3, AU or LV2)"); return; }
+    StringArray names;
+    for (auto& d : found)
+    {
+        names.add (d.name);
+        if (d.isInstrument)
+        {
+            if (onto != nullptr && isInstrumentTrack (*onto)) setInstrument (*onto, &d);
+            else if (auto* t = addTrack (&d)) selectTrack (t);
+        }
+        else
+        {
+            auto* t = onto != nullptr ? onto : selectedTrack();
+            if (t == nullptr) t = addAudioTrack();
+            if (t != nullptr) addEffect (*t, d);
+        }
+    }
+    say ("LOADED: " + names.joinIntoString (", ") + "  (only this file was scanned)");
+    changed();
+}

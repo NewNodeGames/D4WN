@@ -45,6 +45,7 @@ class TopBar : public Component, private Timer
 public:
     TopBar (Session&);
     std::function<void (int)> onView;
+    std::function<void()> onOpenPlugin;   /* FILE > Open a plugin file */
     std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode, onBug, onChords;
     std::function<bool()> chordsShown;
     std::function<bool (int)> lit;       /* which view button is lit (BEAT and MIX are tabs of TRACK) */
@@ -85,7 +86,7 @@ private:
 };
 
 /* --------------------------------------------------------------------------- arrangement --- */
-class Arrange : public DragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener
+class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
     String getTooltip() override { return tip; }
@@ -179,6 +180,12 @@ private:
     float beatToX (double b) const { return (float) headerW + (float) (b - scrollBeats) * pxPerBeat; }
     double xToBeat (float x) const { return scrollBeats + (x - (float) headerW) / pxPerBeat; }
     int rowAt (int y) const;
+    bool isInterestedInFileDrag (const StringArray& files) override { for (auto& f : files) if (Session::isPluginFile (File (f))) return true; return false; }
+    void filesDropped (const StringArray& files, int, int y) override
+    {
+        Array<File> fs; for (auto& f : files) fs.add (File (f));
+        s.usePluginFiles (fs, s.tracks()[rowAt (y)]);
+    }
     te::Clip* clipAt (Point<int>, te::AudioTrack*) const;
     Rectangle<float> clipRect (te::Clip&, int row) const;
     float fadeW (te::Clip&, bool fadeIn) const;
@@ -855,10 +862,13 @@ private:
 
 /* the window's content: top bar + the three views */
 class StartCard;
-class MainView : public Component, public Host, public ApplicationCommandTarget
+class MainView : public Component, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
 {
 public:
     MainView (te::Engine&);
+    bool isInterestedInFileDrag (const StringArray& files) override { for (auto& f : files) if (Session::isPluginFile (File (f))) return true; return false; }
+    void filesDropped (const StringArray& files, int, int) override { Array<File> fs; for (auto& f : files) fs.add (File (f)); session.usePluginFiles (fs, nullptr); }
+    void openPluginFile();
     int editorSelfTest() { setView (1); return track.editorSelfTest(); }
     ~MainView() override;
     void paint (Graphics&) override;
