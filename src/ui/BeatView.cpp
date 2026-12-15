@@ -113,6 +113,19 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     steps32.setTooltip ("32 steps: two bars");
     random.setTooltip ("Throw the dice on the whole pattern");
     addCh.setTooltip ("Add a channel (no BEAT track yet: makes one); right-click a name to load a sample");
+    /* RACKS (FL Studio's drum racks): switch between racks, a new one, every drum on its own channel */
+    addAndMakeVisible (racksBtn);
+    racksBtn.textHeight = 11.0f;
+    racksBtn.setTooltip ("RACKS: another drum rack with its own kit and pattern, switch racks, or put every drum on its own mixer channel");
+    racksBtn.onClick = [this] {
+        PopupMenu m;
+        for (auto* t : s.tracks())
+            if (s.isRack (*t)) m.addItem (t->getName(), true, t == s.beatTrack(), [this, t] { s.selectTrack (t); s.changed(); });
+        m.addSeparator();
+        m.addItem ("+ New drum rack", [this] { s.newDrumRack(); });
+        m.addItem ("Every drum to its own channel (in a group)", s.stepClip() != nullptr && s.stepClip()->getChannels().size() > 1, false, [this] { s.rackToChannels(); });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (racksBtn));
+    };
     const char* tabTips[4] = { "STEP: velocity, chance, length and sound locks of the selected step",
                                "SAMPLE: the selected lane's sample - region, reverse, tune, slicer",
                                "SHAPE: envelope, filter and drive of the selected lane",
@@ -184,6 +197,8 @@ void ChannelRack::resized()
     panelBtn.setBounds (head.removeFromRight (96));
     head.removeFromRight (4);
     addCh.setBounds (head.removeFromRight (96));
+    head.removeFromRight (4);
+    racksBtn.setBounds (head.removeFromRight (76));
 
     rowH = 32;
     for (int i = 0; i < knobs.size(); ++i)
@@ -248,7 +263,7 @@ void ChannelRack::paint (Graphics& g)
     using namespace theme;
     coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 37);
     auto* c = s.stepClip();
-    print (g, "CHANNEL RACK", getLocalBounds().removeFromTop (headH).toFloat().reduced (14, 0).withWidth ((float) nameW), Justification::centredLeft, 14.0f);
+    print (g, s.beatTrack() != nullptr ? s.beatTrack()->getName().toUpperCase() : String ("CHANNEL RACK"), getLocalBounds().removeFromTop (headH).toFloat().reduced (14, 0).withWidth ((float) nameW), Justification::centredLeft, 14.0f);
     if (c == nullptr)
     {
         print (g, "No BEAT track in this song yet.\nClick + CHANNEL (or drop a drum loop here) - D4WN makes one with a kit of 8 sounds.",

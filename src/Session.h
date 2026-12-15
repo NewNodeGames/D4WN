@@ -29,7 +29,11 @@ public:
 
     /* tracks */
     Array<te::AudioTrack*> tracks() const;
-    te::AudioTrack* beatTrack() const;
+    te::AudioTrack* beatTrack() const;                       /* the drum rack DRUMS shows: the selected one, else the last one picked */
+    bool isRack (const te::AudioTrack&) const;
+    int rackCount() const;
+    te::AudioTrack* newDrumRack();                             /* another BEAT rack with its own kit and pattern (FL Studio) */
+    void rackToChannels();                                     /* every lane its own named track, all in a group with the rack */
     te::StepClip* stepClip() const;
     te::AudioTrack* selectedTrack() const;
     void selectTrack (te::AudioTrack*);
@@ -224,7 +228,9 @@ public:
     void setGrid (double g) { edit->state.setProperty ("d4wnGrid", g, nullptr); edit->state.setProperty ("d4wnSnap", true, nullptr); changed(); }
     double snapBeat (double b) const { if (! snapOn()) return b; const double g = gridBeats(); return std::round (b / g) * g; }
     void moveTrackNextTo (te::AudioTrack& moving, te::AudioTrack& target, bool after);
-    te::TrackInsertPoint endOfSong() const;                       /* after the last top-level track */
+    te::TrackInsertPoint endOfSong() const;
+    /* right after a track, in its own group (te's TrackInsertPoint (t, false) puts it before a first track) */
+    static te::TrackInsertPoint after (te::Track& t) { return te::TrackInsertPoint (t.getParentTrack(), &t); }                       /* after the last top-level track */
     /* GROUPS (Cubase folder + group channel, Bitwig group track): members play through the group's fader and effects */
     Array<te::FolderTrack*> groups() const;
     te::FolderTrack* groupOf (te::Track&) const;
@@ -350,7 +356,7 @@ public:
     std::unique_ptr<te::Clipboard::Clips> clipboard;
 
 private:
-    te::EditItemID selTrack, selClip;
+    te::EditItemID selTrack, selClip, rackSel;
     void buildDefaultSong();
     te::AudioTrack* addSynthWithChords();
     static Array<File> drumKit();

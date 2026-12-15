@@ -361,8 +361,48 @@ void Session::enableInputs()
 Array<te::AudioTrack*> Session::tracks() const { return te::getAudioTracks (*edit); }
 te::AudioTrack* Session::beatTrack() const
 {
-    for (auto* t : tracks()) if (t->state.getProperty (beatID)) return t;
-    return nullptr;
+    te::AudioTrack* first = nullptr;
+    for (auto* t : tracks())
+        if (t->state.getProperty (beatID))
+        {
+            if (t->itemID == rackSel) return t;
+            if (first == nullptr) first = t;
+        }
+    return first;
+}
+
+bool Session::isRack (const te::AudioTrack& t) const { return (bool) t.state.getProperty (beatID); }
+int Session::rackCount() const { int n = 0; for (auto* t : tracks()) if (isRack (*t)) ++n; return n; }
+
+te::AudioTrack* Session::newDrumRack()
+{
+    auto* t = addBeatTrack();
+    if (t == nullptr) return nullptr;
+    t->setName ("BEAT " + String (rackCount()));
+    t->setColour (theme::trackColour (tracks().size()));
+    if (auto k = newKit (true)) t->pluginList.insertPlugin (k, 0, nullptr);
+    selectTrack (t);
+    beatLane = 0;
+    changed();
+    return t;
+}
+
+void Session::rackToChannels()
+{
+    auto* rack = beatTrack();
+    auto* c = stepClip();
+    if (rack == nullptr || c == nullptr || c->getChannels().size() < 2) { say ("A rack needs two lanes or more to split"); return; }
+    const String name = rack->getName();
+    const int n = c->getChannels().size();
+    /* last lane first: each new track goes right after the rack, so they end up in lane order */
+    for (int ch = n - 1; ch >= 1; --ch) laneToOwnTrack (ch);
+    Array<te::AudioTrack*> members;
+    auto ts = tracks();
+    const int at = ts.indexOf (rack);
+    for (int i = at; i < ts.size() && i <= at + n - 1; ++i) members.add (ts[i]);
+    if (auto* lane0 = c->getChannels()[0]) rack->setName (lane0->name.get().toUpperCase());
+    makeGroup (members, name);
+    say ("Every drum has its own channel now, all in the group " + name);
 }
 
 te::StepClip* Session::stepClip() const
@@ -383,6 +423,7 @@ void Session::selectTrack (te::AudioTrack* t)
 {
     if (t == nullptr) return;
     selTrack = t->itemID;
+    if (isRack (*t) && rackSel != t->itemID) { rackSel = t->itemID; beatLane = 0; }
     /* the keyboard always plays the selected track (like FL Studio and Cubase) */
     for (auto* in : edit->getAllInputDevices())
         if (in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice)
@@ -475,8 +516,9 @@ void Session::setInput (te::AudioTrack& t, const String& name)
 
 void Session::deleteTrack (te::AudioTrack* t)
 {
-    if (t == nullptr || t == beatTrack()) return;
+    if (t == nullptr || (isRack (*t) && rackCount() < 2)) return;   /* the last rack stays */
     if (t->itemID == selTrack) selTrack = {};
+    if (t->itemID == rackSel) rackSel = {};
     edit->deleteTrack (t);
     dropEmptyGroups();
     changed();
@@ -1921,7 +1963,7 @@ void Session::moveTrackNextTo (te::AudioTrack& moving, te::AudioTrack& target, b
         if (from < 0 || to < 0 || from == to) return;
         parent.moveChild (from, to, &edit->getUndoManager());
     }
-    else edit->moveTrack (&moving, te::TrackInsertPoint (target, ! after));
+    else edit->moveTrack (&moving, after ? Session::after (target) : te::TrackInsertPoint (target, true));
     dropEmptyGroups();
     changed();
 }
@@ -1989,7 +2031,7 @@ void Session::addToGroup (te::AudioTrack& t, te::FolderTrack& g)
 
 void Session::leaveGroup (te::AudioTrack& t)
 {
-    if (auto* g = groupOf (t)) { edit->moveTrack (&t, te::TrackInsertPoint (*g, false)); dropEmptyGroups(); changed(); }
+    if (auto* g = groupOf (t)) { edit->moveTrack (&t, Session::after (*g)); dropEmptyGroups(); changed(); }
 }
 
 void Session::ungroup (te::FolderTrack& g)
@@ -1997,7 +2039,7 @@ void Session::ungroup (te::FolderTrack& g)
     /* the members go back to the top level where the group was; the group's effects go with it */
     auto subs = g.getAllSubTracks (false);
     te::Track* prev = &g;
-    for (auto* t : subs) { edit->moveTrack (t, te::TrackInsertPoint (*prev, false)); prev = t; }
+    for (auto* t : subs) { edit->moveTrack (t, Session::after (*prev)); prev = t; }
     edit->deleteTrack (&g);
     changed();
 }
@@ -2111,7 +2153,7 @@ void Session::bounceInPlace (te::AudioTrack& t)
     const auto name = t.getName();
     renderQueue.push_back ({ p, [this, id, name] (const File& out) {
         auto* src = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, id));
-        auto nt = edit->insertNewAudioTrack (te::TrackInsertPoint (*src, false), nullptr);
+        auto nt = edit->insertNewAudioTrack (Session::after (*src), nullptr);
         if (nt == nullptr) return;
         nt->setName (name + " AUDIO");
         ensureChannelStrip (nt->pluginList);
@@ -2980,7 +3022,7 @@ void Session::laneToOwnTrack (int ch)
     const auto noteLen = p.getNoteLength();
 
     auto ts = tracks();
-    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (*beatTrack(), false), nullptr);
+    auto t = edit->insertNewAudioTrack (Session::after (*beatTrack()), nullptr);
     if (t == nullptr) return;
     t->setName (name.toUpperCase());
     t->setColour (theme::trackColour (ts.size() + 1));

@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- New: drum racks - RACKS in DRUMS makes another rack with its own kit and pattern and switches between them; picking a rack track shows it in DRUMS
+- New: "Every drum to its own channel" - each lane becomes a named track, all in one group with its own channel
+- Fixed: a lane moved to its own track went to the top of the song when the beat was the first track
 - New: audio clips have fade handles in their top corners and a gain handle in the middle (drag; double-click resets); overlapping audio clips crossfade by themselves
 - Top bar: TRACK, BEAT, LIVE, a line, MIX - BEAT and MIX open their tab under the arrangement big, TRACK goes back to the arrangement with the key editor
 - New: groups inside groups (a track in a group: Group > New group makes one inside it); each level shows its colour bar

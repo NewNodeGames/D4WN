@@ -788,7 +788,7 @@ void Arrange::mouseDown (const MouseEvent& e)
                 w->enterModalState (true, ModalCallbackFunction::create ([this, t, w] (int r) { if (r == 1) { t->setName (w->getTextEditorContents ("n")); s.changed(); } }), true);
             });
             m.addItem ("Duplicate track", t != s.beatTrack(), false, [this, t] {
-                if (auto nt = s.edit->copyTrack (t, te::TrackInsertPoint (*t, false))) { nt->setName (t->getName() + " 2"); s.changed(); }
+                if (auto nt = s.edit->copyTrack (t, Session::after (*t))) { nt->setName (t->getName() + " 2"); s.changed(); }
             });
             {
                 PopupMenu gm;
@@ -808,7 +808,8 @@ void Arrange::mouseDown (const MouseEvent& e)
             }
             m.addItem ("Bounce to audio (the original is muted)", ! s.exporting(), false, [this, t] { s.bounceInPlace (*t); });
             m.addSeparator();
-            m.addItem ("Delete track", t != s.beatTrack(), false, [this, t] { s.deleteTrack (t); });
+            m.addItem ("Delete track", ! s.isRack (*t) || s.rackCount() > 1, false, [this, t] { s.deleteTrack (t); });
+            if (s.isRack (*t)) m.addItem ("Every drum to its own channel (in a group)", [this, t] { s.selectTrack (t); s.rackToChannels(); });
             m.showMenuAsync ({});
         }
         else if (! compact && e.y > rowOf (row).getCentreY() && e.x < headerW - 110)

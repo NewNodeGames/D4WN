@@ -576,6 +576,24 @@ private:
                 }
                 std::printf ("groups: %d, members %d\n", se.groups().size(), g2 != nullptr ? g2->getAllSubTracks (false).size() : 0);
             }
+            if (args.contains ("racks"))
+            {
+                /* DRUM RACKS: a second rack with its own pattern; a rack split into channels in a group */
+                auto& se = v.session;
+                auto* first = se.beatTrack();
+                auto* second = se.newDrumRack();
+                expect (second != nullptr && se.rackCount() == 2 && se.beatTrack() == second && se.stepClip() != nullptr, "RACKS: a second rack, DRUMS shows it");
+                se.selectTrack (first);
+                expect (se.beatTrack() == first, "RACKS: picking a rack switches DRUMS to it");
+                const int lanes = se.stepClip() != nullptr ? se.stepClip()->getChannels().size() : 0;
+                const int n0 = se.tracks().size();
+                se.rackToChannels();
+                expect (se.tracks().size() == n0 + lanes - 1 && first != nullptr && se.groupOf (*first) != nullptr
+                        && se.groupOf (*first)->getAllSubTracks (false).size() == lanes, "RACK TO CHANNELS: every drum its own track, all in one group");
+                std::printf ("racks: %d racks, %d tracks, %d lanes split:", se.rackCount(), se.tracks().size(), lanes);
+                for (auto* t : se.tracks()) std::printf (" %s", t->getName().toRawUTF8());
+                std::printf ("\n");
+            }
             if (args.contains ("notes"))
             {
                 /* four notes of the synth clip selected: the inspector shows NOTES */
