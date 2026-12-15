@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Faders and meters drawn finer: slim light pipes behind frosted glass with a soft halo instead of blocky segments
 - Worn, lived-in light everywhere: no two lamps alike (fader segments, knob rings, lit buttons, meters), lit buttons glow from within, a few specks of dust and now and then a hair on the glass, faint scanlines on the displays
 - Faders and meters glow instead of shouting: muted channel colours behind smoked glass, hottest under the cap, a soft bloom, meters in cool cyan that warm to amber at the top, red only when clipping, a short afterglow
 - Mixer: every channel in clean segments like a console - INSTRUMENT (or INPUT / MASTERING), INSERTS, CHANNEL (EQ, COMP, GATE, PUMP), SENDS - at the same height on every channel; a short mixer leaves out what does not fit instead of squeezing it

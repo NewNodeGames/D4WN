@@ -491,32 +491,36 @@ public:
            the top, red only when it really clips; what fell back still glows a moment (afterglow) */
         auto m = meterArea();
         g.setColour (Colour (0xff040405));
-        g.fillRoundedRectangle (m, 2.0f);
+        g.fillRoundedRectangle (m, jmin (5.0f, m.getWidth() * 0.5f));
         const Colour cool = theme::lampTint (GLOW.withSaturation (GLOW.getSaturation() * 0.7f).withMultipliedBrightness (0.85f), (uint32) (500 + idx), 0);
         const Colour warm = theme::lampTint (Colour (0xffd9a441), (uint32) (500 + idx), 1);
+        /* two slim light pipes like the fader's: rounded, a soft halo, cool cyan warming to amber at the top */
+        const float pw = jmin (3.0f, (m.getWidth() - 5.0f) / 2.0f);
         for (int c = 0; c < 2; ++c)
         {
-            auto bar = m.reduced (1.5f).withWidth ((m.getWidth() - 4) / 2).translated ((float) c * (m.getWidth() - 1) / 2, 0);
-            g.setColour (cool.withAlpha (0.05f));
-            g.fillRect (bar);
+            const float x = m.getCentreX() + (c == 0 ? -pw - 1.0f : 1.0f);
+            auto bar = Rectangle<float> (x, m.getY() + 3.0f, pw, m.getHeight() - 6.0f);
+            g.setColour (cool.withAlpha (0.06f));
+            g.fillRoundedRectangle (bar, pw * 0.5f);
             const float after = dbToNorm (glowLevel[c]);
             if (after > 0.0f)
             {
-                g.setColour (cool.withAlpha (0.13f));
-                g.fillRect (bar.withTop (bar.getBottom() - after * bar.getHeight()));
+                g.setColour (cool.withAlpha (0.14f));
+                g.fillRoundedRectangle (bar.withTop (bar.getBottom() - after * bar.getHeight()), pw * 0.5f);
             }
             const float norm = dbToNorm (level[c]);
             if (norm <= 0.0f) continue;
             auto lit = bar.withTop (bar.getBottom() - norm * bar.getHeight());
-            ColourGradient gr (cool.withAlpha (0.55f), 0, bar.getBottom(), warm, 0, bar.getY(), false);
-            gr.addColour (jlimit (0.01, 0.97, (double) dbToNorm (-12.0f)), cool.withAlpha (0.85f));
+            g.setColour (cool.withAlpha (0.12f));
+            g.fillRoundedRectangle (lit.expanded (1.5f, 0.5f), pw);
+            ColourGradient gr (cool.withAlpha (0.5f), 0, bar.getBottom(), warm, 0, bar.getY(), false);
+            gr.addColour (jlimit (0.01, 0.97, (double) dbToNorm (-12.0f)), cool.withAlpha (0.9f));
             gr.addColour (jlimit (0.02, 0.98, (double) dbToNorm (-3.0f)), cool.interpolatedWith (warm, 0.6f));
             gr.addColour (0.995, level[c] > -0.3f ? REC.withSaturation (0.75f) : warm);
             g.setGradientFill (gr);
-            g.fillRect (lit);
-            /* the glowing top edge */
-            g.setColour (Colours::white.withAlpha (0.35f));
-            g.fillRect (lit.withHeight (1.0f));
+            g.fillRoundedRectangle (lit, pw * 0.5f);
+            g.setColour (Colours::white.withAlpha (0.4f));
+            g.fillRoundedRectangle (lit.withHeight (jmin (3.0f, lit.getHeight())), pw * 0.5f);
         }
         theme::dust (g, m, (uint32) (900 + idx * 37), 1.4f);
         if (peak > -90)

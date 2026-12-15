@@ -331,36 +331,45 @@ void ArtFader::paint (Graphics& g)
     /* the SWTD fader: a ladder of segments behind smoked glass. Lit ones glow like filaments - a soft halo, a
        brighter core, hottest right under the cap and cooler further down; unlit ones still shimmer faintly.
        The colour is the channel's, but muted: light, not paint */
-    const float segH = 3.0f, gap = 2.0f, w = 10.0f;
-    const Colour tone = light.withSaturation (light.getSaturation() * 0.72f).withMultipliedBrightness (0.9f);
-    auto slot = Rectangle<float> (cx - w * 0.5f - 3.0f, t0 - 3.0f, w + 6.0f, t1 - t0 + 6.0f);
-    g.setColour (Colour (0xff050607));
-    g.fillRoundedRectangle (slot, 2.5f);
-    g.setColour (Colour (0x0affffff));
-    g.drawRoundedRectangle (slot.translated (0, 0.5f), 2.5f, 1.0f);
-    /* the bloom: light spilling onto the glass above the lit segments */
+    /* a light pipe behind frosted glass: one smooth line of light, brighter towards the cap, a soft halo in three
+       layers, an LED strip showing through only as fine lines. The diffuser is not perfect: the light swells and
+       fades a little along the way (every fader its own) */
+    const float w = 3.0f;
+    const Colour tone = light.withSaturation (light.getSaturation() * 0.72f).withMultipliedBrightness (0.92f);
+    auto slot = Rectangle<float> (cx - 4.5f, t0 - 3.0f, 9.0f, t1 - t0 + 6.0f);
+    g.setColour (Colour (0xff040506));
+    g.fillRoundedRectangle (slot, 4.5f);
+    g.setColour (Colour (0x0dffffff));
+    g.drawRoundedRectangle (slot.reduced (0.25f), 4.5f, 0.5f);
+    /* the unlit pipe: barely there */
+    g.setColour (tone.withAlpha (0.06f));
+    g.fillRoundedRectangle (Rectangle<float> (cx - w * 0.5f, t0, w, t1 - t0), w * 0.5f);
     if (v > 0.001f)
     {
-        auto bloom = Rectangle<float> (cx - w * 0.5f - 3.0f, cy, w + 6.0f, t1 - cy + 2.0f);
-        g.setGradientFill (ColourGradient (tone.withAlpha (0.22f), cx, cy, tone.withAlpha (0.04f), cx, t1, false));
-        g.fillRoundedRectangle (bloom, 2.5f);
-    }
-    int idx = 0;
-    for (float y = t1 - segH; y >= t0 - 0.5f; y -= segH + gap, ++idx)
-    {
-        const bool lit = y + segH * 0.5f >= cy;
-        auto seg = Rectangle<float> (cx - w * 0.5f, y, w, segH);
-        const Colour lamp = theme::lampTint (tone, var, idx);
-        if (! lit) { g.setColour (lamp.withAlpha (0.07f)); g.fillRect (seg); continue; }
-        /* hotter towards the cap */
-        const float heat = jlimit (0.0f, 1.0f, 1.0f - (y - cy) / jmax (40.0f, (t1 - cy)));
-        const float a = 0.38f + 0.5f * heat;
-        g.setColour (lamp.withAlpha (a * 0.35f));
-        g.fillRoundedRectangle (seg.expanded (1.5f, 1.0f), 1.5f);
-        g.setColour (lamp.withAlpha (a));
-        g.fillRect (seg);
-        g.setColour (lamp.interpolatedWith (Colours::white, 0.35f + 0.3f * heat).withAlpha (a * 0.9f));
-        g.fillRect (seg.reduced (2.5f, 1.0f));
+        auto pipe = Rectangle<float> (cx - w * 0.5f, cy, w, t1 - cy);
+        /* the halo */
+        for (int k = 3; k >= 1; --k)
+        {
+            g.setGradientFill (ColourGradient (tone.withAlpha (0.07f * (4 - k)), cx, cy, tone.withAlpha (0.015f), cx, t1, false));
+            g.fillRoundedRectangle (pipe.expanded (1.6f * (float) k, 1.0f), (w + 3.2f * (float) k) * 0.5f);
+        }
+        /* the pipe: an uneven diffuser - brightness swells along the length */
+        ColourGradient gr (tone.interpolatedWith (Colours::white, 0.3f), cx, cy, tone.withAlpha (0.45f), cx, t1, false);
+        const int steps = jmax (2, (int) ((t1 - cy) / 14.0f));
+        for (int i = 1; i < steps; ++i)
+        {
+            const float f = (float) i / (float) steps;
+            const float lvl = theme::lampLevel (var, i);
+            gr.addColour (f, tone.withMultipliedBrightness (lvl).interpolatedWith (Colours::white, 0.28f * (1.0f - f)).withAlpha (0.95f - 0.5f * f));
+        }
+        g.setGradientFill (gr);
+        g.fillRoundedRectangle (pipe, w * 0.5f);
+        /* the LED strip shows through as hairlines */
+        g.setColour (Colour (0x22000000));
+        for (float y = t1 - 2.0f; y > cy + 2.0f; y -= 2.5f) g.fillRect (cx - w * 0.5f, y, w, 0.6f);
+        /* the hot spot right under the cap */
+        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.55f), cx, cy, tone.withAlpha (0.0f), cx, cy + 22.0f, false));
+        g.fillRoundedRectangle (pipe.withHeight (jmin (22.0f, pipe.getHeight())), w * 0.5f);
     }
     theme::dust (g, slot, var, 1.4f);
     /* the cap: a dark glass blade, its edge catching the channel's light */
