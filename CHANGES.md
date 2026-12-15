@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- New: takes and comping (Cubase lanes) - right-click a track > Takes: every take gets a lane under it (loop recordings are unpacked), the newest plays; click a piece of a take and it plays for its time while the others there are cut and muted; scissors cut all takes at once when they are selected
 - New: PAN and PITCH lanes in the step rack (D4WN KIT) - per step, from the middle (the lane's own setting): pan left / right, pitch up to an octave up or down in semitones
 - New: IDEA in the tool bar - type "synthwave drums", "dnb bass", "house chords" or "techno melody" and get a part to start from (house, techno, synthwave, dnb, hip hop, trap, trance, edm); bass, chords and melody follow the chord lane; AGAIN makes the next variation; a line says what is typical for the genre. Free and offline
 - Fixed: a new drum rack got two kits

@@ -336,6 +336,9 @@ public:
     void splitClipsAtPlayhead();
     void glueClips();                                  /* MIDI clips on one track become one */
     void muteClips();
+    /* TAKES / COMPING: lanes for a track's overlapping clips (loop recordings are unpacked into them) */
+    void showTakes (te::AudioTrack&, bool on);
+    void compTake (te::Clip&);                                   /* this take plays for its time, the others there are cut and muted */
     /* the tools 1-8 (Cubase): one clip at a time, where the mouse is */
     void splitClipsAt (double beat, te::Clip* clicked);          /* clicked one selected: every selected clip under that beat */
     bool glueToNext (te::Clip&);                                 /* with the next clip on its track: MIDI merges, split audio heals */

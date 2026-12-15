@@ -100,6 +100,10 @@ Right-click the group: rename, colour, ungroup (the tracks stay).
 D4WN makes a new rack or track with that part, all notes editable. Bass, chords and melody follow your chord lane
 (A minor without one). AGAIN: the next variation. Genres: house, techno, synthwave, dnb, hip hop, trap, trance, edm.
 
+**Takes (comping):** right-click a track > Takes (comping lanes). Each take gets a lane under the track (TAKE 1,
+TAKE 2 ...), the newest plays. Cut the takes with the scissors where you want to switch, then click a piece: that
+piece plays, the others at that time go quiet. The track row shows what plays.
+
 **Track presets:** right-click a track > Track preset > Save this track as a preset: its instrument, effects and
 mixer settings (no clips). The same menu loads one as a new track.
 

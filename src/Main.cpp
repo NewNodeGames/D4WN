@@ -659,6 +659,34 @@ private:
                 for (int i = 0; i < jmin (8, se.tracks().size()); ++i) std::printf (" [%s]", se.tracks()[i]->getName().toRawUTF8());
                 std::printf ("\n");
             }
+            if (args.contains ("takes"))
+            {
+                /* TAKES: two overlapping takes, comp the second in for bar 2 only */
+                auto& se = v.session;
+                auto* t = se.tracks()[1];
+                auto* a = se.addClip (*t, te::BeatPosition::fromBeats (16), te::BeatDuration::fromBeats (16));
+                auto* b = se.addClip (*t, te::BeatPosition::fromBeats (16), te::BeatDuration::fromBeats (16));
+                if (a != nullptr && b != nullptr)
+                {
+                    a->setName ("take 1"); b->setName ("take 2");
+                    se.showTakes (*t, true);
+                    se.splitClipsAt (20, b); se.splitClipsAt (24, nullptr);
+                    te::Clip* bar2 = nullptr;
+                    for (auto* c : t->getClips()) if (c->getName() == "take 2" && std::abs (se.edit->tempoSequence.toBeats (c->getPosition().getStart()).inBeats() - 20) < 1.0e-3) bar2 = c;
+                    if (bar2 != nullptr) { if (bar2->getPosition().getEnd() > se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (24))) t->splitClip (*bar2, se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (24))); }
+                    for (auto* c : t->getClips()) if (c->getName() == "take 2" && std::abs (se.edit->tempoSequence.toBeats (c->getPosition().getStart()).inBeats() - 20) < 1.0e-3) bar2 = c;
+                    int playing = 0, ok = 0;
+                    if (bar2 != nullptr)
+                    {
+                        se.compTake (*bar2);
+                        /* at beat 22 only take 2 plays, at beat 18 and 26 only take 1 (it was made first, so it plays where take 2 was not chosen) */
+                        for (auto* c : t->getClips())
+                            if (! c->isMuted() && c->getPosition().time.contains (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (22)))) { ++playing; if (c == bar2) ++ok; }
+                    }
+                    expect (bar2 != nullptr && playing == 1 && ok == 1, "TAKES: comping a take makes only it play for its time");
+                    std::printf ("takes: %d clips on the track, %d playing at beat 22\n", t->getClips().size(), playing);
+                }
+            }
             if (args.contains ("notes"))
             {
                 /* four notes of the synth clip selected: the inspector shows NOTES */

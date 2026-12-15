@@ -1634,6 +1634,64 @@ bool Session::glueToNext (te::Clip& c)
     return true;
 }
 
+void Session::showTakes (te::AudioTrack& t, bool on)
+{
+    t.state.setProperty ("d4wnTakes", on, nullptr);
+    if (on)
+    {
+        /* a clip that holds several loop recordings becomes one clip per take, the newest plays */
+        Array<te::Clip*> packed;
+        for (auto* c : t.getClips()) if (c->hasAnyTakes()) packed.add (c);
+        for (auto* c : packed)
+        {
+            auto parts = c->unpackTakes (false);
+            for (int i = 0; i < parts.size(); ++i) parts[i]->setMuted (i != parts.size() - 1);
+        }
+        /* every clip gets its lane (pieces of a cut keep theirs); where takes overlap, the newest lane plays */
+        Array<te::Clip*> cs;
+        for (auto* c : t.getClips()) cs.add (c);
+        std::stable_sort (cs.begin(), cs.end(), [] (te::Clip* a, te::Clip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
+        for (auto* c : cs)
+        {
+            if (c->state.hasProperty ("d4wnTake")) continue;
+            int lane = 0;
+            for (bool clash = true; clash; )
+            {
+                clash = false;
+                for (auto* o : cs)
+                    if (o != c && o->state.hasProperty ("d4wnTake") && (int) o->state["d4wnTake"] == lane && o->getPosition().time.overlaps (c->getPosition().time)) { clash = true; ++lane; break; }
+            }
+            c->state.setProperty ("d4wnTake", lane, nullptr);
+        }
+        for (auto* c : cs)
+            for (auto* o : cs)
+                if (o != c && (int) o->state["d4wnTake"] > (int) c->state["d4wnTake"] && o->getPosition().time.overlaps (c->getPosition().time) && ! o->isMuted())
+                    c->setMuted (true);
+    }
+    changed();
+}
+
+void Session::compTake (te::Clip& take)
+{
+    auto* ct = dynamic_cast<te::ClipTrack*> (take.getTrack());
+    if (ct == nullptr) return;
+    const auto range = take.getPosition().time;
+    const auto eps = te::TimeDuration::fromSeconds (1.0e-4);
+    /* the other takes are cut at this take's edges, the pieces under it are muted */
+    for (auto edge : { range.getStart(), range.getEnd() })
+    {
+        Array<te::Clip*> under;
+        for (auto* c : ct->getClips())
+            if (c != &take && c->getPosition().time.contains (edge) && edge > c->getPosition().getStart() + eps) under.add (c);
+        for (auto* c : under) ct->splitClip (*c, edge);
+    }
+    for (auto* c : ct->getClips())
+        if (c != &take && c->getPosition().getStart() >= range.getStart() - eps && c->getPosition().getEnd() <= range.getEnd() + eps) c->setMuted (true);
+    take.setMuted (false);
+    clipSel.clear();
+    changed();
+}
+
 void Session::eraseClip (te::Clip& c)
 {
     clipSel.removeAllInstancesOf (c.itemID);

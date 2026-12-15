@@ -39,11 +39,60 @@ int Arrange::rowAt (int y) const
     {
         { const int hh = shownHeads (i) * groupH; if (y < top + hh) return -1; top += hh; }   /* group header rows */
         if (hidden (i)) continue;
-        const int h = rowH() + laneH (i);
+        const int h = rowH() + laneH (i) + takeH (i);
         if (y < top + h) return i;
         top += h;
     }
     return n + (y - top) / rowH();
+}
+
+std::vector<std::vector<te::Clip*>> Arrange::takeLanes (int i) const
+{
+    std::vector<std::vector<te::Clip*>> lanes;
+    auto* t = s.tracks()[i];
+    if (t == nullptr || compact || hidden (i) || ! (bool) t->state.getProperty ("d4wnTakes", false)) return lanes;
+    Array<te::Clip*> cs;
+    for (auto* c : t->getClips()) cs.add (c);
+    std::sort (cs.begin(), cs.end(), [] (te::Clip* a, te::Clip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
+    /* a clip keeps the lane of its take (cut pieces too); new clips take the first free lane */
+    std::vector<te::TimePosition> ends;
+    for (auto* c : cs)
+    {
+        size_t l = 0;
+        if (c->state.hasProperty ("d4wnTake")) l = (size_t) jmax (0, (int) c->state["d4wnTake"]);
+        else while (l < ends.size() && ends[l] > c->getPosition().getStart() + te::TimeDuration::fromSeconds (1.0e-4)) ++l;
+        while (lanes.size() <= l) { lanes.push_back ({}); ends.push_back ({}); }
+        ends[l] = jmax (ends[l], c->getPosition().getEnd());
+        lanes[l].push_back (c);
+    }
+    lanes.erase (std::remove_if (lanes.begin(), lanes.end(), [] (auto& v) { return v.empty(); }), lanes.end());
+    return lanes;
+}
+
+int Arrange::takeH (int i) const
+{
+    auto* t = s.tracks()[i];
+    if (t == nullptr || compact || hidden (i) || ! (bool) t->state.getProperty ("d4wnTakes", false)) return 0;
+    return jmax (1, (int) takeLanes (i).size()) * takeRowH + 4;
+}
+
+te::Clip* Arrange::takeAt (Point<int> p) const
+{
+    auto ts = s.tracks();
+    for (int i = 0; i < ts.size(); ++i)
+    {
+        auto a = takeArea (i);
+        if (a.isEmpty() || ! a.contains (p)) continue;
+        auto lanes = takeLanes (i);
+        const int l = (p.y - a.getY() - 2) / takeRowH;
+        if (! isPositiveAndBelow (l, (int) lanes.size())) return nullptr;
+        for (auto* c : lanes[(size_t) l])
+        {
+            auto range = c->getEditTimeRange();
+            if (p.x >= beatToX (beatOf (*s.edit, range.getStart())) && p.x <= beatToX (beatOf (*s.edit, range.getEnd()))) return c;
+        }
+    }
+    return nullptr;
 }
 
 Rectangle<int> Arrange::groupRect (te::FolderTrack& g) const
@@ -263,7 +312,8 @@ void Arrange::paint (Graphics& g)
         for (int i = 0; i < ts.size(); ++i)
             if (! hidden (i))
                 for (auto* c : ts[i]->getClips())
-                    paintClip (g, *c, clipRect (*c, i), c == selClip || s.isClipSelected (c));
+                    if (! c->isMuted() || takeH (i) == 0)   /* with takes shown, the row shows what plays */
+                        paintClip (g, *c, clipRect (*c, i), c == selClip || s.isClipSelected (c));
         /* GROUP rows: a band in the group's colour; closed, it shows where its members play */
         for (auto* gr : s.groups())
         {
@@ -340,6 +390,33 @@ void Arrange::paint (Graphics& g)
             }
             if (cv.getNumPoints() == 0)
                 print (g, "click: a point  |  drag a point: move  |  right-click a point: delete", lr.toFloat().reduced (10, 0), Justification::centredLeft, 10.5f, DIM);
+        }
+    }
+
+    /* TAKES: each lane of a track's overlapping clips; the one that plays is lit, the others are dim */
+    {
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (lane);
+        for (int i = 0; i < ts.size(); ++i)
+        {
+            auto a = takeArea (i);
+            if (a.isEmpty()) continue;
+            g.setColour (Colour (0xff08090b)); g.fillRect (a);
+            const Colour tc = s.colourOf (*ts[i]);
+            auto lanes = takeLanes (i);
+            for (size_t l = 0; l < lanes.size(); ++l)
+                for (auto* c : lanes[l])
+                {
+                    auto range = c->getEditTimeRange();
+                    const float x0 = beatToX (beatOf (*s.edit, range.getStart())), x1 = beatToX (beatOf (*s.edit, range.getEnd()));
+                    auto r = Rectangle<float> (x0, (float) a.getY() + 2.0f + (float) l * takeRowH, jmax (3.0f, x1 - x0), (float) takeRowH - 4.0f);
+                    const bool plays = ! c->isMuted();
+                    g.setColour (plays ? tc.withAlpha (0.85f) : Colour (0xff2a2d33)); g.fillRect (r);
+                    g.setColour (plays ? Colours::white : tc.withAlpha (0.35f)); g.drawRect (r, 1.0f);
+                    print (g, c->getName(), r.reduced (4, 0), Justification::centredLeft, 10.0f, plays ? Colour (0xff050607) : DIM);
+                }
+            if (lanes.size() <= 1)
+                print (g, "TAKES: record over this part again (or overlap clips) - each take gets a lane here, click one to use it", a.toFloat().reduced (10, 0), Justification::centredLeft, 10.5f, DIM);
         }
     }
 
@@ -488,6 +565,13 @@ void Arrange::paint (Graphics& g)
             g.fillRect (r.withWidth (t == sel ? 5.0f : 3.0f).reduced (0, 1));
             g.setColour (Colour (0x50000000));
             g.drawHorizontalLine ((int) r.getBottom() - 1, 0, (float) headerW);
+            if (auto ta = takeArea (i); ! ta.isEmpty())
+            {
+                auto hl = Rectangle<float> (12.0f, (float) ta.getY(), (float) headerW - 24.0f, (float) ta.getHeight());
+                g.setColour (Colour (0xff0b0c0f)); g.fillRect (hl.withX (0).withWidth ((float) headerW));
+                for (int l = 0; l < (int) takeLanes (i).size(); ++l)
+                    print (g, "TAKE " + String (l + 1), hl.withY ((float) ta.getY() + 2.0f + (float) l * takeRowH).withHeight ((float) takeRowH - 4.0f), Justification::centredLeft, 10.5f, DIM);
+            }
 
             auto text = r.withTrimmedLeft (12).withTrimmedRight (headerButtons (i) * 32 + 14 + (compact ? 0 : 26));
             if (compact) print (g, t->getName(), text, Justification::centredLeft, 13.0f);
@@ -790,6 +874,7 @@ void Arrange::mouseDown (const MouseEvent& e)
             m.addItem ("Duplicate track", t != s.beatTrack(), false, [this, t] {
                 if (auto nt = s.edit->copyTrack (t, Session::after (*t))) { nt->setName (t->getName() + " 2"); s.changed(); }
             });
+            m.addItem ("Takes (comping lanes)", ! compact, (bool) t->state.getProperty ("d4wnTakes", false), [this, t] { s.showTakes (*t, ! (bool) t->state.getProperty ("d4wnTakes", false)); repaint(); });
             {
                 PopupMenu gm;
                 gm.addItem ("New group with this track", [this, t] { s.makeGroup ({ t }, "GROUP"); repaint(); });
@@ -834,6 +919,13 @@ void Arrange::mouseDown (const MouseEvent& e)
         return;
     }
 
+    if (auto* take = takeAt (e.getPosition()))
+    {
+        if (e.mods.isPopupMenu()) { s.selectOnly (take); clipMenu(); return; }
+        s.compTake (*take);   /* this take plays here, the others are muted for its time */
+        repaint();
+        return;
+    }
     auto* t = ts[row];
     if (t == nullptr) return;
     grabKeyboardFocus();
@@ -1072,7 +1164,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
         {
             const int n = s.tracks().size();
             int at = n;
-            for (int i = 0; i < n; ++i) if (e.y < rowTop (i) + (rowH() + laneH (i)) / 2) { at = i; break; }
+            for (int i = 0; i < n; ++i) if (e.y < rowTop (i) + (rowH() + laneH (i) + takeH (i)) / 2) { at = i; break; }
             headerDropAt = at;
             setMouseCursor (MouseCursor::UpDownResizeCursor);
             repaint();

@@ -138,7 +138,7 @@ private:
     int blockTop (int i) const   /* where track i's group headers (if any) begin */
     {
         int y = rulerH - scrollY;
-        for (int j = 0; j < i; ++j) { y += shownHeads (j) * groupH; if (! hidden (j)) y += rowH() + laneH (j); }
+        for (int j = 0; j < i; ++j) { y += shownHeads (j) * groupH; if (! hidden (j)) y += rowH() + laneH (j) + takeH (j); }
         return y;
     }
     int rowTop (int i) const { return blockTop (i) + shownHeads (i) * groupH; }
@@ -152,6 +152,12 @@ private:
         return { (float) headerW - (which == 1 ? 66.0f : 36.0f), r.getCentreY() - 10.0f, 26.0f, 20.0f };
     }
     void groupMenu (te::FolderTrack&);
+    /* TAKES (Cubase's lanes): overlapping clips of a track, each in its own lane under it; click a take to comp it in */
+    static constexpr int takeRowH = 26;
+    std::vector<std::vector<te::Clip*>> takeLanes (int i) const;
+    int takeH (int i) const;
+    Rectangle<int> takeArea (int i) const { return { headerW, rowTop (i) + rowH() + laneH (i), getWidth() - headerW, takeH (i) }; }
+    te::Clip* takeAt (Point<int>) const;
     Rectangle<int> laneOf (int i) const { return { 0, rowTop (i) + rowH(), getWidth(), laneH (i) }; }
     Rectangle<float> autoChip (int i) const { auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * 32 - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
     te::AutomatableParameter* autoParam (te::AudioTrack&) const;
