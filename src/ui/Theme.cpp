@@ -40,11 +40,12 @@ Path chamfer (Rectangle<float> r, float c)
 }
 
 /* panels: plain dark, no texture - like the SWTD plugins' studio views */
-void coat (Graphics& g, Rectangle<int> a, Rectangle<int>, uint32, Colour base)
+void coat (Graphics& g, Rectangle<int> a, Rectangle<int> w, uint32, Colour base)
 {
     if (a.isEmpty()) return;
     g.setColour (base);
     g.fillRect (a);
+    ignoreUnused (w);
 }
 
 void well (Graphics& g, Rectangle<float> r, float corner)

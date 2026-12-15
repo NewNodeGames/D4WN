@@ -8,13 +8,13 @@
 
 namespace theme
 {
-    const Colour BG       { 0xff07080a };   /* the room */
-    const Colour COAT     { 0xff0f1114 };   /* panels */
-    const Colour COAT_HI  { 0xff15181c };
-    const Colour WELL     { 0xff0a0b0d };   /* recessed: lanes, grids, displays */
-    const Colour WELL_HI  { 0xff0e1013 };
-    const Colour LINE     { 0xff1f2329 };   /* hairlines */
-    const Colour LINE_HI  { 0xff2c323a };
+    const Colour BG       { 0xff05080c };   /* the room: night, never grey */
+    const Colour COAT     { 0xff0b1015 };   /* panels */
+    const Colour COAT_HI  { 0xff111820 };
+    const Colour WELL     { 0xff070a0e };   /* recessed: lanes, grids, displays */
+    const Colour WELL_HI  { 0xff0b1015 };
+    const Colour LINE     { 0xff18222b };   /* hairlines */
+    const Colour LINE_HI  { 0xff243039 };
     const Colour TEXT     { 0xffe9eef0 };
     const Colour DIM      { 0xff6f7882 };
     const Colour GLOW     { 0xff00d4ff };   /* the one light colour */

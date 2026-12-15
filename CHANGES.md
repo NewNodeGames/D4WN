@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Darker, night-blue tones instead of neutral grey for the room, panels and lines
 - The worn light everywhere: clips are lit panels with a glowing name strip and their notes glow in the clip's light, piano roll notes and the dots of the instrument tiles each have their own lamp, step sequencer pads and name plates breathe with the neon
 - Mastering: while LISTEN AND MASTER listens, a scan log types its findings line by line (low end, sides, top end, dynamics, loudness, target), then the verdict and what it sets
 - Start: a few terminal lines on black (engine, sample rate, instruments found, MIDI), then the room fades in while its neon strikes - under two seconds, a click skips it, no sound
