@@ -1,3 +1,4 @@
+#include <map>
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Views.h"
@@ -597,15 +598,175 @@ void MainView::showEffectMenu (std::function<void (const PluginDescription&)> pi
     m.showMenuAsync ({});
 }
 
+/* Find plugins: SCAN / REMOVE ALL on top, below every plugin D4WN knows, in one folder per maker.
+   The JUCE list stays hidden inside - it only does the scanning. */
+namespace
+{
+struct PluginFolders : Component, private ChangeListener
+{
+    PluginFolders (AudioPluginFormatManager& f, KnownPluginList& k, const File& dead)
+        : formats (f), known (k), scanner (f, k, dead, nullptr, true)
+    {
+        addChildComponent (scanner);
+        for (auto* b : { &scan, &clear, &openAll }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+        scan.setTooltip ("Look for new plugins (pick the format) - plugins of any maker work in D4WN");
+        scan.onClick = [this] {
+            PopupMenu m;
+            for (auto* fmt : formats.getFormats())
+                if (fmt->canScanForPlugins())
+                    m.addItem (fmt->getName(), [this, fmt] { scanner.scanFor (*fmt); });
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (&scan));
+        };
+        clear.setTooltip ("Forget the whole list (SCAN finds them again)");
+        clear.onClick = [this] { known.clear(); };
+        openAll.setTooltip ("Open or close all folders");
+        openAll.onClick = [this] {
+            bool any = false;
+            for (int i = 0; i < root.getNumSubItems(); ++i) any |= root.getSubItem (i)->isOpen();
+            for (int i = 0; i < root.getNumSubItems(); ++i) root.getSubItem (i)->setOpen (! any);
+        };
+        tree.setRootItem (&root);
+        tree.setRootItemVisible (false);
+        tree.setDefaultOpenness (false);
+        tree.setColour (TreeView::backgroundColourId, theme::BG);
+        tree.setIndentSize (18);
+        addAndMakeVisible (tree);
+        known.addChangeListener (this);
+        rebuild();
+    }
+    ~PluginFolders() override { known.removeChangeListener (this); tree.setRootItem (nullptr); }
+
+    struct Row : TreeViewItem
+    {
+        Row (PluginFolders& o, String m, PluginDescription d, int n) : owner (o), maker (std::move (m)), desc (std::move (d)), count (n) {}
+        bool mightContainSubItems() override { return count > 0; }
+        int getItemHeight() const override { return count > 0 ? 28 : 22; }
+        String getUniqueName() const override { return count > 0 ? "m:" + maker : desc.createIdentifierString(); }
+        void paintOpenCloseButton (Graphics& g, const Rectangle<float>& area, Colour, bool) override
+        {
+            Path p;
+            auto c = area.getCentre();
+            if (isOpen()) p.addTriangle (c.x - 4, c.y - 2, c.x + 4, c.y - 2, c.x, c.y + 3);
+            else          p.addTriangle (c.x - 2, c.y - 4, c.x - 2, c.y + 4, c.x + 3, c.y);
+            g.setColour (isOpen() ? theme::GLOW : theme::DIM);
+            g.fillPath (p);
+        }
+        void paintItem (Graphics& g, int w, int h) override
+        {
+            using namespace theme;
+            auto r = Rectangle<float> (0, 0, (float) w, (float) h);
+            if (count > 0)
+            {
+                print (g, maker.toUpperCase(), r.withTrimmedLeft (4), Justification::centredLeft, 12.5f, isOpen() ? GLOW : TEXT);
+                print (g, String (count) + (count == 1 ? " plugin" : " plugins"), r.withTrimmedRight (8), Justification::centredRight, 10.5f, DIM);
+            }
+            else
+            {
+                if (isSelected()) { g.setColour (GLOW.withAlpha (0.12f)); g.fillRect (r); }
+                print (g, desc.name, r.withTrimmedLeft (4), Justification::centredLeft, 11.5f, TEXT);
+                print (g, String (desc.isInstrument ? "INSTRUMENT" : "EFFECT") + "   " + desc.pluginFormatName, r.withTrimmedRight (8), Justification::centredRight, 10.0f, DIM);
+            }
+        }
+        void itemClicked (const MouseEvent& e) override
+        {
+            if (count > 0 && ! e.mods.isPopupMenu()) { setOpen (! isOpen()); return; }
+            if (! e.mods.isPopupMenu()) return;
+            PopupMenu m;
+            auto& o = owner;
+            if (count > 0)
+            {
+                const String mk = maker;
+                m.addItem ("Remove all from " + mk, [&o, mk] {
+                    for (auto& d : o.known.getTypes()) if (o.makerOf (d) == mk) o.known.removeType (d);
+                });
+            }
+            else
+            {
+                const PluginDescription d = desc;
+                m.addItem ("Remove from the list", [&o, d] { o.known.removeType (d); });
+                m.addItem ("Scan again", [&o, d] {
+                    for (auto* fmt : o.formats.getFormats())
+                        if (fmt->getName() == d.pluginFormatName) o.scanner.scanFor (*fmt, { d.fileOrIdentifier });
+                });
+            }
+            m.showMenuAsync ({});
+        }
+        PluginFolders& owner;
+        String maker;
+        PluginDescription desc;
+        int count;
+    };
+    struct Root : TreeViewItem { bool mightContainSubItems() override { return true; } };
+
+    String makerOf (const PluginDescription& d) const
+    {
+        auto m = d.manufacturerName.trim();
+        return m.isEmpty() ? String ("UNKNOWN MAKER") : m.toUpperCase();   /* "Arturia" and "ARTURIA" are one folder */
+    }
+    void rebuild()
+    {
+        auto state = tree.getOpennessState (true);
+        root.clearSubItems();
+        std::map<String, Array<PluginDescription>> byMaker;
+        for (auto& d : known.getTypes()) byMaker[makerOf (d)].add (d);
+        StringArray makers;
+        for (auto& [m, _] : byMaker) makers.add (m);
+        makers.sortNatural();
+        for (auto& m : makers)
+        {
+            auto& list = byMaker[m];
+            std::sort (list.begin(), list.end(), [] (auto& a, auto& b) { return a.name.compareNatural (b.name) < 0; });
+            auto* folder = new Row (*this, m, {}, list.size());
+            for (auto& d : list) folder->addSubItem (new Row (*this, m, d, 0));
+            root.addSubItem (folder);
+        }
+        if (state != nullptr) tree.restoreOpennessState (*state, true);
+        total = known.getNumTypes();
+        repaint();
+    }
+    void changeListenerCallback (ChangeBroadcaster*) override { rebuild(); }
+    void paint (Graphics& g) override
+    {
+        g.fillAll (theme::BG);
+        theme::print (g, String (total) + " plugins from " + String (root.getNumSubItems()) + " makers  |  right-click: remove",
+                      getLocalBounds().reduced (12, 10).removeFromTop (30).withTrimmedLeft (420).toFloat(), Justification::centredLeft, 10.5f, theme::DIM);
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (12, 10);
+        auto top = r.removeFromTop (30);
+        scan.setBounds (top.removeFromLeft (150)); top.removeFromLeft (6);
+        clear.setBounds (top.removeFromLeft (120)); top.removeFromLeft (6);
+        openAll.setBounds (top.removeFromLeft (130));
+        r.removeFromTop (8);
+        tree.setBounds (r);
+        scanner.setBounds (0, 0, 10, 10);
+    }
+    AudioPluginFormatManager& formats;
+    KnownPluginList& known;
+    PluginListComponent scanner;
+    CapButton scan { "SCAN FOR NEW", 401 }, clear { "REMOVE ALL", 402 }, openAll { "OPEN / CLOSE ALL", 403 };
+    TreeView tree;
+    Root root;
+    int total = 0;
+};
+}
+
+std::unique_ptr<Component> makePluginFolders (te::Engine& e, const File& dead)
+{
+    auto& pm = e.getPluginManager();
+    return std::make_unique<PluginFolders> (pm.pluginFormatManager, pm.knownPluginList, dead);
+}
+
 void MainView::scanPlugins()
 {
     auto& pm = engine.getPluginManager();
     auto dead = Session::songsFolder().getChildFile ("Kit").getSiblingFile ("plugin-scan.crash");
-    auto* list = new PluginListComponent (pm.pluginFormatManager, pm.knownPluginList, dead, nullptr, true);
-    list->setSize (760, 520);
+    auto* list = new PluginFolders (pm.pluginFormatManager, pm.knownPluginList, dead);
+    list->setSize (760, 560);
     DialogWindow::LaunchOptions o;
     o.content.setOwned (list);
-    o.dialogTitle = "Plugins - press Options > Scan for new plugins";
+    o.dialogTitle = "Plugins - by maker";
     o.dialogBackgroundColour = theme::COAT;
     o.resizable = true;
     o.useNativeTitleBar = true;

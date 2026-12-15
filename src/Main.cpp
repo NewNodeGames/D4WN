@@ -391,6 +391,31 @@ private:
                 }
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
             for (int i = 0; i < 8; ++i) if (args.contains ("tab" + String (i))) v.lowerZone (i);
+            if (args.contains ("plugdlg"))
+            {
+                auto& kl = v.session.engine.getPluginManager().knownPluginList;
+                const char* fake[][3] = { { "Arturia", "Pigments", "1" }, { "Arturia", "Prophet-5 V", "1" }, { "Arturia", "Rev PLATE-140", "0" },
+                                          { "FabFilter", "Pro-Q 3", "0" }, { "FabFilter", "Pro-L 2", "0" }, { "Xfer Records", "Serum", "1" },
+                                          { "swtdr34mz", "OBERBUERGERMEISTER", "1" }, { "swtdr34mz", "HERZRASEN", "1" }, { "swtdr34mz", "DRECKSCHLEUDER", "0" } };
+                for (auto& f : fake)
+                {
+                    PluginDescription d; d.manufacturerName = f[0]; d.name = f[1]; d.isInstrument = String (f[2]) == "1";
+                    d.pluginFormatName = "VST3"; d.fileOrIdentifier = String ("/fake/") + f[1] + ".vst3"; d.uniqueId = d.deprecatedUid = (int) String (f[1]).hashCode();
+                    kl.addType (d);
+                }
+                auto dlg = makePluginFolders (v.session.engine, File());
+                dlg->setSize (760, 560);
+                dlg->resized();
+                for (auto* c : dlg->getChildren()) if (auto* tv = dynamic_cast<TreeView*> (c)) tv->getRootItem()->getSubItem (0)->setOpen (true);
+                Component holder; holder.setSize (760, 560); holder.addAndMakeVisible (*dlg); holder.addToDesktop (0); holder.setVisible (true);
+               #if JUCE_MODAL_LOOPS_PERMITTED
+                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                for (auto* c : dlg->getChildren()) if (auto* tv = dynamic_cast<TreeView*> (c)) tv->getRootItem()->getSubItem (2)->setOpen (true);
+                MessageManager::getInstance()->runDispatchLoopUntil (300);
+               #endif
+                auto img = dlg->createComponentSnapshot (dlg->getLocalBounds(), true, 1.0f);
+                PNGImageFormat png; FileOutputStream os (File ("/tmp/plugdlg.png")); os.setPosition (0); os.truncate(); png.writeImageToStream (img, os);
+            }
             if (args.contains ("palette")) v.openPalette();
             if (args.contains ("auto"))
                 if (auto* t = v.session.tracks()[1])

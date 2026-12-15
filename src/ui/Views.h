@@ -28,6 +28,8 @@ void installPluginSpaceHook (std::function<void()>);   /* Windows: Space is PLAY
 void removePluginSpaceHook();
 inline std::function<bool (te::Plugin&)>& pluginDock() { static std::function<bool (te::Plugin&)> f; return f; }
 
+std::unique_ptr<Component> makePluginFolders (te::Engine&, const File& crashFile);
+
 /* a resizer bar that says when the user moved it */
 struct ZoneBar : StretchableLayoutResizerBar
 {
