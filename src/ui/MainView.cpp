@@ -40,6 +40,39 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     addChildComponent (rig);
     addChildComponent (live);
     top.onView = [this] (int v) { setView (v); };
+    neon.tick = [this] {
+        if (! isShowing()) return;
+        const double now = Time::getMillisecondCounterHiRes();
+        /* on the beat while playing (a soft throb that fades over the beat), slow breathing at rest */
+        float b;
+        if (session.edit->getTransport().isPlaying())
+        {
+            const double ph = session.beatsNow() - std::floor (session.beatsNow());
+            b = (float) std::exp (-ph * 4.0);
+        }
+        else b = 0.5f + 0.5f * (float) std::sin (now * 0.001 * MathConstants<double>::twoPi / 4.5);
+        const float old = theme::breath();
+        theme::breath() = b;
+        /* now and then one lit tube flickers for a moment, like an old neon sign */
+        if (nextFlicker == 0) nextFlicker = now + 15000.0;
+        if (now >= nextFlicker && theme::flickerSeed() == 0)
+        {
+            Array<CapButton*> lit;
+            for (auto* c : CapButton::all()) if (c->lit() && c->isShowing()) lit.add (c);
+            if (! lit.isEmpty()) { theme::flickerSeed() = lit[Random::getSystemRandom().nextInt (lit.size())]->seed(); flickerEnd = now + 450.0; }
+            nextFlicker = now + 20000.0 + Random::getSystemRandom().nextFloat() * 40000.0;
+        }
+        if (theme::flickerSeed() != 0)
+        {
+            if (now > flickerEnd) { theme::flickerSeed() = 0; theme::flickerLevel() = 1.0f; }
+            else theme::flickerLevel() = Random::getSystemRandom().nextFloat() < 0.45f ? 0.35f + 0.2f * Random::getSystemRandom().nextFloat() : 1.0f;
+        }
+        if (std::abs (b - old) < 0.004f && theme::flickerSeed() == 0) return;
+        for (auto* c : CapButton::all()) if (c->lit() && c->isShowing()) c->repaint();
+        top.repaint (0, 0, 220, top.getHeight());
+        top.repaint (0, top.getHeight() - 20, top.getWidth(), 20);
+    };
+    neon.startTimerHz (20);
     top.lit = [this] (int v) {
         if (v == 0) return top.view == 1 && track.lowerTab() == TrackView::drumsT;
         if (v == 2) return top.view == 2;

@@ -40,6 +40,10 @@ namespace theme
     Colour lampTint (Colour, uint32 seed, int i);
     /* a few specks of dust and, now and then, a hair on glass - few, faint, never the same twice */
     void dust (Graphics&, Rectangle<float> glass, uint32 seed, float amount = 1.0f);
+    /* the neon breathes: 0..1, on the beat while the song plays, slowly while it rests; now and then one tube flickers */
+    inline float& breath() { static float b = 0.5f; return b; }
+    inline uint32& flickerSeed() { static uint32 s = 0; return s; }
+    inline float& flickerLevel() { static float l = 1.0f; return l; }
     void print (Graphics&, const String&, Rectangle<float>, Justification = Justification::centred, float height = 12.0f, Colour = TEXT, int lines = 1);
     void makerTag (Graphics&, Rectangle<float>);
     /* D4WN's signature: the dawn line, night violet through sunrise red and amber into morning cyan */
@@ -104,7 +108,11 @@ private:
 class CapButton : public Component, public SettableTooltipClient
 {
 public:
-    CapButton (String label, uint32 seed) : text (std::move (label)), var (seed) {}
+    CapButton (String label, uint32 seed) : text (std::move (label)), var (seed) { all().add (this); }
+    ~CapButton() override { all().removeFirstMatchingValue (this); }
+    static Array<CapButton*>& all() { static Array<CapButton*> a; return a; }   /* the neon clock repaints the lit ones */
+    uint32 seed() const { return var; }
+    bool lit() const { return isOn && isOn(); }
     std::function<bool()> isOn;
     std::function<void()> onClick;
     Colour light = theme::GLOW;

@@ -149,7 +149,9 @@ void cap (Graphics& g, Rectangle<float> r, float on, uint32 seed, Colour light)
     else
     {
         /* lit from within like a lamp behind frosted plastic: brightest in the middle, every lamp a little different */
-        const Colour l = lampTint (light, seed, 0);
+        float neon = 0.9f + 0.12f * breath();
+        if (seed != 0 && seed == flickerSeed()) neon *= flickerLevel();
+        const Colour l = lampTint (light, seed, 0).withMultipliedBrightness (neon);
         g.setColour (l.withMultipliedBrightness (0.78f).withAlpha (on));
         g.fillRect (r);
         g.setGradientFill (ColourGradient (l.interpolatedWith (Colours::white, 0.18f).withAlpha (on * 0.55f), r.getCentreX(), r.getCentreY(),
@@ -185,7 +187,7 @@ void dawnLine (Graphics& g, Rectangle<float> r)
     gr.addColour (0.5, Colour (0xffffb020));
     g.setGradientFill (gr);
     g.fillRect (r);
-    g.setGradientFill (ColourGradient (Colour (0x30ffb020), r.getCentreX(), r.getY(), Colours::transparentBlack, r.getCentreX(), r.getBottom() + 14, false));
+    g.setGradientFill (ColourGradient (Colour (0xffffb020).withAlpha (0.1f + 0.14f * breath()), r.getCentreX(), r.getY(), Colours::transparentBlack, r.getCentreX(), r.getBottom() + 14, false));
     g.fillRect (r.withHeight (r.getHeight() + 14).withSizeKeepingCentre (r.getWidth() * 0.6f, r.getHeight() + 14));
 }
 
@@ -198,6 +200,11 @@ void sun (Graphics& g, Rectangle<float> r)
     Path p;
     p.addCentredArc (cx, base, rad, rad, 0, -MathConstants<float>::halfPi, MathConstants<float>::halfPi, true);
     p.closeSubPath();
+    /* a warm haze behind it that breathes with the song */
+    const float b = breath();
+    g.setGradientFill (ColourGradient (Colour (0xffffb020).withAlpha (0.12f + 0.24f * b), cx, base - rad * 0.3f,
+                                       Colour (0xffff3b6b).withAlpha (0.0f), cx + rad * 2.0f, base - rad * 0.3f, true));
+    g.fillEllipse (cx - rad * 2.0f, base - rad * 2.2f, rad * 4.0f, rad * 3.4f);
     g.setColour (TEXT);
     g.fillPath (p);
     g.fillRect (cx - w * 0.5f, base + rad * 0.2f, w, jmax (2.5f, rad * 0.16f));

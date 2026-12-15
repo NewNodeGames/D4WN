@@ -912,6 +912,9 @@ public:
     void exportDialog (bool stems);
     void openPalette();
 private:
+    /* the neon clock: breath on the beat, a tube that flickers now and then */
+    struct NeonClock : Timer { std::function<void()> tick; void timerCallback() override { if (tick) tick(); } } neon;
+    double nextFlicker = 0, flickerEnd = 0;
     struct SurfaceTimer : Timer
     {
         Session& s; int devices = -1, n = 0, lastXruns = 0; String lastAudio;
