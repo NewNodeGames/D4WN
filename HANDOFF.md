@@ -30,6 +30,14 @@
 - Pushing straight to main while there is no release (no automerge/auto-release yet).
 
 ## Open / next
+**NEXT SESSION (from 15.12., Tom: "mach den kompletten Rest") - do in this order:**
+1. ROADMAP.md: table up to date (LIVE launcher, MOD, chord/arranger lanes, VCA, folder tracks/groups, takes, fades, step lanes PAN/PITCH, drum racks, IDEA, time machine, track presets, fold, step input = done).
+2. First release prep: automerge.yml + auto-release.yml from SCHALL-RAUM/DRECKSCHLEUDER (0.0.0 guard!), first release with [major] only if Tom wants 1.0.0; Mac build (macos-15, Universal) + .pkg installer; homepage card (Audio-Tools or own category, 200-255 chars) + manual page from docs/MANUAL.md; Discord post in first person, no names. Ask Tom before actually publishing.
+3. Group channels: real insert slots like MixStrip (now only "+ FX" and a list).
+4. IDEA stage 2 (optional, ask Tom): chat AI with the user's own API key or a local model.
+5. Tom tests on Windows: docked VSTs, Space in plugin windows, Launchkey + LEARN, RME buffer, loop recording -> takes, sound of IDEA/swing/fades/PAN/PITCH. Fix what he reports first.
+Plugin items left from 14./15.12. are in the week plan (moved to 16.12.): DURST screen-reader tooltips, JEIN tone link, HERZRASEN stage 2, Mac pluginval test, toggle-switch fix rollout, JUCE 8.0.15 rollout, CL0N3 PR #3 (Tom decides), checklist with Tom. Each in its own repo/chat per Tom's rule (one chat per project).
+
 - Tom tests the Windows build (Actions -> newest green run -> artifact D4WN-windows).
 - Bug relay: Tom creates the webhook; deploy worker; set repo variable BUG_RELAY and pass it in build.yml.
 - Week plan (docs/ROADMAP.md): modulation on any parameter (Bitwig), chord track, VCA, SWTD Link pilot HERZRASEN, zones in all views, mastering reference mode, gate on VOICE input, STR34M1X phone link in MASTERING, H4ND, song time machine, plugin scanning out of process.
