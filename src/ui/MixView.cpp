@@ -612,14 +612,14 @@ private:
 /* =============================================================================== MixView === */
 /* a VCA: only a fader (relative to its members' own), its name and how many it moves */
 /* a GROUP's channel: the members play through it - fader, pan, M/S, its effects, a meter (Cubase's group channel) */
-class GroupStrip : public Component
+class GroupStrip : public Component, public SettableTooltipClient
 {
 public:
     GroupStrip (Session& se, Host& h, te::FolderTrack& folder, int index)
         : s (se), host (h), g (&folder), fader ((uint32) (900 + index * 13)), pan (34.0f, (uint32) (950 + index)),
-          mute ("M", (uint32) (960 + index)), solo ("S", (uint32) (970 + index)), fx ("+ FX", (uint32) (980 + index))
+          mute ("M", (uint32) (960 + index)), solo ("S", (uint32) (970 + index))
     {
-        for (auto* c : { (Component*) &fader, (Component*) &pan, (Component*) &mute, (Component*) &solo, (Component*) &fx }) addAndMakeVisible (c);
+        for (auto* c : { (Component*) &fader, (Component*) &pan, (Component*) &mute, (Component*) &solo }) addAndMakeVisible (c);
         const Colour gc = s.groupColour (folder);
         fader.light = gc; pan.light = gc;
         fader.get = [this] { auto* v = g->getVolumePlugin(); return v != nullptr ? te::decibelsToVolumeFaderPosition (v->getVolumeDb()) : 0.0f; };
@@ -636,9 +636,7 @@ public:
         mute.light = WARN;
         solo.isOn = [this] { return g->isSolo (false); };
         solo.onClick = [this] { g->setSolo (! g->isSolo (false)); };
-        fx.textHeight = 10.5f;
-        fx.onClick = [this] { host.showEffectMenu ([this] (const PluginDescription& d) { s.addEffect (*g, d); repaint(); }); };
-        fx.setTooltip ("An effect on the whole group (reverb on all synths, glue on all drums)");
+        setTooltip ("GROUP: its tracks play through here - click + INSERT for an effect on the whole group (reverb on all synths, glue on all drums)");
         for (auto* p : g->pluginList)
             if (auto* lm = dynamic_cast<te::LevelMeterPlugin*> (p)) { meterPlug = lm; measurer = &lm->measurer; measurer->addClient (client); break; }
     }
@@ -663,7 +661,9 @@ public:
             if (dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr) out.add (p);
         return out;
     }
-    Rectangle<float> slot (int i) const { return { 6.0f, 34.0f + (float) i * 22.0f, (float) getWidth() - 12.0f, 19.0f }; }
+    /* insert slots like every channel: as many as fit above the pan knob */
+    int numSlots() const { return jlimit (1, 8, (pan.getY() - 40) / 20); }
+    Rectangle<float> slot (int i) const { return { 5.0f, 34.0f + (float) i * 20.0f, (float) getWidth() - 10.0f, 18.0f }; }
     Rectangle<float> meter() const { auto f = fader.getBounds().toFloat(); return { f.getRight() + 2.0f, f.getY() + 14.0f, 10.0f, f.getHeight() - 28.0f }; }
 
     void paint (Graphics& gr) override
@@ -674,12 +674,18 @@ public:
         gr.setColour (gc.withAlpha (0.08f)); gr.fillRect (r);
         print (gr, "GROUP  " + String (g->getAllSubTracks (false).size()), r.withHeight (28.0f), Justification::centred, 10.0f, DIM);
         auto fxs = effects();
-        for (int i = 0; i < fxs.size() && i < 6; ++i)
+        for (int i = 0; i < numSlots(); ++i)
         {
             auto sr = slot (i);
-            gr.setColour (fxs[i]->isEnabled() ? Colour (0xff1b1e23) : Colour (0xff121316)); gr.fillRoundedRectangle (sr, 3);
-            gr.setColour (gc.withAlpha (fxs[i]->isEnabled() ? 0.9f : 0.3f)); gr.fillRect (sr.withWidth (3.0f));
-            print (gr, fxs[i]->getName(), sr.withTrimmedLeft (8), Justification::centredLeft, 10.0f, fxs[i]->isEnabled() ? TEXT : DIM);
+            gr.setColour (Colour (0xff08090b)); gr.fillRect (sr);
+            gr.setColour (LINE); gr.drawRect (sr, 1.0f);
+            if (i < fxs.size())
+            {
+                gr.setColour ((fxs[i]->isEnabled() ? GLOW : DIM).withAlpha (0.9f)); gr.fillRect (sr.withWidth (2.0f));
+                gr.setColour (fxs[i]->isEnabled() ? TEXT : DIM); gr.setFont (font (10.5f, false));
+                gr.drawFittedText (fxs[i]->getName(), sr.reduced (6, 0).toNearestInt(), Justification::centredLeft, 1, 0.8f);
+            }
+            else if (i == fxs.size()) { gr.setColour (DIM); gr.setFont (font (10.5f, false)); gr.drawText ("+ INSERT", sr, Justification::centred); }
         }
         auto m = meter();
         gr.setColour (Colour (0xff040405)); gr.fillRect (m);
@@ -707,20 +713,26 @@ public:
         mute.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (2, 1));
         solo.setBounds (ms.reduced (2, 1));
         pan.setBounds (r.removeFromBottom (44).withSizeKeepingCentre (44, 44));
-        r.removeFromBottom (4);
-        fx.setBounds (r.removeFromBottom (24).reduced (8, 1));
+
     }
     void mouseDown (const MouseEvent& e) override
     {
         auto fxs = effects();
-        for (int i = 0; i < fxs.size() && i < 6; ++i)
+        for (int i = 0; i < numSlots(); ++i)
+            if (slot (i).contains (e.position) && i >= fxs.size())
+            {
+                host.showEffectMenu ([this] (const PluginDescription& d) { s.addEffect (*g, d); repaint(); });
+                return;
+            }
+        for (int i = 0; i < fxs.size() && i < numSlots(); ++i)
             if (slot (i).contains (e.position))
             {
                 te::Plugin::Ptr p (fxs[i]);
                 if (! e.mods.isPopupMenu()) { openPluginWindow (*p); return; }
                 PopupMenu m;
                 m.addItem ("Open", [p] { openPluginWindow (*p); });
-                m.addItem (p->isEnabled() ? "Bypass" : "On", [this, p] { p->setEnabled (! p->isEnabled()); repaint(); });
+                m.addItem ("Bypass", true, ! p->isEnabled(), [this, p] { p->setEnabled (! p->isEnabled()); repaint(); });
+                m.addSeparator();
                 m.addItem ("Remove", [this, p] { p->deleteFromParent(); s.changed(); repaint(); });
                 m.showMenuAsync ({});
                 return;
@@ -743,7 +755,7 @@ private:
     float level[2] { -100.0f, -100.0f }, shown[2] { 1.0f, 1.0f };
     ArtFader fader;
     ArtKnob pan;
-    CapButton mute, solo, fx;
+    CapButton mute, solo;
 };
 
 class VcaStrip : public Component
