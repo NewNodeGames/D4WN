@@ -656,6 +656,8 @@ private:
 
 MixView::MixView (Session& se, Host& h, bool compactView) : s (se), host (h), compact (compactView)
 {
+    /* another song is about to replace this one: let go of its meters and tracks first (they die with it) */
+    s.beforeSongChange.push_back ([this] { strips.clear(); master.reset(); shown.clear(); });
     addAndMakeVisible (viewport);
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (false, true);

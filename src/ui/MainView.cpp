@@ -24,7 +24,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     devices.onEditKit = [this] { setView (0); };
     /* plugins dock: the beat's instrument in BEAT's plugin view, every other one in TRACK's lower zone */
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
-    session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); });
+    session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); inspector.forget(); devices.forget(); });
     pluginDock() = [this] (te::Plugin& p) {
         if (p.getOwnerTrack() != nullptr && p.getOwnerTrack() == session.beatTrack() && &p == session.beatInstrument())
         { setView (0); beat.setPluginMode (true); return true; }

@@ -309,6 +309,15 @@ private:
 
 public:
     std::function<void()> onAddEffect;
+    /* the song is about to be replaced: drop every pointer into it */
+    void forget()
+    {
+        for (auto* k : trackKnobs) { k->setVisible (false); k->get = [] { return 0.0f; }; k->set = [] (float) {}; k->text = [] { return String(); }; }
+        for (auto& b : nextBtn) { b.setVisible (false); b.onClick = nullptr; }
+        for (auto& b : clipBtn) { b.setVisible (false); b.onClick = nullptr; }
+        sig = "-";
+        mode = Mode::none;
+    }
 private:
     void loadToLane (const File& f)
     {
@@ -516,6 +525,7 @@ class DeviceStrip : public Component, private Timer
 public:
     std::function<void()> onAddEffect, onEditKit;
     std::function<te::AudioTrack*()> track;   /* whose devices: the selected track (in BEAT: the beat track) */
+    void forget() { cards.clear(); sig = "-"; }   /* the song is about to be replaced */
     explicit DeviceStrip (Session& se) : s (se)
     {
         addAndMakeVisible (view);
