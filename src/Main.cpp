@@ -594,6 +594,32 @@ private:
                 for (auto* t : se.tracks()) std::printf (" %s", t->getName().toRawUTF8());
                 std::printf ("\n");
             }
+            if (args.contains ("presets"))
+            {
+                /* TRACK PRESETS and the TIME MACHINE */
+                auto& se = v.session;
+                auto* synth = se.tracks()[1];
+                const int n0 = se.tracks().size();
+                const bool saved = se.saveTrackPreset (*synth, "d4wn selftest preset");
+                auto* back = se.loadTrackPreset (Session::trackPresetFolder().getChildFile ("d4wn selftest preset.d4track"));
+                expect (saved && back != nullptr && se.tracks().size() == n0 + 1 && instrumentOf (*back) != nullptr && back->getClips().isEmpty(),
+                        "TRACK PRESET: saved and loaded as a new track with its instrument, no clips");
+                Session::trackPresetFolder().getChildFile ("d4wn selftest preset.d4track").deleteFile();
+                auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-tm-test");
+                dir.deleteRecursively(); dir.createDirectory();
+                se.saveTo (dir.getChildFile ("timemachine.d4wn"));
+                se.edit->tempoSequence.getTempos()[0]->setBpm (97.0);
+                se.save();
+                auto versions = se.songVersions();
+                expect (! versions.isEmpty(), "TIME MACHINE: saving keeps the version before");
+                if (! versions.isEmpty())
+                {
+                    expect (se.restoreVersion (versions[0]) && se.file.getFileName() == "timemachine.d4wn" && std::abs (se.bpm() - 97.0) > 0.5,
+                            "TIME MACHINE: the earlier version is back, the song keeps its own file");
+                    for (auto& f : se.songVersions()) f.deleteFile();
+                }
+                std::printf ("presets: tracks %d, versions %d\n", se.tracks().size(), versions.size());
+            }
             if (args.contains ("notes"))
             {
                 /* four notes of the synth clip selected: the inspector shows NOTES */

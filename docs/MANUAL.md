@@ -96,6 +96,14 @@ Right-click the group: rename, colour, ungroup (the tracks stay).
 
 **Audio clips:** the squares in the top corners are the fades (drag them in), the dot in the middle is the clip's gain (drag up / down). Double-click one: back to none / 0 dB. Audio clips moved over each other crossfade by themselves.
 
+**Track presets:** right-click a track > Track preset > Save this track as a preset: its instrument, effects and
+mixer settings (no clips). The same menu loads one as a new track.
+
+**Time machine:** every save keeps the version before (the last 10). FILE > Time machine: pick a time, the song
+goes back to it - save to keep it, the newer one stays in the list.
+
+**Swing:** right-click MIDI clips > Swing: the off-beat 16ths or 8ths come later.
+
 **PRE** next to REC: the count-in before recording. Click: on / off, right-click: 1 beat to 2 bars.
 
 **One main view.** TRACK is always on top; under it the lower zone has tabs (like Cubase's MixConsole / Editor /

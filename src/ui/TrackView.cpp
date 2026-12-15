@@ -806,6 +806,21 @@ void Arrange::mouseDown (const MouseEvent& e)
                 if (s.groupOf (*t) != nullptr) gm.addItem ("Take out of the group", [this, t] { s.leaveGroup (*t); repaint(); });
                 m.addSubMenu ("Group", gm);
             }
+            {
+                PopupMenu tp;
+                tp.addItem ("Save this track as a preset ...", [this, t] {
+                    auto* w = new AlertWindow ("Track preset", "Its instrument, effects and mixer settings, without the clips", MessageBoxIconType::NoIcon);
+                    w->addTextEditor ("n", t->getName());
+                    w->addButton ("SAVE", 1, KeyPress (KeyPress::returnKey));
+                    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+                    w->enterModalState (true, ModalCallbackFunction::create ([this, t, w] (int r) { if (r == 1) s.saveTrackPreset (*t, w->getTextEditorContents ("n")); }), true);
+                });
+                auto presets = Session::trackPresetFolder().findChildFiles (File::findFiles, false, "*.d4track");
+                presets.sort();
+                if (! presets.isEmpty()) tp.addSeparator();
+                for (auto& f : presets) tp.addItem ("New track: " + f.getFileNameWithoutExtension(), [this, f] { s.loadTrackPreset (f); });
+                m.addSubMenu ("Track preset", tp);
+            }
             m.addItem ("Bounce to audio (the original is muted)", ! s.exporting(), false, [this, t] { s.bounceInPlace (*t); });
             m.addSeparator();
             m.addItem ("Delete track", ! s.isRack (*t) || s.rackCount() > 1, false, [this, t] { s.deleteTrack (t); });
@@ -925,6 +940,12 @@ void Arrange::clipMenu()
         for (auto [name, g] : { std::pair<const char*, double> { "1/4", 1.0 }, { "1/8", 0.5 }, { "1/16", 0.25 }, { "1/32", 0.125 } })
             q.addItem (name, [this, g] { s.quantizeClips (g); });
         m.addSubMenu ("Quantize", q);
+        PopupMenu sw;
+        for (int pc : { 15, 30, 50, 75 })
+            sw.addItem ("16ths " + String (pc) + " %", [this, pc] { s.swingClips (0.25, pc / 100.0); });
+        for (int pc : { 30, 50 })
+            sw.addItem ("8ths " + String (pc) + " %", [this, pc] { s.swingClips (0.5, pc / 100.0); });
+        m.addSubMenu ("Swing", sw);
         PopupMenu tr;
         for (int st : { 12, 7, 5, 1, -1, -5, -7, -12 }) tr.addItem ((st > 0 ? "+" : "") + String (st) + (std::abs (st) == 12 ? " (octave)" : ""), [this, st] { s.transposeClips (st); });
         m.addSubMenu ("Transpose", tr);

@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- New: track presets - right-click a track > Track preset: save its instrument, effects and mixer settings, load them as a new track (Documents/D4WN/Track Presets)
+- New: song time machine - FILE > Time machine lists the last 10 saved versions; one click brings a version back as the song itself
+- New: swing for MIDI clips - right-click > Swing: 16ths or 8ths, 15 to 75 %
 - New: drum racks - RACKS in DRUMS makes another rack with its own kit and pattern and switches between them; picking a rack track shows it in DRUMS
 - New: "Every drum to its own channel" - each lane becomes a named track, all in one group with its own channel
 - Fixed: a lane moved to its own track went to the top of the song when the beat was the first track

@@ -54,6 +54,7 @@ public:
     void typeBpm();
     std::function<void()> onSaveAs;
     std::function<void (bool stems)> onExport;
+    std::function<void (const File&)> onRestore;
 private:
     String toast;
     uint32 toastUntil = 0;

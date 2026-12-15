@@ -343,6 +343,15 @@ public:
     void rangeSelect (double a, double b, const Array<te::AudioTrack*>&);   /* split at the edges, select what is inside */
     bool follow() const { return edit != nullptr && (bool) edit->state.getProperty ("d4wnFollow", false); }
     void setFollow (bool on) { if (edit != nullptr) edit->state.setProperty ("d4wnFollow", on, nullptr); }
+    /* TRACK PRESETS (Bitwig): a track's instrument, effects, mixer and colour, without its clips */
+    static File trackPresetFolder() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/Track Presets"); }
+    bool saveTrackPreset (te::AudioTrack&, const String& name);
+    te::AudioTrack* loadTrackPreset (const File&);
+    /* SONG TIME MACHINE: the saved versions of this song, newest first; going back keeps the song's own file */
+    Array<File> songVersions() const;
+    bool restoreVersion (const File&);
+    /* SWING for MIDI clips: the off-beat notes of the grid come later (0 = straight, 1 = full triplet feel) */
+    void swingClips (double grid, double amount);
     void quantizeClips (double grid);
     void transposeClips (int semitones);
     void legatoClips();

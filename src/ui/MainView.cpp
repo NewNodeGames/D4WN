@@ -50,6 +50,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.onSave = [this] { saveSong (false); };
     top.onSaveAs = [this] { saveSong (true); };
     top.onExport = [this] (bool stems) { exportDialog (stems); };
+    top.onRestore = [this] (const File& v) { whenSaved ([this, v] { session.restoreVersion (v); }); };
     top.onOpen = [this] { whenSaved ([this] {
         chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn");
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& f) {

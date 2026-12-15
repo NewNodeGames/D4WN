@@ -86,6 +86,14 @@ TopBar::TopBar (Session& se) : s (se)
         m.addItem ("Open ...", [this] { if (onOpen) onOpen(); });
         m.addItem ("Save  (Ctrl+S)", [this] { if (onSave) onSave(); });
         m.addItem ("Save as ...  (Ctrl+Shift+S)", [this] { if (onSaveAs) onSaveAs(); });
+        {
+            /* TIME MACHINE: every save keeps the version before (the last 10) */
+            PopupMenu tm;
+            for (auto& v : s.songVersions())
+                tm.addItem (v.getFileNameWithoutExtension().getLastCharacters (19).replaceSection (13, 1, ":").replaceSection (16, 1, ":").replaceSection (10, 1, "  "),
+                            [this, v] { if (onRestore) onRestore (v); });
+            m.addSubMenu ("Time machine (earlier versions)", tm, tm.getNumItems() > 0);
+        }
         m.addSeparator();
         m.addItem ("Export song (WAV, mastered) ...  (Ctrl+E)", [this] { if (onExport) onExport (false); });
         m.addItem ("Export stems (one WAV per track) ...", [this] { if (onExport) onExport (true); });

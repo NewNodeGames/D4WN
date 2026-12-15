@@ -1691,6 +1691,77 @@ void Session::rangeDelete (double a, double b, const Array<te::AudioTrack*>& tra
     changed();
 }
 
+bool Session::saveTrackPreset (te::AudioTrack& t, const String& name)
+{
+    t.flushStateToValueTree();
+    auto v = t.state.createCopy();
+    for (int i = v.getNumChildren(); --i >= 0;)
+    {
+        auto c = v.getChild (i);
+        if (c.hasType (te::IDs::CLIPSLOTS) || c.getType().toString().containsIgnoreCase ("CLIP")) v.removeChild (i, nullptr);
+    }
+    v.removeProperty ("d4wnBeat", nullptr);
+    auto f = trackPresetFolder().getChildFile (File::createLegalFileName (name) + ".d4track");
+    trackPresetFolder().createDirectory();
+    auto xml = v.createXml();
+    const bool ok = xml != nullptr && xml->writeTo (f);
+    say (ok ? "Track preset saved: " + name : String ("The track preset could not be written"));
+    return ok;
+}
+
+te::AudioTrack* Session::loadTrackPreset (const File& f)
+{
+    auto xml = XmlDocument::parse (f);
+    if (xml == nullptr) return nullptr;
+    auto v = ValueTree::fromXml (*xml);
+    if (! v.isValid()) return nullptr;
+    te::EditItemID::remapIDs (v, nullptr, *edit);
+    v.setProperty (te::IDs::name, f.getFileNameWithoutExtension(), nullptr);
+    auto t = edit->insertTrack (endOfSong(), v, nullptr);
+    auto* at = dynamic_cast<te::AudioTrack*> (t.get());
+    if (at != nullptr) { selectTrack (at); say ("Track preset loaded: " + f.getFileNameWithoutExtension()); }
+    changed();
+    return at;
+}
+
+Array<File> Session::songVersions() const
+{
+    Array<File> out;
+    if (! file.existsAsFile()) return out;
+    out = songsFolder().getChildFile ("Backups").findChildFiles (File::findFiles, false, file.getFileNameWithoutExtension() + " ????-??-?? ??-??-??.d4wn");
+    out.sort();
+    std::reverse (out.begin(), out.end());
+    return out;
+}
+
+bool Session::restoreVersion (const File& v)
+{
+    /* the version opens as the song itself: saving writes the song's own file, and the version before goes to the backups */
+    const File own = file;
+    if (! load (v)) return false;
+    file = own;
+    edit->markAsChanged();
+    say ("Back to the version of " + v.getFileNameWithoutExtension().fromLastOccurrenceOf (file.getFileNameWithoutExtension() + " ", false, false) + " - save to keep it");
+    changed();
+    return true;
+}
+
+void Session::swingClips (double grid, double amount)
+{
+    /* every note on an off-beat of the grid moves later by up to two thirds of a grid step (a triplet) */
+    auto* um = &edit->getUndoManager();
+    for (auto* c : selectedClips())
+        if (auto* m = dynamic_cast<te::MidiClip*> (c))
+            for (auto* n : m->getSequence().getNotes())
+            {
+                const double b = n->getStartBeat().inBeats();
+                const double step = std::round (b / grid);
+                if (((long long) step) % 2 == 0 || std::abs (b - step * grid) > grid * 0.25) continue;   /* on-beats and loose notes stay */
+                n->setStartAndLength (te::BeatPosition::fromBeats (step * grid + grid * amount * 2.0 / 3.0), n->getLengthBeats(), um);
+            }
+    changed();
+}
+
 void Session::quantizeClips (double grid)
 {
     auto* um = &edit->getUndoManager();
