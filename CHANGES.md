@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Start: a few terminal lines on black (engine, sample rate, instruments found, MIDI), then the room fades in while its neon strikes - under two seconds, a click skips it, no sound
 - The neon breathes: lit buttons, the sun in the logo and the line under the top bar pulse softly on the beat while the song plays and breathe slowly when it rests; now and then one lit tube flickers for a moment
 - Faders and meters drawn finer: slim light pipes behind frosted glass with a soft halo instead of blocky segments
 - Worn, lived-in light everywhere: no two lamps alike (fader segments, knob rings, lit buttons, meters), lit buttons glow from within, a few specks of dust and now and then a hair on the glass, faint scanlines on the displays

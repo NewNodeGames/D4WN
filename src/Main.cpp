@@ -175,7 +175,9 @@ private:
         explicit Window (te::Engine& e) : DocumentWindow (String (DAW_APP_NAME) + " " + DAW_VERSION, theme::BG, allButtons)
         {
             setUsingNativeTitleBar (true);
+            MainView::bootOnOpen() = true;   /* the start sequence only in the real window, never in shots or tests */
             setContentOwned (new MainView (e), false);
+            MainView::bootOnOpen() = false;
             /* draw on the graphics card: smooth meters, playheads and scrolling (falls back to software by itself) */
             /* off with D4WN_NO_GL=1 or "gl"=0 in the settings, for graphics drivers that draw black */
             useGl = settings().getBoolValue ("gl", true) && SystemStats::getEnvironmentVariable ("D4WN_NO_GL", {}).isEmpty();
@@ -230,7 +232,9 @@ private:
         const File out (File::getCurrentWorkingDirectory().getChildFile (args[1]));
         const int w = args[3].getIntValue() > 0 ? args[3].getIntValue() : 1600, h = args[4].getIntValue() > 0 ? args[4].getIntValue() : 960;
         {
+            MainView::bootOnOpen() = args.contains ("boot");
             MainView v (*engine);
+            MainView::bootOnOpen() = false;
             v.setBounds (0, 0, w, h);
             v.setView (args[2].getIntValue());
             if (args[5] == "start") v.askMode();

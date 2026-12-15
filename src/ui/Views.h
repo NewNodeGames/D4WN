@@ -913,6 +913,10 @@ public:
     void openPalette();
 private:
     /* the neon clock: breath on the beat, a tube that flickers now and then */
+    std::unique_ptr<Component> boot;
+public:
+    static bool& bootOnOpen() { static bool b = false; return b; }
+private:
     struct NeonClock : Timer { std::function<void()> tick; void timerCallback() override { if (tick) tick(); } } neon;
     double nextFlicker = 0, flickerEnd = 0;
     struct SurfaceTimer : Timer

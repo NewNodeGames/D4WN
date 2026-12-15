@@ -5,6 +5,58 @@
 #include "CommandPalette.h"
 #include "BugReport.h"
 
+/* the start: a few terminal lines on black, then the room fades in while its neon strikes - under two seconds,
+   a click skips it. No sound. */
+namespace
+{
+struct BootCurtain : Component, Timer
+{
+    BootCurtain (StringArray l, std::function<void()> done) : lines (std::move (l)), onDone (std::move (done))
+    {
+        setInterceptsMouseClicks (true, false);
+        startTimerHz (40);
+        start = Time::getMillisecondCounterHiRes();
+    }
+    void timerCallback() override
+    {
+        const double t = Time::getMillisecondCounterHiRes() - start;
+        /* the tubes strike while the curtain lifts: off, a few stutters, then steady */
+        if (t > 1000.0) theme::ignite() = t > 1700.0 ? 1.0f : (Random::getSystemRandom().nextFloat() < 0.35f ? 0.05f : (float) jlimit (0.2, 1.0, (t - 1000.0) / 700.0));
+        else theme::ignite() = 0.05f;
+        if (auto* p = getParentComponent()) p->repaint();
+        if (t > 1750.0) finish();
+    }
+    void finish() { stopTimer(); theme::ignite() = 1.0f; if (auto* p = getParentComponent()) p->repaint(); if (onDone) MessageManager::callAsync (onDone); }
+    void mouseDown (const MouseEvent&) override { finish(); }
+    void paint (Graphics& g) override
+    {
+        const double t = Time::getMillisecondCounterHiRes() - start;
+        const float fade = (float) jlimit (0.0, 1.0, 1.0 - (t - 1000.0) / 650.0);
+        g.fillAll (Colour (0xff030405).withAlpha (fade));
+        if (fade <= 0.0f) return;
+        auto r = getLocalBounds().toFloat().withSizeKeepingCentre (560.0f, 240.0f);
+        g.setFont (theme::mono (17.0f));
+        const int shown = jmin (lines.size(), (int) (t / 140.0) + 1);
+        for (int i = 0; i < shown; ++i)
+        {
+            const bool last = i == shown - 1 && shown < lines.size();
+            String s = lines[i];
+            if (last) s = s.substring (0, jmax (1, (int) (std::fmod (t, 140.0) / 140.0 * s.length())));
+            g.setColour ((i == 0 ? theme::TEXT : theme::GLOW.withAlpha (0.8f)).withMultipliedAlpha (fade));
+            g.drawText (s, r.removeFromTop (27.0f), Justification::centredLeft);
+        }
+        /* a cursor */
+        if (std::fmod (t, 300.0) < 170.0) { g.setColour (theme::GLOW.withAlpha (0.8f * fade)); g.fillRect (r.getX(), r.getY() + 5.0f, 10.0f, 17.0f); }
+        /* scanlines */
+        g.setColour (Colour (0x10000000));
+        for (int y = 0; y < getHeight(); y += 3) g.drawHorizontalLine (y, 0, (float) getWidth());
+    }
+    StringArray lines;
+    std::function<void()> onDone;
+    double start = 0;
+};
+}
+
 MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this), rig (session), live (session)
 {
     addAndMakeVisible (top);
@@ -73,6 +125,19 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
         top.repaint (0, top.getHeight() - 20, top.getWidth(), 20);
     };
     neon.startTimerHz (20);
+    if (bootOnOpen())
+    {
+        auto* dev = engine.getDeviceManager().deviceManager.getCurrentAudioDevice();
+        StringArray lines { "D4WN SYSTEMS  " + String (DAW_VERSION),
+                            "AUDIO ENGINE .......... " + String (dev != nullptr ? "ONLINE" : "NO DEVICE"),
+                            "SAMPLE RATE ........... " + String (dev != nullptr ? String ((int) dev->getCurrentSampleRate()) : String ("--")),
+                            "SWTD INSTRUMENTS ...... " + String (session.swtdInstruments().size()) + " FOUND",
+                            "MIDI .................. " + String ((int) engine.getDeviceManager().getMidiInDevices().size()) + " INPUTS",
+                            "NEON .................. STRIKING" };
+        theme::ignite() = 0.05f;
+        boot = std::make_unique<BootCurtain> (lines, [this] { boot.reset(); });
+        addAndMakeVisible (*boot);
+    }
     top.lit = [this] (int v) {
         if (v == 0) return top.view == 1 && track.lowerTab() == TrackView::drumsT;
         if (v == 2) return top.view == 2;
@@ -480,6 +545,7 @@ void MainView::resized()
     for (Component* c : { (Component*) &track, (Component*) &mixRoom, (Component*) &rig, (Component*) &live })
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
+    if (boot) { boot->setBounds (getLocalBounds()); boot->toFront (false); }
     if (bugCard) bugCard->setBounds (getLocalBounds());
     if (palette) palette->setBounds (getLocalBounds());
 }

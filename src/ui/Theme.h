@@ -44,6 +44,7 @@ namespace theme
     inline float& breath() { static float b = 0.5f; return b; }
     inline uint32& flickerSeed() { static uint32 s = 0; return s; }
     inline float& flickerLevel() { static float l = 1.0f; return l; }
+    inline float& ignite() { static float l = 1.0f; return l; }   /* < 1 while the tubes strike at start */
     void print (Graphics&, const String&, Rectangle<float>, Justification = Justification::centred, float height = 12.0f, Colour = TEXT, int lines = 1);
     void makerTag (Graphics&, Rectangle<float>);
     /* D4WN's signature: the dawn line, night violet through sunrise red and amber into morning cyan */

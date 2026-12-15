@@ -151,6 +151,7 @@ void cap (Graphics& g, Rectangle<float> r, float on, uint32 seed, Colour light)
         /* lit from within like a lamp behind frosted plastic: brightest in the middle, every lamp a little different */
         float neon = 0.9f + 0.12f * breath();
         if (seed != 0 && seed == flickerSeed()) neon *= flickerLevel();
+        if (ignite() < 1.0f) neon *= jlimit (0.15f, 1.0f, ignite() + 0.5f * (float) ((seed * 2654435761u >> 16) & 0xff) / 255.0f * (ignite() > 0.2f ? 1.0f : 0.0f));
         const Colour l = lampTint (light, seed, 0).withMultipliedBrightness (neon);
         g.setColour (l.withMultipliedBrightness (0.78f).withAlpha (on));
         g.fillRect (r);
