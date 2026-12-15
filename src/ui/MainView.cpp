@@ -37,6 +37,11 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     addChildComponent (rig);
     addChildComponent (live);
     top.onView = [this] (int v) { setView (v); };
+    top.lit = [this] (int v) {
+        if (v == 0) return top.view == 1 && track.lowerTab() == TrackView::drumsT;
+        if (v == 2) return top.view == 1 && track.lowerTab() == TrackView::mixT;
+        if (v == 1) return top.view == 1 && track.lowerTab() != TrackView::drumsT && track.lowerTab() != TrackView::mixT;
+        return top.view == v; };
     top.onPlugins = [this] { scanPlugins(); };
     top.onSettings = [this] { audioSettings(); };
     top.onBug = [this] { reportBug(); };
@@ -407,7 +412,8 @@ MainView::~MainView()
 void MainView::setView (int v)
 {
     /* one main view: BEAT and MIX are tabs under the arrangement (DRUMS, MIX) */
-    if (v == 0 || v == 2) { track.setLower (v == 0 ? TrackView::drumsT : TrackView::mixT); v = 1; }
+    if (v == 0 || v == 2) { track.openBig (v == 0 ? TrackView::drumsT : TrackView::mixT); v = 1; }
+    else if (v == 1 && top.view == 1 && (track.lowerTab() == TrackView::drumsT || track.lowerTab() == TrackView::mixT)) track.showTab (TrackView::editT, false);
     top.view = v;
     track.setVisible (v == 1);
     rig.setVisible (v == 3);

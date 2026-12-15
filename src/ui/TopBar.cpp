@@ -63,9 +63,9 @@ TopBar::TopBar (Session& se) : s (se)
     loop.isOn = [this] { return s.edit->getTransport().looping.get(); };
     loop.onClick = [this] { auto& t = s.edit->getTransport(); t.looping = ! t.looping.get(); };
 
-    beat.isOn  = [this] { return view == 0; };  beat.onClick  = [this] { if (onView) onView (0); };
-    track.isOn = [this] { return view == 1; };  track.onClick = [this] { if (onView) onView (1); };
-    mix.isOn   = [this] { return view == 2; };  mix.onClick   = [this] { if (onView) onView (2); };
+    beat.isOn  = [this] { return lit ? lit (0) : view == 0; };  beat.onClick  = [this] { if (onView) onView (0); };
+    track.isOn = [this] { return lit ? lit (1) : view == 1; };  track.onClick = [this] { if (onView) onView (1); };
+    mix.isOn   = [this] { return lit ? lit (2) : view == 2; };  mix.onClick   = [this] { if (onView) onView (2); };
     live.isOn  = [this] { return view == 4; };  live.onClick  = [this] { if (onView) onView (4); };
     live.setTooltip ("LIVE: launch clips and scenes, Ableton style (F5)");
     rig.isOn   = [this] { return view == 3; };  rig.onClick   = [this] { if (onView) onView (3); };
@@ -188,21 +188,23 @@ void TopBar::resized()
     }
     r.removeFromRight (8);
 
-    /* the workflow in order: TRACK (the song), BEAT, MIX (and RIG); LIVE stands apart - it is for the stage */
+    /* TRACK, BEAT, LIVE - then a line - MIX */
     Array<CapButton*> tabs;
-    for (auto* b : { &track, &beat, &mix, &rig }) if (b->isVisible()) tabs.add (b);
-    const int gap = live.isVisible() ? 22 : 0;
-    const int n = tabs.size() + (live.isVisible() ? 1 : 0);
+    for (auto* b : { &track, &beat, &live }) if (b->isVisible()) tabs.add (b);
+    const int gap = mix.isVisible() ? 22 : 0;
+    const int n = tabs.size() + (mix.isVisible() ? 1 : 0);
     const int vw = jmin (82, (r.getWidth() - (n - 1) * 2 - gap) / jmax (1, n));
     auto group = r.withSizeKeepingCentre (n * vw + (n - 1) * 2 + gap, r.getHeight());
     for (auto* b : tabs) { b->setBounds (group.removeFromLeft (vw)); group.removeFromLeft (2); }
-    if (live.isVisible()) { group.removeFromLeft (gap); live.setBounds (group.removeFromLeft (vw)); }
+    sepX = -1;
+    if (mix.isVisible()) { sepX = group.getX() + gap / 2 - 1; group.removeFromLeft (gap); mix.setBounds (group.removeFromLeft (vw)); }
 }
 
 void TopBar::paint (Graphics& g)
 {
     theme::coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 7);
     theme::dawnLine (g, getLocalBounds().removeFromBottom (2).toFloat());
+    if (sepX >= 0) { g.setColour (theme::GLOW.withAlpha (0.45f)); g.fillRect ((float) sepX, 16.0f, 2.0f, (float) getHeight() - 32.0f); }
 
     /* the name plate: the mark and the wordmark, white, nothing else */
     auto plate = getLocalBounds().reduced (14, 12).removeFromLeft (165).toFloat();
@@ -300,8 +302,8 @@ void TopBar::applyMode()
 {
     const bool pro = s.pro();
     for (auto* b : { &loop, &setupMenu }) b->setVisible (pro);
-    beat.setVisible (false);  /* BEAT and MIX live in TRACK's lower zone now (DRUMS, MIX tabs) */
-    mix.setVisible (false);
+    beat.setVisible (true);   /* BEAT and MIX open TRACK's lower zone big (DRUMS, MIX tabs) */
+    mix.setVisible (true);
     rig.setVisible (false);   /* RIG (DAWless) comes back later; its code stays */
     live.setVisible (pro);
     resized();

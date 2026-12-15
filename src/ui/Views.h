@@ -36,6 +36,8 @@ public:
     std::function<void (int)> onView;
     std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode, onBug, onChords;
     std::function<bool()> chordsShown;
+    std::function<bool (int)> lit;       /* which view button is lit (BEAT and MIX are tabs of TRACK) */
+    int sepX = -1;
     void applyMode();
     int view = 0;
     void paint (Graphics&) override;
@@ -679,6 +681,8 @@ public:
     enum { editT = 0, mixT, modsT, pluginT, drumsT, samplerT, chordsT, remoteT };
     void setLower (int which);           /* -1 closed */
     int lowerTab() const { return lower; }
+    void showTab (int which, bool big) { maxed = big; setLower (which); }
+    void openBig (int which) { showTab (which, true); }
     void adopt (Component& drums, MixView& mix);   /* MainView's beat rack and its full mixer live down here */
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
     void closePlugin();

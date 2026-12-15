@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Top bar: TRACK, BEAT, LIVE, a line, MIX - BEAT and MIX open their tab under the arrangement big, TRACK goes back to the arrangement with the key editor
 - New: groups inside groups (a track in a group: Group > New group makes one inside it); each level shows its colour bar
 - New: in the mixer a group's channel sits right after its tracks
 - Changed: DRUMS is the step rack only - the drum machine's own panel opens in the lower zone's PLUGIN tab like every plugin (one row of tabs)
