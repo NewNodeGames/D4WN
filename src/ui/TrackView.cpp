@@ -398,13 +398,27 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
         for (auto* n : notes) { lo = jmin (lo, n->getNoteNumber()); hi = jmax (hi, n->getNoteNumber()); }
         const float range = (float) jmax (12, hi - lo + 1), nh = jmax (1.5f, body.getHeight() / range);
         g.setColour (TEXT.withAlpha (0.85f));
-        for (auto* n : notes)
-        {
-            const float x = r.getX() + (float) n->getStartBeat().inBeats() * pxPerBeat;
-            const float w = jmax (1.5f, (float) n->getLengthBeats().inBeats() * pxPerBeat - 1);
-            const float y = body.getBottom() - (float) (n->getNoteNumber() - lo + 1) * body.getHeight() / range;
-            g.fillRect (x, y, w, nh);
-        }
+        /* the notes where they play: shifted by the clip's offset (a clip trimmed on the left hides what lies before
+           its start, like Cubase and FL Studio), repeated when it loops, never drawn outside the clip */
+        Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (body.toNearestInt());
+        const double len = mc->getLengthInBeats().inBeats();
+        const bool loops = mc->isLooping() && mc->getLoopLengthBeats().inBeats() > 0.001;
+        const double loopStart = loops ? mc->getLoopStartBeats().inBeats() : 0.0, loopLen = loops ? mc->getLoopLengthBeats().inBeats() : 0.0;
+        const double off = mc->getOffsetInBeats().inBeats();
+        for (double rep = 0; rep < (loops ? len : 0.001); rep += (loops ? loopLen : 1.0))
+            for (auto* n : notes)
+            {
+                double b = n->getStartBeat().inBeats();
+                if (loops) { if (b < loopStart || b >= loopStart + loopLen) continue; b = b - loopStart + rep - std::fmod (off, loopLen); }
+                else b -= off;
+                const double e = b + n->getLengthBeats().inBeats();
+                if (e <= 0 || b >= len) continue;
+                const float x = r.getX() + (float) b * pxPerBeat;
+                const float w = jmax (1.5f, (float) (e - b) * pxPerBeat - 1);
+                const float y = body.getBottom() - (float) (n->getNoteNumber() - lo + 1) * body.getHeight() / range;
+                g.fillRect (x, y, w, nh);
+            }
     }
     else if (auto* ac = dynamic_cast<te::AudioClipBase*> (&c))
     {

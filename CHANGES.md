@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: a MIDI clip shortened from the left drew its notes outside itself - now, like Cubase and FL Studio, the notes stay where they play and the clip hides what lies before its start (pull the edge back to see them again); looped clips draw their repeats
 - Safety review of everything that points into a song: mixer meters hold their track (deleting a track while the mixer shows it is safe), the master meter follows a rebuilt audio engine (changing the interface), notes taken away by undo are dropped from the key editor, controller knobs and LEARN hold their parameters, the MOD cards and the session let go before another song opens; a self-test deletes a track while every view shows it
 - Fixed: after opening another song, the mixer's meters, the DEVICES cards and the INSPECTOR still pointed at the old song - closing D4WN or the next mixer rebuild could hang or crash
 - Audio: D4WN no longer restarts the interface by itself (it could get in the way of a driver resetting after its buffer was changed in its own panel); the help line shows what D4WN really gets (interface, rate, buffer) whenever it changes, and counts dropouts; SETUP: "Audio: safe settings" restarts the interface with 256 samples

@@ -471,6 +471,14 @@ private:
                     expect (std::abs (k2->knob (37, kit::TUNE) - 0.6f) < 0.01f, "Ctrl+Z undoes a kit knob");
                 }
             }
+            if (args.contains ("trim"))
+                if (auto* mc = dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]))
+                {
+                    /* a clip cut one bar from the left: its notes stay where they play */
+                    auto& ts = v.session.edit->tempoSequence;
+                    mc->setStart (ts.toTime (te::BeatPosition::fromBeats (mc->getStartBeat().inBeats() + 4.0)), true, false);
+                    std::printf ("trim: offset %.2f beats\n", mc->getOffsetInBeats().inBeats());
+                }
             if (args.contains ("notes"))
             {
                 /* four notes of the synth clip selected: the inspector shows NOTES */
