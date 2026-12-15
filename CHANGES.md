@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.1
 - Controller knobs go to the plugin as MIDI by default, so a plugin's own right-click MIDI learn works. REMOTE > KNOBS TO PLUGIN off: D4WN puts the plugin's main knobs on them (as before); knobs taught with LEARN always stay with D4WN.
 - Safer mixer: a track deleted while the mixer shows it can no longer crash D4WN.
 - REC with no track armed: the selected track records (an instrument from your MIDI keyboard) instead of an error.
