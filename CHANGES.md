@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- BEAT without a beat track: a big + BEAT button (the + CHANNEL it pointed to was hidden in the simple mode); no empty step panel.
 - Windows: a real installer (D4WN-...-windows-setup.exe) - installs to Program Files, start menu and desktop icon, uninstall in the Windows settings.
 - Linux: a .deb package - D4WN in the app menu, removable like any program.
 - Mac: also as a zip, so P0RT4L can install and update D4WN.

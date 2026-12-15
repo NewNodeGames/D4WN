@@ -114,6 +114,10 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     steps16.setTooltip ("16 steps: one bar of 16ths");
     steps32.setTooltip ("32 steps: two bars");
     random.setTooltip ("Throw the dice on the whole pattern");
+    addChildComponent (makeBeat);
+    makeBeat.textHeight = 13.0f;
+    makeBeat.onClick = [this] { if (addCh.onClick) addCh.onClick(); };
+    makeBeat.setTooltip ("Make the BEAT track: a drum rack with a kit of 8 sounds");
     addCh.setTooltip ("Add a channel (no BEAT track yet: makes one); right-click a name to load a sample");
     /* RACKS (FL Studio's drum racks): switch between racks, a new one, every drum on its own channel */
     addAndMakeVisible (racksBtn);
@@ -195,6 +199,8 @@ void ChannelRack::resized()
     for (auto* b : { &clear, &random }) { b->setBounds (head.removeFromLeft (70)); head.removeFromLeft (4); }
     head.removeFromLeft (10);
     for (int i = 0; i < 6; ++i) { laneBtn[i].setBounds (head.removeFromLeft (i == 1 ? 80 : i >= 4 ? 52 : 66)); head.removeFromLeft (2); }
+    makeBeat.setVisible (s.stepClip() == nullptr);
+    makeBeat.setBounds (getLocalBounds().withSizeKeepingCentre (160, 44).withY (headH + 130));
     playlistBtn.setBounds (head.removeFromRight (84));
     head.removeFromRight (4);
     panelBtn.setBounds (head.removeFromRight (96));
@@ -213,9 +219,11 @@ void ChannelRack::resized()
         const int tw = (tr.getWidth() - 6) / 4;
         for (auto& b : tabBtn) { b.setVisible (false); b.setBounds (tr.removeFromLeft (tw)); tr.removeFromLeft (2); }   /* the lane pages are in the INSPECTOR */
     }
-    lanePanel->setVisible (panelOpen && tab > 0);
-    if (panelOpen && tab > 0) lanePanel->setBounds (p.withTop (tabsH + 12).withBottom (getHeight() - 10));
-    const bool stepPage = panelOpen && tab == 0;
+    const bool has = s.stepClip() != nullptr;   /* no beat yet: no step panel, only + BEAT */
+    for (auto* b : { &clear, &random, &panelBtn }) b->setVisible (has);
+    lanePanel->setVisible (has && panelOpen && tab > 0);
+    if (has && panelOpen && tab > 0) lanePanel->setBounds (p.withTop (tabsH + 12).withBottom (getHeight() - 10));
+    const bool stepPage = has && panelOpen && tab == 0;
     for (auto* k : { &stepVel, &stepChance, &stepLen }) k->setVisible (stepPage);
     clearStep.setVisible (stepPage);
     if (stepPage)
@@ -269,7 +277,7 @@ void ChannelRack::paint (Graphics& g)
     print (g, s.beatTrack() != nullptr ? s.beatTrack()->getName().toUpperCase() : String ("CHANNEL RACK"), getLocalBounds().removeFromTop (headH).toFloat().reduced (14, 0).withWidth ((float) nameW), Justification::centredLeft, 14.0f);
     if (c == nullptr)
     {
-        print (g, "No BEAT track in this song yet.\nClick + CHANNEL (or drop a drum loop here) - D4WN makes one with a kit of 8 sounds.",
+        print (g, "No BEAT track in this song yet.\nClick + BEAT below (or drop a drum loop here) - D4WN makes one with a kit of 8 sounds.",
                getLocalBounds().reduced (40).withTrimmedTop (headH + 40).toFloat(), Justification::centredTop, 16.0f, TEXT.withAlpha (0.6f), 3);
         return;
     }

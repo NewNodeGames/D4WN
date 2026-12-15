@@ -412,6 +412,7 @@ private:
     static constexpr int tabsH = 0;
     int rowH = 40;
     OwnedArray<ArtKnob> knobs;
+    CapButton makeBeat { "+ BEAT", 56 };
     CapButton steps16 { "16", 41 }, steps32 { "32", 42 }, clear { "CLEAR", 43 }, random { "RANDOM", 44 }, addCh { "+ CHANNEL", 45 }, racksBtn { "RACKS", 53 };
     /* what the pads show and edit: the steps, or per step (Elektron style) velocity, chance, length */
     CapButton laneBtn[6] { { "STEPS", 46 }, { "VELOCITY", 47 }, { "CHANCE", 48 }, { "LENGTH", 49 }, { "PAN", 54 }, { "PITCH", 55 } };
@@ -433,7 +434,7 @@ private:
     bool panelOpen = true;
     int selCh = 0, selSt = 0;
     static constexpr int panelW = 300, stepW = 26, groupGap = 6;
-    Rectangle<int> panelArea() const { return panelOpen ? getLocalBounds().removeFromRight (panelW) : Rectangle<int>(); }
+    Rectangle<int> panelArea() const { return panelOpen && s.stepClip() != nullptr ? getLocalBounds().removeFromRight (panelW) : Rectangle<int>(); }
     void paintPanel (Graphics&);
     float laneValue (int ch, int st, int which) const;
     void setLaneValue (int ch, int st, int which, float v);
