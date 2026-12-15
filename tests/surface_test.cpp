@@ -19,6 +19,15 @@ int main()
     CHECK (s.lastPad.load() == 3, "last pad remembered");
     CHECK (s.pad (9, 10, 36) == -1, "another keyboard (an MPE one) stays untouched");
     CHECK (s.pad (5, 1, 36) == -1, "keys on channel 1 are keys");
+    /* default: the knobs go on to the plugin (its own MIDI learn sees them) */
+    CHECK (! s.knob (6, 16, 23, 77) && s.knobValue[2].load() != 77, "knob passes to the plugin by default");
+    s.taught[2] = true;
+    CHECK (s.knob (6, 16, 23, 66) && s.knobValue[2].load() == 66, "a knob taught with LEARN stays with D4WN");
+    s.taught[2] = false;
+    s.grabKnobs = true;
+    CHECK (s.knob (6, 16, 23, 55) && s.knobValue[2].load() == 55, "LEARN running: D4WN takes the knob");
+    s.grabKnobs = false;
+    s.passKnobs = false;   /* D4WN picks (the old way) */
     CHECK (s.knob (6, 16, 23, 100) && s.knobValue[2].load() == 100, "encoder 3");
     s.knobCh = 16;
     CHECK (! s.knob (6, 1, 23, 100), "wrong channel when a channel is set");

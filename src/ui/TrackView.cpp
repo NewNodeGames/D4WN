@@ -2410,7 +2410,10 @@ struct RemoteTab : Component, private Timer
 {
     explicit RemoteTab (Session& se) : s (se)
     {
-        for (auto* b : { &learn, &forget, &rescan, &relearn }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+        for (auto* b : { &learn, &forget, &rescan, &relearn, &toPlugin }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+        toPlugin.isOn = [this] { return s.knobsToPlugin(); };
+        toPlugin.onClick = [this] { s.setKnobsToPlugin (! s.knobsToPlugin()); repaint(); };
+        toPlugin.setTooltip ("On: the controller's knobs go to the plugin as MIDI (its own right-click MIDI learn works). Off: D4WN puts the plugin's main knobs on them");
         learn.onClick = [this] { s.startKnobLearn(); };
         learn.setTooltip ("LEARN (L): move a knob in a plugin, then turn a controller knob - that knob drives it on this track");
         forget.onClick = [this] { s.forgetLearnedKnobs(); repaint(); };
@@ -2454,9 +2457,10 @@ struct RemoteTab : Component, private Timer
     void resized() override
     {
         auto top = getLocalBounds().reduced (14, 10).removeFromTop (28);
-        for (auto* b : { &learn, &forget, &rescan, &relearn }) { b->setBounds (top.removeFromLeft (b == &relearn ? 170 : 130)); top.removeFromLeft (6); }
+        for (auto* b : { &toPlugin, &learn, &forget, &rescan, &relearn }) { b->setBounds (top.removeFromLeft (b == &relearn || b == &toPlugin ? 170 : 130)); top.removeFromLeft (6); }
     }
     Session& s;
+    CapButton toPlugin { "KNOBS TO PLUGIN", 315 };
     CapButton learn { "LEARN", 311 }, forget { "FORGET KNOBS", 312 }, rescan { "FIND AGAIN", 313 }, relearn { "TEACH THE KNOBS", 314 };
 };
 }

@@ -2386,6 +2386,7 @@ void Session::surfaceOff()
 
 void Session::surfaceScan()
 {
+    surface::Shared::get().passKnobs = surfaceSettings().getBoolValue ("knobsToPlugin", true);
     auto& sf = surface::Shared::get();
     auto& dm = engine.getDeviceManager();
     int np = 0;
@@ -2619,11 +2620,13 @@ void Session::surfaceTick()
         focusKnobs.clear();
         for (auto* a : bestKnobs (inst, prefer)) focusKnobs.add (a);
         /* knobs taught with LEARN win over D4WN's own pick (any plugin on the track) */
+        for (auto& f : sf.taught) f = false;
         if (t != nullptr)
             for (int i = 0; i < 8; ++i)
             {
                 const auto taught = StringArray::fromTokens (t->state.getProperty ("d4wnKnob" + String (i)).toString(), "|", {});
                 if (taught.size() != 2) continue;
+                sf.taught[(size_t) i] = true;
                 for (auto* p : t->pluginList.getPlugins())
                     if (p->itemID.toString() == taught[0])
                         for (auto* a : p->getAutomatableParameters())
@@ -2647,7 +2650,7 @@ void Session::surfaceTick()
         }
         StringArray names;
         for (auto* a : focusKnobs) names.add (a != nullptr ? a->getParameterName().toUpperCase().substring (0, 12) : String ("-"));
-        if (! names.isEmpty())
+        if (! names.isEmpty() && ! sf.passKnobs.load())
             say ("KNOBS " + (inst != nullptr ? inst->getName() : String()) + (beat && linked() && isPositiveAndBelow (lp, (int) link.size()) ? " " + link[(size_t) lp].name : String())
                  + ": " + names.joinIntoString ("  "));
     }
@@ -2669,6 +2672,7 @@ void Session::surfaceTick()
             t->state.setProperty ("d4wnKnob" + String (learnSlot), learnParam->getPlugin()->itemID.toString() + "|" + learnParam->paramID, nullptr);
             say ("LEARNED: controller knob " + String (learnSlot + 1) + " turns " + learnParam->getParameterName().toUpperCase());
             knobLearn = false;
+            sf.grabKnobs = false;
             learnSnap.clear();
             focusSig = {};
             grabNow = learnSlot;
@@ -3262,8 +3266,21 @@ void Session::startKnobLearn (te::Plugin* p, te::AutomatableParameter* known)
     auto& sf = surface::Shared::get();
     for (auto& v : sf.knobValue) v = -1;
     knobLearn = true;
+    surface::Shared::get().grabKnobs = true;
     say (known != nullptr ? "LEARN: " + known->getParameterName().toUpperCase() + " - now turn a knob on your controller"
                           : String ("LEARN: move the knob in the plugin (with the mouse), then turn a knob on your controller"));
+}
+
+bool Session::knobsToPlugin() const { return surface::Shared::get().passKnobs.load(); }
+
+void Session::setKnobsToPlugin (bool on)
+{
+    surface::Shared::get().passKnobs = on;
+    surfaceSettings().setValue ("knobsToPlugin", on);
+    focusSig = {};
+    say (on ? "KNOBS: to the plugin - right-click a knob in the plugin > MIDI learn, then turn a controller knob"
+            : "KNOBS: D4WN picks the plugin's main knobs (LEARN or L teaches your own)");
+    changed();
 }
 
 void Session::forgetLearnedKnobs()
@@ -3298,6 +3315,7 @@ void Session::releaseSongPointers()
     learnSnap.clear();
     learnParam = nullptr;
     knobLearn = false;
+    surface::Shared::get().grabKnobs = false;
 }
 
 /* ------------------------------------------------------------------------- CONTROL ROOM --- */

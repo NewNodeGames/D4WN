@@ -114,6 +114,9 @@ struct Shared
     std::array<std::atomic<int>, 16> padNote {};        /* what the pad sends (-1: any note on padCh, index = note - 36) */
     std::array<std::atomic<int>, 16> padTarget {};      /* what it plays now (set from the selection) */
     std::array<std::atomic<int>, 8> knobValue {};       /* 0..127, -1 = nothing new */
+    std::atomic<bool> passKnobs { true };              /* the knobs go on to the plugin as MIDI CC (its own MIDI learn works) */
+    std::array<std::atomic<bool>, 8> taught {};         /* this knob was taught with LEARN: D4WN drives it, not the plugin */
+    std::atomic<bool> grabKnobs { false };             /* LEARN is running: D4WN needs the knob */
     std::atomic<int> learnCC { -1 };                    /* an unknown CC that came in: the UI learns it */
     std::atomic<bool> learning { true };
 
@@ -143,7 +146,12 @@ struct Shared
         const int kc = knobCh.load();
         if (kc != 0 && ch != kc) return false;
         for (size_t i = 0; i < knobCC.size(); ++i)
-            if (knobCC[i].load() == cc || knobCC2[i].load() == cc) { knobValue[i] = value; return true; }
+            if (knobCC[i].load() == cc || knobCC2[i].load() == cc)
+            {
+                if (passKnobs.load() && ! taught[i].load() && ! grabKnobs.load()) return false;   /* on to the plugin */
+                knobValue[i] = value;
+                return true;
+            }
         if (learning.load() && knobCandidate (cc) && (ch == 1 || ch == 16)) { learnCC = cc; knobValue[7] = -1; return true; }
         return false;
     }
