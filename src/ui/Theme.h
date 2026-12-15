@@ -44,8 +44,6 @@ namespace theme
     inline float& breath() { static float b = 0.5f; return b; }
     inline uint32& flickerSeed() { static uint32 s = 0; return s; }
     inline float& flickerLevel() { static float l = 1.0f; return l; }
-    /* the look's own settings (this computer): rain on the glass */
-    inline PropertiesFile& lookSettings() { static PropertiesFile f (File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/look.settings"), {}); return f; }
     inline float& ignite() { static float l = 1.0f; return l; }   /* < 1 while the tubes strike at start */
     void print (Graphics&, const String&, Rectangle<float>, Justification = Justification::centred, float height = 12.0f, Colour = TEXT, int lines = 1);
     void makerTag (Graphics&, Rectangle<float>);
