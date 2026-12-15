@@ -64,3 +64,12 @@ cmake --build build -j
 - 14.12. midnight: kit edits undoable (KitPlugin::um, Watch listener refreshes on any state change), inspector NOTES mode (Session::noteSelection), app self-tests in ctest (app_roundtrip, app_learn; Linux with xvfb, fail the build on errors).
 - 15.12. morning: lifetime audit - every UI part that holds song pointers lets go in Session::beforeSongChange (MixView, ModView, Inspector::forget, DeviceStrip::forget, Session::releaseSongPointers); MixStrip holds Track::Ptr + meter plugin Ptr, drops a replaced playback context; PianoRoll::prune clears drag/bandToggle/bandBase; Session::focusKnobs is a ReferenceCountedArray. Audio: never restarted by D4WN itself (the old auto-restart likely upset an RME driver resetting after a buffer change). Test runs may start beside a running D4WN (moreThanOneInstanceAllowed for --shot/--export/--render).
 
+
+## 15.12. - the Cubase layout
+- Tools 1-8 in `Arrange` (TrackView.cpp: `setTool`, `toolIcon`, `sweep`, range/draw/stretch state in Views.h); tool bar `TrackView::Tools`. Session: `splitClipsAt`, `glueToNext` (heals split halves, MIDI merges), `stretchClip`, `range*`, `colourClips` (clip state `d4wnCol`), `follow()` (`d4wnFollow`, default off). Clip `setEnd` must use preserveSync=true (false moves the offset).
+- PRE button in TopBar (count-in, remembers `d4wnPreLen`).
+- Groups = te submix FolderTracks: `Session::makeGroup / addToGroup / leaveGroup / ungroup / dropEmptyGroups`, `endOfSong()` for new tracks. Arrange rows: `headBefore`, `hidden`, `groupRect`. Mixer `GroupStrip` (MixView.cpp).
+- ArtKnob paints the SWTD segment ring (Theme.cpp) - every knob in D4WN.
+- One main view: TrackView lower tabs `editT, mixT, modsT, pluginT, drumsT, samplerT, chordsT, remoteT`; MainView's BeatView (embed()) and MixView are adopted into the lower zone; setView(0/2) opens DRUMS/MIX. Old chord bar unused (toggleChords opens the tab).
+- Self-tests: `x tools`, `x groups` (ctest app_tools, app_groups).
+- Open: mixer in a low lower zone is cramped (double-click the tab for big); group strip sits after all tracks (not next to its members); nested groups not supported; DRUMS tab still has its own D4WN RACK / PLUGIN tabs.
