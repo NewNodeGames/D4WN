@@ -67,7 +67,7 @@ public:
     void prepare (double sampleRate) { sr = sampleRate; for (auto& v : voices) v.active = false; }
     int padForNote (int note) const { for (int i = 0; i < numPads; ++i) if (pads[(size_t) i].note == note) return i; return -1; }
 
-    void noteOn (int pad, float velocity)
+    void noteOn (int pad, float velocity, float tuneSemis = 0.0f, float panShift = 0.0f)
     {
         if (! juce::isPositiveAndBelow (pad, numPads)) return;
         const auto& p = pads[(size_t) pad];
@@ -86,6 +86,7 @@ public:
         v->pad = pad;
         v->choke = p.choke;
         v->vel = juce::jlimit (0.0f, 1.0f, velocity);
+        v->tuneOff = tuneSemis; v->panOff = panShift;   /* PAN / PITCH of the step that played it */
         v->env = 0; v->stage = 0; v->elapsed = 0; v->age = 0; v->choking = false; v->released = false;
         v->ic1[0] = v->ic1[1] = v->ic2[0] = v->ic2[1] = 0;
         v->active = true;
@@ -104,10 +105,10 @@ public:
             const auto& b = v.smp->buf;
             const float* c0 = b.getReadPointer (0);
             const float* c1 = b.getReadPointer (b.getNumChannels() > 1 ? 1 : 0);
-            double speed = v.smp->rate / sr * std::pow (2.0, (semis (p.k[TUNE]) + cents (p.k[FINE]) / 100.0) / 12.0);
+            double speed = v.smp->rate / sr * std::pow (2.0, (semis (p.k[TUNE]) + cents (p.k[FINE]) / 100.0 + v.tuneOff) / 12.0);
             if (p.loopBpm > 1 && songBpm > 1) speed *= songBpm / p.loopBpm;
             const float g = juce::Decibels::decibelsToGain (gainDb (p.k[GAIN]), -80.0f) * v.vel * v.vel;
-            const float pan = p.k[PAN] * juce::MathConstants<float>::halfPi;
+            const float pan = juce::jlimit (0.0f, 1.0f, p.k[PAN] + v.panOff) * juce::MathConstants<float>::halfPi;
             const float gl = g * std::cos (pan) * 1.41421356f, gr = g * std::sin (pan) * 1.41421356f;
             const float atk = std::max (1.0f, attackMs (p.k[ATTACK]) * 0.001f * (float) sr);
             const float dec = decayOff (p.k[DECAY]) ? 1.0f : std::exp (-6.9f / (decayS (p.k[DECAY]) * (float) sr));
@@ -165,6 +166,7 @@ private:
     struct Voice
     {
         bool active = false, choking = false, released = false;
+        float tuneOff = 0.0f, panOff = 0.0f;
         SampleRef smp;
         int pad = 0, choke = 0, dir = 1, stage = 0;
         double pos = 0, s0 = 0, s1 = 0;

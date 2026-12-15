@@ -590,6 +590,11 @@ private:
                 se.rackToChannels();
                 expect (se.tracks().size() == n0 + lanes - 1 && first != nullptr && se.groupOf (*first) != nullptr
                         && se.groupOf (*first)->getAllSubTracks (false).size() == lanes, "RACK TO CHANNELS: every drum its own track, all in one group");
+                se.selectTrack (second);
+                se.setStepExtra (0, 3, true, 1.0f);
+                se.setStepExtra (0, 3, false, 0.0f);
+                expect (std::abs (se.stepExtra (0, 3, true) - 1.0f) < 1.0e-3 && std::abs (se.stepExtra (0, 3, false)) < 1.0e-3 && std::abs (se.stepExtra (0, 4, true) - 0.5f) < 1.0e-3,
+                        "PAN / PITCH per step: stored on the lane, the others stay in the middle");
                 std::printf ("racks: %d racks, %d tracks, %d lanes split:", se.rackCount(), se.tracks().size(), lanes);
                 for (auto* t : se.tracks()) std::printf (" %s", t->getName().toRawUTF8());
                 std::printf ("\n");

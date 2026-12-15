@@ -64,6 +64,23 @@ int main()
     float pk = run();
     CHECK (std::isfinite (pk) && pk < 4.0f, "filter + drive bounded");
 
+    /* PITCH and PAN per step: +12 semitones plays twice as fast (the hit ends in half the time), pan right silences the left */
+    {
+        e.prepare (sr);
+        e.pads[0].filter = kit::F_OFF; e.pads[0].k[kit::DRIVE] = 0.0f; e.pads[0].k[kit::RESO] = 0.0f;
+        e.pads[0].k[kit::END] = 0.125f; e.pads[0].gate = false;
+        auto playLen = [&] (float tune) { e.prepare (sr); e.noteOn (0, 1.0f, tune, 0.0f); int blocks = 0; while (e.activeVoices() > 0 && blocks < 200) { run(); ++blocks; } return blocks; };
+        const int normal = playLen (0.0f), up = playLen (12.0f);
+        std::printf ("pitch: %d blocks normal, %d an octave up\n", normal, up);
+        CHECK (up < normal && up >= normal / 2 - 1, "PITCH per step: an octave up plays in half the time");
+        e.prepare (sr);
+        e.pads[0].k[kit::PAN] = 0.5f;
+        e.noteOn (0, 1.0f, 0.0f, 0.5f);
+        run();
+        float l = 0, r = 0; for (int i = 0; i < 4096; ++i) { l = std::max (l, std::abs (L[(size_t) i])); r = std::max (r, std::abs (R[(size_t) i])); }
+        CHECK (r > 0.1f && l < r * 0.05f, "PAN per step: all the way right");
+    }
+
     /* the slicer: 8 hits in 2 s -> 8 slices; the tempo: 1 bar at 120 */
     auto ons = kit::onsets (loop->buf.getReadPointer (0), loop->buf.getNumSamples(), sr, 0.5f);
     std::printf ("onsets: %d\n", (int) ons.size());

@@ -33,7 +33,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         }
         s.changed();
     };
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 6; ++i)
     {
         addAndMakeVisible (laneBtn[i]);
         laneBtn[i].textHeight = 11.0f;
@@ -109,6 +109,8 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     laneBtn[1].setTooltip ("Velocity per step: drag up and down on a step");
     laneBtn[2].setTooltip ("Chance per step: how often it plays (Elektron's trig probability)");
     laneBtn[3].setTooltip ("Length per step: short blips to long notes");
+    laneBtn[4].setTooltip ("Pan per step (D4WN KIT): the middle is the lane's own pan, up = right, down = left");
+    laneBtn[5].setTooltip ("Pitch per step (D4WN KIT): the middle is the lane's own tune, up to an octave up or down");
     steps16.setTooltip ("16 steps: one bar of 16ths");
     steps32.setTooltip ("32 steps: two bars");
     random.setTooltip ("Throw the dice on the whole pattern");
@@ -159,6 +161,7 @@ void ChannelRack::changeListenerCallback (ChangeBroadcaster*)
     for (auto* b : { &steps16, &steps32, &addCh }) b->setVisible (s.pro());
     for (auto& b : laneBtn) b.setVisible (s.pro());
     if (! s.pro()) lane = 0;
+    s.pushStepExtras();
     rebuild();
     repaint();
 }
@@ -191,7 +194,7 @@ void ChannelRack::resized()
     head.removeFromLeft (10);
     for (auto* b : { &clear, &random }) { b->setBounds (head.removeFromLeft (70)); head.removeFromLeft (4); }
     head.removeFromLeft (10);
-    for (int i = 0; i < 4; ++i) { laneBtn[i].setBounds (head.removeFromLeft (i == 1 ? 80 : 66)); head.removeFromLeft (2); }
+    for (int i = 0; i < 6; ++i) { laneBtn[i].setBounds (head.removeFromLeft (i == 1 ? 80 : i >= 4 ? 52 : 66)); head.removeFromLeft (2); }
     playlistBtn.setBounds (head.removeFromRight (84));
     head.removeFromRight (4);
     panelBtn.setBounds (head.removeFromRight (96));
@@ -351,9 +354,26 @@ void ChannelRack::paint (Graphics& g)
                 if (on)
                 {
                     const float v = laneValue (ch, st);
-                    auto bar = r.reduced (3).withTop (r.getBottom() - 3 - v * (r.getHeight() - 6));
                     g.setColour (GLOW.withAlpha (st == now ? 1.0f : 0.8f));
-                    g.fillRect (bar);
+                    if (lane >= 4)
+                    {
+                        /* pan and pitch go both ways from the middle (the lane's own setting) */
+                        auto in = r.reduced (3);
+                        const float mid = in.getCentreY(), y = in.getBottom() - v * in.getHeight();
+                        g.fillRect (in.getX(), jmin (mid, y), in.getWidth(), jmax (1.5f, std::abs (y - mid)));
+                        g.setColour (LINE_HI); g.drawHorizontalLine ((int) mid, in.getX(), in.getRight());
+                        if (lane == 5 && std::abs (v - 0.5f) > 0.01f)
+                        {
+                            g.setColour (TEXT); g.setFont (mono (9.0f));
+                            const int semis = roundToInt ((v - 0.5f) * 24.0f);
+                            g.drawText ((semis > 0 ? "+" : "") + String (semis), r.reduced (2, 1), Justification::topLeft);
+                        }
+                    }
+                    else
+                    {
+                        auto bar = r.reduced (3).withTop (r.getBottom() - 3 - v * (r.getHeight() - 6));
+                        g.fillRect (bar);
+                    }
                 }
             }
             if (st == now && ! on) { g.setColour (GLOW.withAlpha (0.22f)); g.fillRoundedRectangle (r.reduced (2), 3); }
@@ -531,6 +551,8 @@ float ChannelRack::laneValue (int ch, int st, int which) const
     {
         case 1:  return jmax (0, p.getVelocity (ch, st)) / 127.0f;
         case 2:  return p.getProbability (ch, st);
+        case 4:  return s.stepExtra (ch, st, false);
+        case 5:  return s.stepExtra (ch, st, true);
         default: return (float) jlimit (0.0, 1.0, p.getGate (ch, st) / 2.0);
     }
 }
@@ -544,6 +566,8 @@ void ChannelRack::setLaneValue (int ch, int st, int which, float v)
     {
         case 1:  p.setVelocity (ch, st, jlimit (1, 127, (int) std::round (v * 127))); break;
         case 2:  p.setProbability (ch, st, jlimit (0.05f, 1.0f, v)); break;
+        case 4:  s.setStepExtra (ch, st, false, v); break;
+        case 5:  s.setStepExtra (ch, st, true, std::round (v * 24.0f) / 24.0f); break;   /* whole semitones */
         default: p.setGate (ch, st, jlimit (0.05, 2.0, (double) v * 2.0)); break;
     }
 }

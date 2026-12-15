@@ -386,6 +386,55 @@ te::AudioTrack* Session::newDrumRack()
     return t;
 }
 
+static Array<float> extras (const ValueTree& v, const Identifier& id)
+{
+    Array<float> out;
+    for (auto& t : StringArray::fromTokens (v.getProperty (id).toString(), ",", "")) out.add (t.getFloatValue());
+    return out;
+}
+
+float Session::stepExtra (int ch, int st, bool pitch) const
+{
+    auto* c = stepClip();
+    auto* chan = c != nullptr ? c->getChannels()[ch] : nullptr;
+    if (chan == nullptr) return 0.5f;
+    auto a = extras (chan->state, pitch ? "d4wnPitch" : "d4wnPan");
+    return isPositiveAndBelow (st, a.size()) ? a[st] : 0.5f;
+}
+
+void Session::setStepExtra (int ch, int st, bool pitch, float v)
+{
+    auto* c = stepClip();
+    auto* chan = c != nullptr ? c->getChannels()[ch] : nullptr;
+    if (chan == nullptr || st < 0 || st >= 64) return;
+    auto a = extras (chan->state, pitch ? "d4wnPitch" : "d4wnPan");
+    while (a.size() <= st) a.add (0.5f);
+    a.set (st, jlimit (0.0f, 1.0f, v));
+    StringArray parts;
+    for (auto x : a) parts.add (String (x, 3));
+    chan->state.setProperty (pitch ? "d4wnPitch" : "d4wnPan", parts.joinIntoString (","), &edit->getUndoManager());
+    pushStepExtras();
+}
+
+void Session::pushStepExtras()
+{
+    /* every rack: its kit learns where the pattern sits and the pan / pitch of each step of each lane */
+    for (auto* t : tracks())
+    {
+        if (! isRack (*t)) continue;
+        KitPlugin* k = nullptr;
+        for (auto* p : t->pluginList.getPlugins()) if ((k = dynamic_cast<KitPlugin*> (p)) != nullptr) break;
+        te::StepClip* sc = nullptr;
+        for (auto* cl : t->getClips()) if ((sc = dynamic_cast<te::StepClip*> (cl)) != nullptr) break;
+        if (k == nullptr || sc == nullptr) continue;
+        auto p = sc->getPattern (0);
+        const double start = edit->tempoSequence.toBeats (sc->getPosition().getStart()).inBeats();
+        k->setStepGrid (start, p.getNoteLength().inBeats(), p.getNumNotes());
+        for (auto* chan : sc->getChannels())
+            k->setStepExtras (chan->noteNumber.get(), extras (chan->state, "d4wnPitch"), extras (chan->state, "d4wnPan"));
+    }
+}
+
 void Session::rackToChannels()
 {
     auto* rack = beatTrack();

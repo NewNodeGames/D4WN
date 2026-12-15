@@ -390,7 +390,7 @@ private:
     OwnedArray<ArtKnob> knobs;
     CapButton steps16 { "16", 41 }, steps32 { "32", 42 }, clear { "CLEAR", 43 }, random { "RANDOM", 44 }, addCh { "+ CHANNEL", 45 }, racksBtn { "RACKS", 53 };
     /* what the pads show and edit: the steps, or per step (Elektron style) velocity, chance, length */
-    CapButton laneBtn[4] { { "STEPS", 46 }, { "VELOCITY", 47 }, { "CHANCE", 48 }, { "LENGTH", 49 } };
+    CapButton laneBtn[6] { { "STEPS", 46 }, { "VELOCITY", 47 }, { "CHANCE", 48 }, { "LENGTH", 49 }, { "PAN", 54 }, { "PITCH", 55 } };
     int lane = 0;
     /* the step panel on the right (Elektron/HERZRASEN style): everything about one step, with room for knobs */
     CapButton panelBtn { "PANEL", 50 }, playlistBtn { "PLAYLIST", 51 }, clearStep { "CLEAR STEP", 52 };

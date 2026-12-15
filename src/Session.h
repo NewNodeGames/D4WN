@@ -34,6 +34,10 @@ public:
     int rackCount() const;
     te::AudioTrack* newDrumRack();                             /* another BEAT rack with its own kit and pattern (FL Studio) */
     void rackToChannels();
+    /* PAN and PITCH per step (D4WN KIT): 0..1, 0.5 = the lane's own; kept on the step channel, handed to the kit */
+    float stepExtra (int ch, int st, bool pitch) const;
+    void setStepExtra (int ch, int st, bool pitch, float v);
+    void pushStepExtras();
     /* IDEA (Ideas.cpp): "synthwave drums", "dnb bass", "house chords" -> a new rack or track with an editable part; returns its name */
     String makeIdea (const String& text, int variation);                                     /* every lane its own named track, all in a group with the rack */
     te::StepClip* stepClip() const;

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- New: PAN and PITCH lanes in the step rack (D4WN KIT) - per step, from the middle (the lane's own setting): pan left / right, pitch up to an octave up or down in semitones
 - New: IDEA in the tool bar - type "synthwave drums", "dnb bass", "house chords" or "techno melody" and get a part to start from (house, techno, synthwave, dnb, hip hop, trap, trance, edm); bass, chords and melody follow the chord lane; AGAIN makes the next variation; a line says what is typical for the genre. Free and offline
 - Fixed: a new drum rack got two kits
 - New: FOLD in the key editor (F) - only the pitches the clip uses get a row, each named
