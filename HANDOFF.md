@@ -96,3 +96,16 @@ cmake --build build -j
 - SWTD look: `theme::cap` flat two-colour buttons, ArtFader segment ladder, ArtKnob segment ring.
 - 15.12. afternoon: drum racks (`beatTrack()` = selected rack, `rackSel`, `newDrumRack`, `rackToChannels` -> group), `Session::after()` replaces te's TrackInsertPoint(t,false) (it inserts BEFORE a first track), track presets (Documents/D4WN/Track Presets/*.d4track), time machine (FILE menu, `songVersions/restoreVersion`), clip swing, key editor FOLD (F) + STEP INPUT (I, polls surface::Shared monitor), IDEA (src/Ideas.cpp, `makeIdea`; careful: Session has enum values named `drums` etc. - use Part:: names). Self-tests: racks, presets, fold, ideas.
 - Done later the same day: PAN / PITCH lanes (channel state `d4wnPan`/`d4wnPitch`, `Session::pushStepExtras` -> `KitPlugin::setStepGrid/setStepExtras`, voices get tuneOff/panOff) and TAKES (track `d4wnTakes`, clip `d4wnTake` lane, `showTakes`, `compTake`, Arrange `takeLanes/takeH/takeAt`).
+
+## 15.12. evening - MIX room, look, plugin files, fixes
+- MIX at the top is its own room (MixRoom in MixView.cpp): PRO = control room (speakers, mono/dim/swap, scope, spectrum, V0LN4, LUFS/true peak/correlation via MonitorPlugin in src/Monitor.h), A/B mix versions (edit state "D4WN_MIXAB"), channel detail; BEGINNER = simple strips. Mixer strips in fixed segments like Cubase.
+- Look: glowing light-pipe faders/meters, per-lamp variance + dust (theme lampLevel/lampTint/dust), neon breathing + rare flicker (NeonClock), boot curtain, mastering scan log. Rain, haze and Easter eggs were rejected - do not bring back.
+- Plugin files: FILE > Open a plugin file, or drag .vst3/.dll/.clap onto arrange/main view (Session::usePluginFiles). Plugin dialog: folders per maker.
+- te EditLimits: master plugins raised to 32 (Main.cpp EngineBehaviour) - default 4 silently dropped plugins.
+- Windows start crash fixed (neon asked hidden buttons; master strip mute/solo had no track). CI now starts D4WN.exe on Windows (D4WN_SMOKE) and fails on a crash; crash.txt in Documents/D4WN; PDB artifact for symbols.
+- BEAT from TRACK fixed; IDEA writes onto the selected instrument track (AGAIN swaps only that clip, Session::ideaClip); clips drag up/down onto other tracks.
+
+### Next
+1. Tom tests the latest Windows build (D4WN actions, newest run).
+2. Homepage proposal (draft PR #151, branch d4wn-release): "home for the synths" band + section after the plugins - waiting for Tom's yes/no.
+3. Release 1.0.0 only after Tom's test and OK.
