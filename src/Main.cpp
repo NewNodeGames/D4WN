@@ -5,6 +5,7 @@
 #include "ui/PluginWindow.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
+#include "Monitor.h"
 #include "KitPlugin.h"
 #include "Surface.h"
 #include "BinaryData.h"
@@ -49,6 +50,7 @@ public:
         engine->getPluginManager().createBuiltInType<PumpPlugin>();
         engine->getPluginManager().createBuiltInType<KitPlugin>();
         engine->getPluginManager().createBuiltInType<ReferencePlugin>();
+        engine->getPluginManager().createBuiltInType<MonitorPlugin>();
         auto args = StringArray::fromTokens (cmd, true);
         if (args[0] == "--appicon")   /* the program icon (resources/d4wn-icon.png): the sun of the logo on a dark tile */
         {
@@ -391,6 +393,21 @@ private:
                 }
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
             for (int i = 0; i < 8; ++i) if (args.contains ("tab" + String (i))) v.lowerZone (i);
+            if (args.contains ("abmix"))
+                if (auto* t1 = v.session.tracks()[1])
+                {
+                    auto* vol = t1->getVolumePlugin();
+                    vol->setVolumeDb (-6.0f);
+                    v.session.selectMixVersion (1);             /* B starts as a copy of A */
+                    vol->setVolumeDb (-12.0f); t1->setMute (true);
+                    v.session.selectMixVersion (0);
+                    const float a = vol->getVolumeDb(); const bool am = t1->isMuted (false);
+                    v.session.selectMixVersion (1);
+                    const float b = vol->getVolumeDb(); const bool bm = t1->isMuted (false);
+                    std::printf ("abmix: A %.1f dB %s, B %.1f dB %s\n", a, am ? "muted" : "on", b, bm ? "muted" : "on");
+                    if (std::abs (a + 6.0f) > 0.05f || std::abs (b + 12.0f) > 0.05f || am || ! bm) { std::printf ("abmix FAILED\n"); ++selfTestFails; }
+                }
+            if (args.contains ("novice")) { v.session.setMode (Session::Mode::beginner); v.applyMode(); v.setView (args[2].getIntValue()); }
             if (args.contains ("plugdlg"))
             {
                 auto& kl = v.session.engine.getPluginManager().knownPluginList;

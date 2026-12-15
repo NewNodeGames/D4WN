@@ -507,6 +507,33 @@ private:
     void changeListenerCallback (ChangeBroadcaster*) override;
 };
 
+/* ----------------------------------------------------------------------------- MIX ROOM --- */
+/* MIX at the top: a room of its own for mixing and mastering. PRO: the channel in detail on the left, the big mixer
+   with the song's parts above it, the CONTROL ROOM on the right (what you hear, on which speakers, A/B versions of the
+   mix, loudness, true peak, correlation, spectrum). BEGINNER: the mixer and a simple panel (target, traffic light,
+   mono check, reference). The mixer itself is the same one as in the lower zone - it moves in here. */
+class MixRoom : public Component, private ChangeListener, private Timer
+{
+public:
+    MixRoom (Session&, Host&);
+    ~MixRoom() override;
+    void hold (MixView&);           /* the mixer moves in */
+    void paint (Graphics&) override;
+    void resized() override;
+    void mouseDown (const MouseEvent&) override;
+    void visibilityChanged() override;
+private:
+    Session& s;
+    Host& host;
+    MixView* mixer = nullptr;
+    std::unique_ptr<Component> detail, room, simple;
+    bool shownPro = true;
+    void changeListenerCallback (ChangeBroadcaster*) override;
+    void timerCallback() override;
+    Rectangle<int> songBar() const;
+    Array<std::pair<Rectangle<float>, te::Clip*>> parts;
+};
+
 /* -------------------------------------------------------------------------------- RIG --- */
 class RigView : public Component, private ChangeListener
 {
@@ -840,6 +867,7 @@ private:
     BeatView beat;
     TrackView track;
     MixView mix;
+    MixRoom mixRoom { session, *this };
     RigView rig;
     LiveView live;
     /* the frame: INSPECTOR left, DEVICES at the bottom - they stay while the view in the middle changes */

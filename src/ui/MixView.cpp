@@ -237,6 +237,16 @@ public:
         amount.setTooltip ("How much it compresses (make-up gain follows)");
         if (t != nullptr) { const Colour c = s.colourOf (*t); eq.light = c; fader.light = c; pan.light = c; amount.light = c; }
         keepTrack = t;
+        /* BEGINNER: a plain channel - a long fader, pan, mute/solo, the name. The rest waits for PRO */
+        simple = ! compact && ! s.pro();
+        if (simple)
+        {
+            for (Component* c : { (Component*) &eq, (Component*) &amount, (Component*) &compOn, (Component*) &compType,
+                                  (Component*) &gateOn, (Component*) &gateThr, (Component*) &pumpOn, (Component*) &pumpDepth })
+                c->setVisible (false);
+            sends.clear();
+            numSlots = 0;
+        }
         attach();
     }
 
@@ -283,7 +293,8 @@ public:
         r.removeFromTop (topH());
         r.removeFromBottom (nameH());
         r.removeFromBottom (24);                                      /* readouts */
-        const int faderH = jlimit (compact ? 120 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
+        const int faderH = simple ? jlimit (170, 460, (int) ((float) getHeight() * 0.62f))
+                                  : jlimit (compact ? 120 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
         fader.setBounds (r.removeFromBottom (faderH).withTrimmedRight (compact ? 14 : 20));
         r.removeFromBottom (4);
         auto ms = r.removeFromBottom (24);
@@ -302,7 +313,7 @@ public:
             sends[1]->setBounds (sr.withTrimmedTop (12));
             r.removeFromBottom (4);
         }
-        if (! compact)
+        if (! compact && ! simple)
         {
             const int extra = (gateOn.isVisible() ? 36 : 0) + (pumpOn.isVisible() ? 36 : 0);
             const int eqH = jlimit (62, 130, r.getHeight() - (5 + 44 + 6 + extra + 4 * slotH));
@@ -575,6 +586,7 @@ private:
 
     int topH() const { return t == nullptr && ! compact ? 22 : 8; }
     int numSlots = 5, slotTop = 120;
+    bool simple = false;
     int slots() const { return s.pro() ? numSlots : jmin (1, numSlots); }
     int nameH() const { return compact ? 22 : 28; }
     static float dbToNorm (float db) { return jlimit (0.0f, 1.0f, te::decibelsToVolumeFaderPosition (db)); }
@@ -925,4 +937,574 @@ void MixView::paint (Graphics& g)
     g.fillAll (BG);
     auto free = getLocalBounds().toFloat().withTrimmedRight (compact ? 96.0f : 154.0f).withTrimmedLeft ((float) ((strips.size() + vcaStrips.size()) * stripW() + groupStrips.size() * (jmax (stripW(), 104) + 6) + 16));
     if (! compact && free.getWidth() > 200) makerTag (g, free.removeFromBottom (36).reduced (16, 8));
+}
+
+/* ============================================================================== MIX ROOM === */
+#include "../Monitor.h"
+
+namespace
+{
+MonitorPlugin* findMonitor (Session& s)
+{
+    for (auto* p : s.edit->getMasterPluginList()) if (auto* m = dynamic_cast<MonitorPlugin*> (p)) return m;
+    return nullptr;
+}
+
+void label (Graphics& g, const String& t, Rectangle<int> r)
+{
+    print (g, t, r.toFloat(), Justification::centredLeft, 10.0f, DIM);
+}
+
+/* ---- the channel in detail: big EQ, compressor, inserts, sends (the selected track, or the master) ---- */
+struct ChannelDetail : Component, private ChangeListener
+{
+    ChannelDetail (Session& se, Host& h) : s (se), host (h), amount (44.0f, 911), sendA (40.0f, 912), sendB (40.0f, 913)
+    {
+        for (auto* b : { &compOn, &compType, &addFx }) { addAndMakeVisible (b); b->textHeight = 10.5f; }
+        for (auto* k : { &amount, &sendA, &sendB }) addAndMakeVisible (k);
+        compOn.isOn = [this] { auto* c = s.compOf (t); return c != nullptr && c->isEnabled(); };
+        compOn.onClick = [this] { if (auto* c = s.compOf (t)) c->setEnabled (! c->isEnabled()); };
+        compType.onClick = [this] {
+            PopupMenu m;
+            for (int i = 0; i < Session::numCompTypes; ++i)
+                m.addItem (Session::compTypeName (i), true, false, [this, i] { if (auto* c = s.compOf (t)) { Session::setComp (*c, i, Session::compAmount (*c)); c->setEnabled (true); repaint(); } });
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (compType));
+        };
+        compType.setTooltip ("Compressor character: GLUE, DRUMS, SYNTH, VOX/GTR");
+        amount.get = [this] { auto* c = s.compOf (t); return c != nullptr ? Session::compAmount (*c) : 0.0f; };
+        amount.set = [this] (float v) { if (auto* c = s.compOf (t)) { Session::setComp (*c, Session::compType (*c), v); if (! c->isEnabled() && v > 0.02f) c->setEnabled (true); } };
+        amount.text = [this] { return String (roundToInt (amount.get() * 100)) + "%"; };
+        amount.resetTo = 0.3f;
+        amount.setTooltip ("How much it compresses (make-up gain follows)");
+        int b = 0;
+        for (auto* k : { &sendA, &sendB })
+        {
+            k->get = [this, b] { return t != nullptr ? s.sendLevel (*t, b) : 0.0f; };
+            k->set = [this, b] (float v) { if (t != nullptr) s.setSendLevel (*t, b, v); };
+            k->text = [k] { return String (roundToInt (k->get() * 100)); };
+            k->resetTo = 0.0f;
+            k->light = b == 0 ? Colour (0xff8b5cff) : Colour (0xffffb020);
+            ++b;
+        }
+        addFx.onClick = [this] { if (auto* tr = track()) host.showEffectMenu ([this, tr] (const PluginDescription& d) { s.addEffect (*tr, d); }); };
+        addFx.setTooltip ("Add an effect to this channel");
+        s.addChangeListener (this);
+        refresh();
+    }
+    ~ChannelDetail() override { s.removeChangeListener (this); }
+
+    te::Track* track() const { return t != nullptr ? (te::Track*) t : (te::Track*) s.edit->getMasterTrack(); }
+    te::PluginList* list() const { return t != nullptr ? &t->pluginList : &s.edit->getMasterPluginList(); }
+    Array<te::Plugin*> effects() const
+    {
+        Array<te::Plugin*> out;
+        if (auto* l = list())
+            for (auto* p : *l)
+                if (! Session::isHiddenPlugin (*p) && dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr)
+                    out.add (p);
+        return out;
+    }
+
+    void changeListenerCallback (ChangeBroadcaster*) override { refresh(); }
+    void refresh()
+    {
+        auto* now = s.selectedTrack();
+        if (now != t || eq == nullptr)
+        {
+            t = now;
+            eq = std::make_unique<EqDisplay> (s, t);
+            addAndMakeVisible (*eq);
+            const Colour c = t != nullptr ? s.colourOf (*t) : GLOW;
+            eq->light = c; amount.light = c;
+            sendA.setVisible (t != nullptr); sendB.setVisible (t != nullptr);
+            resized();
+        }
+        if (effects().size() != shownFx) { shownFx = effects().size(); resized(); }
+        compType.text = s.compOf (t) != nullptr ? String (Session::compTypeName (Session::compType (*s.compOf (t)))) : String ("-");
+        repaint();
+        for (auto* c : getChildren()) c->repaint();
+    }
+
+    Rectangle<int> insertArea;
+    Rectangle<int> row (int i) const { return insertArea.withHeight (24).translated (0, i * 26); }
+
+    void paint (Graphics& g) override
+    {
+        g.fillAll (Colour (0xff0c0d10));
+        g.setColour (Colour (0x14ffffff));
+        g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
+        auto r = getLocalBounds().reduced (14, 10);
+        const Colour c = t != nullptr ? s.colourOf (*t) : GLOW;
+        g.setColour (c); g.fillRect (r.getX(), r.getY() + 3, 4, 22);
+        print (g, t != nullptr ? t->getName().toUpperCase() : String ("MASTER"), r.removeFromTop (28).withTrimmedLeft (12).toFloat(), Justification::centredLeft, 17.0f, TEXT);
+        print (g, "click a channel's name in the mixer to show it here", r.removeFromTop (14).withTrimmedLeft (12).toFloat(), Justification::centredLeft, 9.5f, DIM);
+        label (g, "EQ   drag the points", eq->getBounds().translated (0, -16).withHeight (14));
+        label (g, "COMPRESSOR", compOn.getBounds().translated (0, -16).withHeight (14));
+        label (g, "INSERTS", insertArea.translated (0, -16).withHeight (14));
+        auto fx = effects();
+        for (int i = 0; i < fx.size() && row (i).getBottom() <= insertArea.getBottom(); ++i)
+        {
+            auto rr = row (i).toFloat();
+            g.setColour (Colour (0xff15171b)); g.fillRect (rr);
+            const bool on = fx[i]->isEnabled();
+            g.setColour (on ? c : Colour (0x33ffffff)); g.fillEllipse (rr.getX() + 8, rr.getCentreY() - 4, 8, 8);
+            print (g, fx[i]->getName(), rr.withTrimmedLeft (24), Justification::centredLeft, 11.0f, on ? TEXT : DIM);
+        }
+        if (fx.isEmpty()) print (g, "no effects yet", row (0).toFloat(), Justification::centredLeft, 10.5f, DIM);
+        if (sendA.isVisible())
+        {
+            label (g, "SENDS", sendA.getBounds().translated (0, -30).withHeight (14).withWidth (80));
+            print (g, "REVERB", sendA.getBounds().translated (0, sendA.getHeight()).withHeight (14).toFloat(), Justification::centred, 9.5f, DIM);
+            print (g, "DELAY", sendB.getBounds().translated (0, sendB.getHeight()).withHeight (14).toFloat(), Justification::centred, 9.5f, DIM);
+        }
+    }
+
+    void resized() override
+    {
+        /* top down: EQ, compressor, sends, then the inserts take what is left */
+        auto r = getLocalBounds().reduced (14, 10);
+        r.removeFromTop (42 + 22);
+        if (eq != nullptr) eq->setBounds (r.removeFromTop (jlimit (120, 220, getHeight() / 4)));
+        r.removeFromTop (26);
+        auto cr = r.removeFromTop (48);
+        auto btns = cr.removeFromLeft (110);
+        compOn.setBounds (btns.removeFromTop (22));
+        btns.removeFromTop (4);
+        compType.setBounds (btns);
+        cr.removeFromLeft (14);
+        amount.setBounds (cr.removeFromLeft (48));
+        if (sendA.isVisible())
+        {
+            r.removeFromTop (30);
+            auto sends = r.removeFromTop (44);
+            sendA.setBounds (sends.removeFromLeft (56));
+            sends.removeFromLeft (14);
+            sendB.setBounds (sends.removeFromLeft (56));
+            r.removeFromTop (16);
+        }
+        r.removeFromTop (26);
+        const int rows = jmax (1, effects().size());
+        insertArea = r.withHeight (jmin (r.getHeight() - 32, rows * 26));
+        addFx.setBounds (r.getX(), insertArea.getBottom() + 4, 120, 26);
+    }
+
+    void mouseDown (const MouseEvent& e) override
+    {
+        auto fx = effects();
+        for (int i = 0; i < fx.size(); ++i)
+            if (row (i).contains (e.getPosition()))
+            {
+                te::Plugin::Ptr p (fx[i]);
+                if (e.x < row (i).getX() + 22) { p->setEnabled (! p->isEnabled()); repaint(); return; }
+                if (! e.mods.isPopupMenu()) { openPluginWindow (*p); return; }
+                PopupMenu m;
+                m.addItem ("Open", [p] { openPluginWindow (*p); });
+                m.addItem ("Bypass", true, ! p->isEnabled(), [this, p] { p->setEnabled (! p->isEnabled()); repaint(); });
+                m.addSeparator();
+                m.addItem ("Remove", [this, p] { p->deleteFromParent(); s.changed(); });
+                m.showMenuAsync ({});
+                return;
+            }
+    }
+
+    Session& s;
+    Host& host;
+    te::AudioTrack* t = nullptr;
+    std::unique_ptr<EqDisplay> eq;
+    int shownFx = -1;
+    CapButton compOn { "COMP", 921 }, compType { "GLUE", 922 }, addFx { "+ INSERT", 923 };
+    ArtKnob amount, sendA, sendB;
+};
+
+/* ---- CONTROL ROOM: what you hear, where, which mix; the meters ---- */
+struct ControlRoom : Component, private Timer
+{
+    explicit ControlRoom (Session& se) : s (se)
+    {
+        const char* srcNames[] = { "MIX", "REFERENCE" };
+        for (int i = 0; i < 2; ++i)
+        {
+            auto* b = src.add (new CapButton (srcNames[i], (uint32) (930 + i)));
+            b->isOn = [this, i] { auto* r = refPlug(); return (r != nullptr && r->listenRef.load()) == (i == 1); };
+            b->onClick = [this, i] {
+                if (i == 1 && (refPlug() == nullptr || ! refPlug()->loaded())) { loadRef(); return; }
+                if (auto* r = s.reference()) r->listenRef = i == 1;
+                repaintAll();
+            };
+        }
+        src[1]->setTooltip ("A finished song you like, at the same loudness as your mix (right-click: another song)");
+        src[1]->onRightClick = [this] { loadRef(); };
+        for (int v = 0; v < 2; ++v)
+        {
+            auto* b = ab.add (new CapButton (v == 0 ? "A" : "B", (uint32) (935 + v)));
+            b->isOn = [this, v] { return s.mixVersion() == v; };
+            b->onClick = [this, v] { s.selectMixVersion (v); repaintAll(); };
+            b->setTooltip ("Mix version " + String (v == 0 ? "A" : "B") + ": faders, pan, sends, effects on/off, EQ and compressor - switch and compare");
+        }
+        copy.onClick = [this] { s.copyMixVersion(); s.say ("This mix copied onto " + String (s.mixVersion() == 0 ? "B" : "A")); repaintAll(); };
+        copy.setTooltip ("Copy the version you hear onto the other one");
+        const char* spk[] = { "MAIN", "ALT", "PHONES" };
+        for (int i = 0; i < 3; ++i)
+        {
+            auto* b = speakers.add (new CapButton (spk[i], (uint32) (940 + i)));
+            b->isOn = [this, i] { return s.speakerSet() == i; };
+            b->onClick = [this, i] { if (! s.selectSpeakers (i)) speakerMenu (i); repaintAll(); };
+            b->onRightClick = [this, i] { speakerMenu (i); };
+            b->setTooltip ("Listen on these speakers (right-click: which output, and its level)");
+        }
+        const char* chk[] = { "MONO", "DIM", "L <> R", "PHASE R" };
+        const char* tips[] = { "Both sides summed: does the mix still work in mono (club, phone)?", "20 dB quieter, for talking",
+                               "Left and right swapped: is something lopsided?", "Right side upside down: shows what cancels in mono" };
+        for (int i = 0; i < 4; ++i)
+        {
+            auto* b = checks.add (new CapButton (chk[i], (uint32) (950 + i)));
+            b->isOn = [this, i] { auto* m = findMonitor (s); return m != nullptr && flag (*m, i).load(); };
+            b->onClick = [this, i] { if (auto* m = s.monitor()) flag (*m, i) = ! flag (*m, i).load(); repaintAll(); };
+            b->light = i == 0 ? GLOW : WARN;
+            b->setTooltip (tips[i]);
+        }
+        resetBtn.onClick = [this] { if (auto* m = findMonitor (s)) m->resetMeters(); };
+        resetBtn.setTooltip ("Start measuring the loudness again (also when you play from the start)");
+        for (auto* b : src) addAndMakeVisible (b);
+        for (auto* b : ab) addAndMakeVisible (b);
+        for (auto* b : speakers) addAndMakeVisible (b);
+        for (auto* b : checks) addAndMakeVisible (b);
+        for (auto* b : { &copy, &resetBtn }) addAndMakeVisible (b);
+        for (auto* c : getChildren()) if (auto* b = dynamic_cast<CapButton*> (c)) b->textHeight = 10.5f;
+        startTimerHz (20);
+    }
+    static std::atomic<bool>& flag (MonitorPlugin& m, int i) { std::atomic<bool>* f[] = { &m.mono, &m.dim, &m.swap, &m.flip }; return *f[i]; }
+    ReferencePlugin* refPlug() const
+    {
+        for (auto* p : s.edit->getMasterPluginList()) if (auto* r = dynamic_cast<ReferencePlugin*> (p)) return r;
+        return nullptr;
+    }
+    void repaintAll() { repaint(); for (auto* c : getChildren()) c->repaint(); }
+
+    void loadRef()
+    {
+        chooser = std::make_unique<FileChooser> ("A reference song", File(), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+        chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc) {
+            auto f = fc.getResult();
+            if (! f.existsAsFile()) return;
+            if (auto* r = s.reference()) if (r->load (f)) { r->listenRef = true; s.say ("REFERENCE: " + r->name); }
+            repaintAll();
+        });
+    }
+
+    void speakerMenu (int set)
+    {
+        PopupMenu m, trim;
+        m.addSectionHeader (String ("MAIN|ALT|PHONES").upToFirstOccurrenceOf ("|", false, false) == "" ? "" : StringArray { "MAIN", "ALT", "PHONES" }[set] + String (": output"));
+        const auto cur = s.speakerOutput (set);
+        for (auto& o : s.outputNames())
+        {
+            const auto id = o.upToFirstOccurrenceOf ("|", false, false), name = o.fromFirstOccurrenceOf ("|", false, false);
+            m.addItem (name, true, id == cur, [this, set, id] { s.setSpeakerOutput (set, id); s.selectSpeakers (set); repaintAll(); });
+        }
+        if (s.outputNames().isEmpty()) m.addItem ("No outputs: SETUP > Audio and MIDI", false, false, {});
+        for (float db : { -12.0f, -9.0f, -6.0f, -3.0f, 0.0f, 3.0f, 6.0f })
+            trim.addItem ((db > 0 ? "+" : "") + String ((int) db) + " dB", true, std::abs (s.speakerTrim (set) - db) < 0.1f, [this, set, db] { s.setSpeakerTrim (set, db); repaintAll(); });
+        m.addSeparator();
+        m.addSubMenu ("Level of these speakers", trim);
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (speakers[set]));
+    }
+
+    void timerCallback() override
+    {
+        if (! isShowing()) return;
+        auto& tr = s.edit->getTransport();
+        const bool playing = tr.isPlaying();
+        if (playing && ! wasPlaying && tr.getPosition().inSeconds() < 0.2)
+            if (auto* m = findMonitor (s)) m->resetMeters();
+        wasPlaying = playing;
+        if (auto* m = findMonitor (s))
+        {
+            m->spectrum (spec, numBands);
+            for (int b = 0; b < numBands; ++b) shownSpec[b] = spec[b] > shownSpec[b] ? spec[b] : shownSpec[b] * 0.86f + spec[b] * 0.14f;
+            mom = m->loud.momentary; st = m->loud.shortTerm; integ = m->loud.integrated(); tp = m->truePeakDb; corr = m->correlation;
+        }
+        repaint (meterArea);
+    }
+
+    void paint (Graphics& g) override
+    {
+        g.fillAll (Colour (0xff0c0d10));
+        g.setColour (Colour (0x14ffffff));
+        g.drawVerticalLine (0, 0, (float) getHeight());
+        auto r = getLocalBounds().reduced (14, 10);
+        print (g, "CONTROL ROOM", r.removeFromTop (28).toFloat(), Justification::centredLeft, 17.0f, TEXT);
+        label (g, "LISTEN TO", src[0]->getBounds().translated (0, -16).withHeight (14).withWidth (200));
+        if (auto* rp = refPlug(); rp != nullptr && rp->loaded()) print (g, rp->name, src[1]->getBounds().translated (0, 26).withHeight (12).toFloat(), Justification::centredLeft, 9.0f, DIM);
+        label (g, "MIX VERSION", ab[0]->getBounds().translated (0, -16).withHeight (14).withWidth (200));
+        label (g, "SPEAKERS   right-click: output", speakers[0]->getBounds().translated (0, -16).withHeight (14).withWidth (260));
+        auto outs = s.outputNames();
+        for (int i = 0; i < 3; ++i)
+        {
+            String n = "not set";
+            for (auto& o : outs) if (o.upToFirstOccurrenceOf ("|", false, false) == s.speakerOutput (i)) n = o.fromFirstOccurrenceOf ("|", false, false);
+            const float trimDb = s.speakerTrim (i);
+            print (g, n + (std::abs (trimDb) > 0.05f ? "  " + String (trimDb, 0) + " dB" : String()), speakers[i]->getBounds().translated (0, 26).withHeight (12).toFloat(), Justification::centred, 8.5f, DIM);
+        }
+        label (g, "CHECK", checks[0]->getBounds().translated (0, -16).withHeight (14));
+        paintMeters (g);
+    }
+
+    void paintMeters (Graphics& g)
+    {
+        auto r = meterArea.toFloat();
+        label (g, "LOUDNESS (LUFS)", meterArea.withHeight (14).withWidth (200));
+        r.removeFromTop (18);
+        auto num = [&] (const String& name, float v, Rectangle<float> cell, Colour c)
+        {
+            g.setColour (Colour (0xff15171b)); g.fillRect (cell);
+            print (g, v <= -69.5f ? String ("--") : String (v, 1), cell.withTrimmedBottom (14), Justification::centred, 19.0f, c);
+            print (g, name, cell.removeFromBottom (16), Justification::centred, 8.5f, DIM);
+        };
+        auto row1 = r.removeFromTop (54);
+        const float cw = (row1.getWidth() - 12) / 3;
+        num ("MOMENTARY", mom, row1.removeFromLeft (cw), TEXT); row1.removeFromLeft (6);
+        num ("SHORT-TERM", st, row1.removeFromLeft (cw), TEXT); row1.removeFromLeft (6);
+        num ("INTEGRATED", integ, row1, GLOW);
+        r.removeFromTop (6);
+        auto row2 = r.removeFromTop (54);
+        const float half = (row2.getWidth() - 6) / 2;
+        num ("TRUE PEAK dBTP", tp, row2.removeFromLeft (half), tp > -1.0f ? WARN : TEXT);
+        row2.removeFromLeft (6);
+        /* correlation: -1 (cancels in mono) ... +1 (mono) */
+        {
+            auto cell = row2;
+            g.setColour (Colour (0xff15171b)); g.fillRect (cell);
+            print (g, "CORRELATION", cell.removeFromBottom (16), Justification::centred, 8.5f, DIM);
+            auto bar = cell.reduced (10, 0).withSizeKeepingCentre (cell.getWidth() - 20, 8);
+            g.setColour (Colour (0x22ffffff)); g.fillRect (bar);
+            g.setColour (Colour (0x44ffffff)); g.fillRect (bar.getCentreX() - 0.5f, bar.getY() - 4, 1.0f, bar.getHeight() + 8);
+            const float x = bar.getX() + (corr + 1.0f) * 0.5f * bar.getWidth();
+            g.setColour (corr < 0 ? WARN : GLOW);
+            g.fillRect (jmin (x, bar.getCentreX()), bar.getY(), std::abs (x - bar.getCentreX()), bar.getHeight());
+            print (g, String (corr, 2), cell.withTrimmedTop (2).withHeight (12), Justification::centredRight, 9.0f, DIM);
+        }
+        r.removeFromTop (22);
+        label (g, "SPECTRUM", Rectangle<float> (r.getX(), r.getY() - 16, 120, 14).toNearestInt());
+        auto sp = r;
+        g.setColour (Colour (0xff050607)); g.fillRect (sp);
+        for (float f : { 100.0f, 1000.0f, 10000.0f })
+        {
+            const float x = sp.getX() + sp.getWidth() * (float) (std::log (f / 20.0) / std::log (1000.0));
+            g.setColour (Colour (0x14ffffff));
+            g.drawVerticalLine ((int) x, sp.getY(), sp.getBottom());
+            print (g, f >= 1000 ? String ((int) (f / 1000)) + "k" : String ((int) f), Rectangle<float> (x + 2, sp.getBottom() - 12, 30, 12), Justification::centredLeft, 8.0f, DIM);
+        }
+        const float bw = sp.getWidth() / numBands;
+        for (int b = 0; b < numBands; ++b)
+        {
+            const float h = shownSpec[b] * (sp.getHeight() - 4);
+            g.setColour (GLOW.withAlpha (0.25f + 0.6f * shownSpec[b]));
+            g.fillRect (sp.getX() + b * bw + 0.5f, sp.getBottom() - h, jmax (1.0f, bw - 1.0f), h);
+        }
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (14, 10);
+        r.removeFromTop (28 + 22);
+        auto row = [&] (OwnedArray<CapButton>& bs, int h, int extra) {
+            auto x = r.removeFromTop (h);
+            const int w = (x.getWidth() - 6 * (bs.size() - 1)) / bs.size();
+            for (auto* b : bs) { b->setBounds (x.removeFromLeft (w)); x.removeFromLeft (6); }
+            r.removeFromTop (extra);
+        };
+        row (src, 26, 16 + 22);
+        {
+            auto x = r.removeFromTop (26);
+            ab[0]->setBounds (x.removeFromLeft (54)); x.removeFromLeft (6);
+            ab[1]->setBounds (x.removeFromLeft (54)); x.removeFromLeft (12);
+            copy.setBounds (x.removeFromLeft (jmin (140, x.getWidth())));
+            r.removeFromTop (38);
+        }
+        row (speakers, 26, 16 + 22);
+        row (checks, 26, 22);
+        auto m = r.withHeight (jmin (r.getHeight(), 18 + 54 + 6 + 54 + 22 + 220));
+        resetBtn.setBounds (m.getRight() - 64, m.getY() - 2, 64, 18);
+        meterArea = m;
+    }
+
+    Session& s;
+    OwnedArray<CapButton> src, ab, speakers, checks;
+    CapButton copy { "COPY TO OTHER", 938 }, resetBtn { "RESET", 939 };
+    std::unique_ptr<FileChooser> chooser;
+    Rectangle<int> meterArea;
+    static constexpr int numBands = 72;
+    float spec[numBands] {}, shownSpec[numBands] {};
+    float mom = -70, st = -70, integ = -70, tp = -70, corr = 1;
+    bool wasPlaying = false;
+};
+
+/* ---- BEGINNER: one target, a traffic light, mono check, a reference, mastering in one click ---- */
+struct SimpleRoom : Component, private Timer
+{
+    SimpleRoom (Session& se, std::function<void()> onMaster) : s (se), openMaster (std::move (onMaster))
+    {
+        const char* names[] = { "SPOTIFY", "YOUTUBE", "CLUB" };
+        for (int i = 0; i < 3; ++i)
+        {
+            auto* b = targets.add (new CapButton (names[i], (uint32) (960 + i)));
+            b->isOn = [this, i] { return target == i; };
+            b->onClick = [this, i] { target = i; repaintAll(); };
+            addAndMakeVisible (b);
+        }
+        mono.isOn = [this] { auto* m = findMonitor (s); return m != nullptr && m->mono.load(); };
+        mono.onClick = [this] { if (auto* m = s.monitor()) m->mono = ! m->mono.load(); repaintAll(); };
+        mono.setTooltip ("Does the song still sound good in mono (phone, club)?");
+        ref.isOn = [this] { for (auto* p : s.edit->getMasterPluginList()) if (auto* r = dynamic_cast<ReferencePlugin*> (p)) return r->listenRef.load(); return false; };
+        ref.onClick = [this] {
+            auto* r = s.reference();
+            if (r != nullptr && r->loaded()) { r->listenRef = ! r->listenRef.load(); repaintAll(); return; }
+            chooser = std::make_unique<FileChooser> ("A song you like", File(), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+            chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc) {
+                if (auto* rp = s.reference(); rp != nullptr && rp->load (fc.getResult())) rp->listenRef = true;
+                repaintAll();
+            });
+        };
+        ref.setTooltip ("Compare with a song you like - at the same loudness");
+        master.onClick = [this] { if (openMaster) openMaster(); };
+        master.setTooltip ("MASTERING: D4WN listens to your song and sets everything for the target");
+        for (auto* b : { &mono, &ref, &master }) addAndMakeVisible (b);
+        for (auto* c : getChildren()) if (auto* b = dynamic_cast<CapButton*> (c)) b->textHeight = 11.5f;
+        startTimerHz (10);
+    }
+    float targetLufs() const { return target == 2 ? -9.0f : -14.0f; }
+    void repaintAll() { repaint(); for (auto* c : getChildren()) c->repaint(); }
+    void timerCallback() override
+    {
+        if (! isShowing()) return;
+        if (auto* m = findMonitor (s)) loud = m->loud.shortTerm;
+        repaint (lightArea);
+    }
+    void paint (Graphics& g) override
+    {
+        g.fillAll (Colour (0xff0c0d10));
+        g.setColour (Colour (0x14ffffff));
+        g.drawVerticalLine (0, 0, (float) getHeight());
+        auto r = getLocalBounds().reduced (16, 12);
+        print (g, "FINISH THE SONG", r.removeFromTop (30).toFloat(), Justification::centredLeft, 18.0f, TEXT);
+        print (g, "1  Where will people hear it?", targets[0]->getBounds().translated (0, -22).withHeight (18).withWidth (260).toFloat(), Justification::centredLeft, 11.5f, TEXT);
+        print (g, "2  Play the loudest part", lightArea.translated (0, -22).withHeight (18).toFloat(), Justification::centredLeft, 11.5f, TEXT);
+        /* the traffic light */
+        auto l = lightArea.toFloat();
+        const bool silent = loud < -60.0f;
+        const float diff = loud - targetLufs();
+        const int state = silent ? -1 : diff < -3.0f ? 0 : diff > 1.0f ? 2 : 1;
+        const Colour cols[] = { Colour (0xffffb020), GLOW, Colour (0xffff4a4a) };
+        const char* words[] = { "TOO QUIET", "GOOD", "TOO LOUD" };
+        for (int i = 0; i < 3; ++i)
+        {
+            auto c = l.removeFromLeft (l.getWidth() / (3 - i)).reduced (4, 0);
+            g.setColour (i == state ? cols[i].withAlpha (0.85f) : Colour (0xff15171b));
+            g.fillRoundedRectangle (c, 6);
+            print (g, words[i], c, Justification::centred, 12.0f, i == state ? Colour (0xff050607) : DIM);
+        }
+        print (g, silent ? String ("nothing playing") : String (loud, 1) + " LUFS - the target is " + String ((int) targetLufs()),
+               lightArea.translated (0, lightArea.getHeight() + 4).withHeight (16).toFloat(), Justification::centredLeft, 10.0f, DIM);
+        print (g, "3  Check it", mono.getBounds().translated (0, -22).withHeight (18).withWidth (260).toFloat(), Justification::centredLeft, 11.5f, TEXT);
+        print (g, "4  Make it shine", master.getBounds().translated (0, -22).withHeight (18).withWidth (260).toFloat(), Justification::centredLeft, 11.5f, TEXT);
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (16, 12);
+        r.removeFromTop (30 + 30);
+        auto t = r.removeFromTop (32);
+        const int w = (t.getWidth() - 12) / 3;
+        for (auto* b : targets) { b->setBounds (t.removeFromLeft (w)); t.removeFromLeft (6); }
+        r.removeFromTop (34);
+        lightArea = r.removeFromTop (46);
+        r.removeFromTop (54);
+        auto c = r.removeFromTop (32);
+        mono.setBounds (c.removeFromLeft ((c.getWidth() - 6) / 2)); c.removeFromLeft (6); ref.setBounds (c);
+        r.removeFromTop (34);
+        master.setBounds (r.removeFromTop (40));
+    }
+    Session& s;
+    std::function<void()> openMaster;
+    OwnedArray<CapButton> targets;
+    CapButton mono { "MONO CHECK", 970 }, ref { "MY FAVOURITE SONG", 971 }, master { "MASTER IT", 972 };
+    std::unique_ptr<FileChooser> chooser;
+    Rectangle<int> lightArea;
+    int target = 0;
+    float loud = -70.0f;
+};
+}
+
+MixRoom::MixRoom (Session& se, Host& h) : s (se), host (h)
+{
+    detail = std::make_unique<ChannelDetail> (s, host);
+    room = std::make_unique<ControlRoom> (s);
+    simple = std::make_unique<SimpleRoom> (s, [this] { if (mixer != nullptr) mixer->openMastering (true); });
+    for (auto* c : { detail.get(), room.get(), simple.get() }) addChildComponent (c);
+    s.addChangeListener (this);
+    startTimerHz (10);
+}
+MixRoom::~MixRoom() { s.removeChangeListener (this); }
+
+void MixRoom::hold (MixView& m) { mixer = &m; addAndMakeVisible (m); resized(); }
+void MixRoom::visibilityChanged() { if (isVisible()) { s.monitor(); resized(); } }
+void MixRoom::changeListenerCallback (ChangeBroadcaster*) { if (shownPro != s.pro()) resized(); repaint (songBar()); }
+void MixRoom::timerCallback() { if (isShowing() && s.edit->getTransport().isPlaying()) repaint (songBar()); }
+
+Rectangle<int> MixRoom::songBar() const
+{
+    auto r = getLocalBounds();
+    if (shownPro) { r.removeFromLeft (300); r.removeFromRight (330); }
+    else r.removeFromRight (340);
+    return r.removeFromTop (34).reduced (8, 4);
+}
+
+void MixRoom::paint (Graphics& g)
+{
+    g.fillAll (BG);
+    auto bar = songBar();
+    parts.clear();
+    auto secs = s.sections();
+    auto f = bar.toFloat();
+    if (secs.isEmpty())
+    {
+        print (g, "SONG PARTS: add INTRO, VERSE, DROP ... in the arranger lane (TRACK) to jump between them here", f, Justification::centredLeft, 10.0f, DIM);
+        return;
+    }
+    const double end = s.edit->getLength().inSeconds();
+    if (end <= 0) return;
+    const double now = s.edit->getTransport().getPosition().inSeconds();
+    for (auto* c : secs)
+    {
+        const auto pos = c->getPosition();
+        auto cell = Rectangle<float> (f.getX() + f.getWidth() * (float) (pos.getStart().inSeconds() / end), f.getY(),
+                                      f.getWidth() * (float) (pos.getLength().inSeconds() / end) - 3, f.getHeight());
+        const bool here = now >= pos.getStart().inSeconds() && now < pos.getEnd().inSeconds();
+        const Colour col = c->getColour().isTransparent() ? GLOW : c->getColour();
+        g.setColour (here ? col.withAlpha (0.35f) : Colour (0xff15171b)); g.fillRect (cell);
+        g.setColour (col.withAlpha (here ? 1.0f : 0.5f)); g.fillRect (cell.withHeight (2));
+        print (g, c->getName().toUpperCase(), cell.reduced (6, 0), Justification::centredLeft, 10.5f, here ? TEXT : DIM);
+        parts.add ({ cell, c });
+    }
+    g.setColour (Colours::white.withAlpha (0.8f));
+    g.fillRect (f.getX() + f.getWidth() * (float) (now / end), f.getY() - 2, 1.5f, f.getHeight() + 4);
+}
+
+void MixRoom::mouseDown (const MouseEvent& e)
+{
+    for (auto& [r, c] : parts)
+        if (r.contains (e.position)) { s.edit->getTransport().setPosition (c->getPosition().getStart()); repaint (songBar()); return; }
+}
+
+void MixRoom::resized()
+{
+    shownPro = s.pro();
+    auto r = getLocalBounds();
+    detail->setVisible (shownPro);
+    room->setVisible (shownPro);
+    simple->setVisible (! shownPro);
+    if (shownPro) { detail->setBounds (r.removeFromLeft (300)); room->setBounds (r.removeFromRight (330)); }
+    else simple->setBounds (r.removeFromRight (340));
+    r.removeFromTop (34);
+    if (mixer != nullptr && mixer->getParentComponent() == this) mixer->setBounds (r);
 }

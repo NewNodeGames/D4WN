@@ -4,6 +4,7 @@
 #include "ui/Theme.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
+#include "Monitor.h"
 #include "KitPlugin.h"
 
 /* ------------------------------------------------------------------------------ the drum kit --- */
@@ -790,7 +791,7 @@ void Session::ensureMastering()
     changed();
 }
 
-bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const ReferencePlugin*> (&p) != nullptr || dynamic_cast<const GatePlugin*> (&p) != nullptr || dynamic_cast<const PumpPlugin*> (&p) != nullptr || dynamic_cast<const PerformPlugin*> (&p) != nullptr || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
+bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const ReferencePlugin*> (&p) != nullptr || dynamic_cast<const MonitorPlugin*> (&p) != nullptr || dynamic_cast<const GatePlugin*> (&p) != nullptr || dynamic_cast<const PumpPlugin*> (&p) != nullptr || dynamic_cast<const PerformPlugin*> (&p) != nullptr || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
 
 /* ---------------------------------------------------------------------------- channel strip --- */
 static const Identifier stripID ("d4wnStrip"), compTypeID ("d4wnComp"), amountID ("d4wnAmount");
@@ -3280,4 +3281,160 @@ void Session::releaseSongPointers()
     learnSnap.clear();
     learnParam = nullptr;
     knobLearn = false;
+}
+
+/* ------------------------------------------------------------------------- CONTROL ROOM --- */
+MonitorPlugin* Session::monitor()
+{
+    auto& list = edit->getMasterPluginList();
+    for (auto* p : list.getPlugins()) if (auto* m = dynamic_cast<MonitorPlugin*> (p)) return m;
+    if (auto p = edit->getPluginCache().createNewPlugin (MonitorPlugin::xmlTypeName, {}))
+    {
+        int at = list.size();
+        for (int i = 0; i < list.size(); ++i) if (dynamic_cast<SafetyPlugin*> (list[i]) != nullptr) { at = i; break; }
+        list.insertPlugin (p, at, nullptr);
+        if (auto* m = dynamic_cast<MonitorPlugin*> (p.get())) { m->trimDb = speakerTrim (speakerSet()); return m; }
+    }
+    return nullptr;
+}
+
+/* the speakers belong to this computer, not to the song */
+static PropertiesFile& roomSettings()
+{
+    static PropertiesFile f (File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/controlroom.settings"), {});
+    return f;
+}
+
+StringArray Session::outputNames() const
+{
+    StringArray out;
+    auto& dm = engine.getDeviceManager();
+    for (int i = 0; i < dm.getNumWaveOutDevices(); ++i)
+        if (auto* d = dm.getWaveOutDevice (i))
+            if (d->isEnabled()) out.add (d->getDeviceID() + "|" + d->getName());
+    return out;
+}
+
+int Session::speakerSet() const { return roomSettings().getIntValue ("set", 0); }
+String Session::speakerOutput (int set) const
+{
+    auto id = roomSettings().getValue ("out" + String (set));
+    if (set == 0 && id.isEmpty()) id = engine.getDeviceManager().getDefaultWaveOutDeviceID();
+    return id;
+}
+void Session::setSpeakerOutput (int set, const String& id) { roomSettings().setValue ("out" + String (set), id); roomSettings().saveIfNeeded(); }
+float Session::speakerTrim (int set) const { return (float) roomSettings().getDoubleValue ("trim" + String (set), 0.0); }
+void Session::setSpeakerTrim (int set, float db)
+{
+    roomSettings().setValue ("trim" + String (set), db); roomSettings().saveIfNeeded();
+    if (set == speakerSet()) if (auto* m = monitor()) m->trimDb = db;
+}
+
+bool Session::selectSpeakers (int set)
+{
+    const auto id = speakerOutput (set);
+    if (id.isEmpty()) return false;
+    auto& dm = engine.getDeviceManager();
+    bool found = false;
+    for (int i = 0; i < dm.getNumWaveOutDevices(); ++i) if (auto* d = dm.getWaveOutDevice (i)) found |= d->getDeviceID() == id;
+    if (! found) return false;
+    if (dm.getDefaultWaveOutDeviceID() != id) dm.setDefaultWaveOutDevice (id);
+    roomSettings().setValue ("set", set); roomSettings().saveIfNeeded();
+    if (auto* m = monitor()) m->trimDb = speakerTrim (set);
+    changed();
+    return true;
+}
+
+/* A/B: two whole versions of the mix - faders, pan, mute, solo, sends, which effects are on, the channel EQ and
+   compressor settings, the master fader. Kept in the song. */
+static const Identifier abID ("D4WN_MIXAB");
+static ValueTree captureMixVersion (Session& s)
+{
+    ValueTree v ("MIX");
+    auto grab = [&] (te::Track& t, te::PluginList& list, te::VolumeAndPanPlugin* vol)
+    {
+        ValueTree tr ("T");
+        tr.setProperty ("id", t.itemID.toString(), nullptr);
+        if (vol != nullptr) { tr.setProperty ("db", vol->getVolumeDb(), nullptr); tr.setProperty ("pan", vol->getPan(), nullptr); }
+        tr.setProperty ("mute", t.isMuted (false), nullptr);
+        tr.setProperty ("solo", t.isSolo (false), nullptr);
+        if (auto* at = dynamic_cast<te::AudioTrack*> (&t)) { tr.setProperty ("sA", s.sendLevel (*at, 0), nullptr); tr.setProperty ("sB", s.sendLevel (*at, 1), nullptr); }
+        for (auto* p : list)
+        {
+            if (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr || dynamic_cast<te::LevelMeterPlugin*> (p) != nullptr) continue;
+            ValueTree pl ("P");
+            pl.setProperty ("id", p->itemID.toString(), nullptr);
+            pl.setProperty ("on", p->isEnabled(), nullptr);
+            if (Session::isStripPlugin (*p)) { p->flushPluginStateToValueTree(); pl.appendChild (p->state.createCopy(), nullptr); }
+            tr.appendChild (pl, nullptr);
+        }
+        v.appendChild (tr, nullptr);
+    };
+    for (auto* t : te::getAllTracks (*s.edit))
+        if (auto* at = dynamic_cast<te::AudioTrack*> (t)) grab (*at, at->pluginList, at->getVolumePlugin());
+        else if (auto* ft = dynamic_cast<te::FolderTrack*> (t)) grab (*ft, ft->pluginList, ft->getVolumePlugin());
+    if (auto mv = s.edit->getMasterVolumePlugin()) v.setProperty ("master", mv->getVolumeDb(), nullptr);
+    return v;
+}
+static void applyMixVersion (Session& s, const ValueTree& v)
+{
+    for (auto tr : v)
+    {
+        auto* t = te::findTrackForID (*s.edit, te::EditItemID::fromString (tr["id"].toString()));
+        if (t == nullptr) continue;   /* deleted since: nothing to bring back */
+        te::PluginList* list = nullptr;
+        te::VolumeAndPanPlugin* vol = nullptr;
+        if (auto* at = dynamic_cast<te::AudioTrack*> (t)) { list = &at->pluginList; vol = at->getVolumePlugin(); }
+        else if (auto* ft = dynamic_cast<te::FolderTrack*> (t)) { list = &ft->pluginList; vol = ft->getVolumePlugin(); }
+        if (vol != nullptr && tr.hasProperty ("db")) { vol->setVolumeDb ((float) tr["db"]); vol->setPan ((float) tr["pan"]); }
+        t->setMute ((bool) tr["mute"]);
+        t->setSolo ((bool) tr["solo"]);
+        if (auto* at = dynamic_cast<te::AudioTrack*> (t))
+            for (int b = 0; b < 2; ++b)
+            {
+                const float want = (float) tr.getProperty (b == 0 ? "sA" : "sB", 0.0f);
+                if (std::abs (s.sendLevel (*at, b) - want) > 1.0e-4f) s.setSendLevel (*at, b, want);
+            }
+        if (list == nullptr) continue;
+        for (auto pl : tr)
+            for (auto* p : *list)
+                if (p->itemID.toString() == pl["id"].toString())
+                {
+                    p->setEnabled ((bool) pl["on"]);
+                    if (pl.getNumChildren() > 0 && Session::isStripPlugin (*p))
+                    {
+                        auto saved = pl.getChild (0).createCopy();
+                        saved.setProperty (te::IDs::id, p->itemID.toString(), nullptr);
+                        p->restorePluginStateFromValueTree (saved);
+                    }
+                }
+    }
+    if (v.hasProperty ("master")) if (auto mv = s.edit->getMasterVolumePlugin()) mv->setVolumeDb ((float) v["master"]);
+}
+
+int Session::mixVersion() const { return (int) edit->state.getChildWithName (abID).getProperty ("now", 0); }
+bool Session::hasMixVersion (int v) const { return edit->state.getChildWithName (abID).getChildWithName (v == 0 ? "A" : "B").isValid(); }
+
+void Session::selectMixVersion (int v)
+{
+    auto ab = edit->state.getOrCreateChildWithName (abID, nullptr);
+    const int now = mixVersion();
+    if (v == now) return;
+    auto keep = captureMixVersion (*this);
+    auto slot = [&] (int which) { return which == 0 ? Identifier ("A") : Identifier ("B"); };
+    ab.removeChild (ab.getChildWithName (slot (now)), nullptr);
+    ValueTree mine (slot (now)); mine.appendChild (keep, nullptr); ab.appendChild (mine, nullptr);
+    auto other = ab.getChildWithName (slot (v));
+    if (other.isValid() && other.getNumChildren() > 0) applyMixVersion (*this, other.getChild (0));
+    ab.setProperty ("now", v, nullptr);
+    changed();
+}
+
+void Session::copyMixVersion()
+{
+    auto ab = edit->state.getOrCreateChildWithName (abID, nullptr);
+    const Identifier other (mixVersion() == 0 ? "B" : "A");
+    ab.removeChild (ab.getChildWithName (other), nullptr);
+    ValueTree c (other); c.appendChild (captureMixVersion (*this), nullptr); ab.appendChild (c, nullptr);
+    changed();
 }

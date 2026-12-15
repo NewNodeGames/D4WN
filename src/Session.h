@@ -194,6 +194,19 @@ public:
     /* LIVE: performance effects on the mix, scene mixes and morphing, the flow from scene to scene */
     PerformPlugin* perform();
     ReferencePlugin* reference();                               /* on the master, after mastering, before the ear protection */
+    /* CONTROL ROOM (the MIX room): what you hear, measured; speaker sets; two versions of the mix */
+    class MonitorPlugin* monitor();                             /* on the master, after the reference, before the ear protection */
+    int speakerSet() const;                                     /* 0 MAIN, 1 ALT, 2 PHONES */
+    bool selectSpeakers (int set);                              /* false: that set has no output yet */
+    String speakerOutput (int set) const;                       /* the output's id ("" = not set) */
+    void setSpeakerOutput (int set, const String& outputId);
+    float speakerTrim (int set) const;
+    void setSpeakerTrim (int set, float db);
+    StringArray outputNames() const;                            /* id|name of every output of the interface */
+    int mixVersion() const;                                     /* A/B: 0 = A, 1 = B */
+    bool hasMixVersion (int v) const;
+    void selectMixVersion (int v);                              /* keeps the one you leave, brings back the other */
+    void copyMixVersion();                                      /* the one you hear onto the other */
     te::Plugin* streamPlugin() const;                            /* STR34M1X on the master, if installed */                                   /* on the master, made when first needed */
     struct Mix { Array<float> db, pan; Array<float> sendA, sendB; };
     Mix currentMix() const;

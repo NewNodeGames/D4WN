@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- MIX at the top opens the MIX room, a place of its own for mixing and mastering (the MIX tab below stays the quick mixer)
+- MIX room PRO: the selected channel in detail (big EQ, compressor, sends, inserts), the song's parts to jump between, and a CONTROL ROOM
+- CONTROL ROOM: listen to the mix or a reference song, mix versions A and B (copy one onto the other), speaker sets MAIN / ALT / PHONES on their own outputs with a level each, MONO, DIM, L/R swap, polarity check
+- CONTROL ROOM meters: loudness (momentary, short-term, integrated LUFS), true peak, correlation, spectrum - never in an export
+- MIX room BEGINNER: big plain faders and four steps - target (Spotify, YouTube, club), a traffic light for the loudness, mono check and a favourite song, MASTER IT
 - Lower zone: the height you drag it to stays when you switch tabs (MIX, DRUMS, SAMPLER ...)
 - SAMPLER tab: compact buttons and knobs in one row, the waveform grows with the zone
 - CHORDS tab: pads and buttons keep a normal size in a big zone

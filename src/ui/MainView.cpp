@@ -27,6 +27,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
     session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); inspector.forget(); devices.forget(); });
     pluginDock() = [this] (te::Plugin& p) {
+        if (top.view == 2) return false;   /* in the MIX room a plugin opens in its own window: the room stays */
         if (! track.showPlugin (p)) return false;
         setView (1);
         return true;
@@ -35,13 +36,14 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     addChildComponent (track);
     beat.embed();
     track.adopt (beat, mix);
+    addChildComponent (mixRoom);
     addChildComponent (rig);
     addChildComponent (live);
     top.onView = [this] (int v) { setView (v); };
     top.lit = [this] (int v) {
         if (v == 0) return top.view == 1 && track.lowerTab() == TrackView::drumsT;
-        if (v == 2) return top.view == 1 && track.lowerTab() == TrackView::mixT;
-        if (v == 1) return top.view == 1 && track.lowerTab() != TrackView::drumsT && track.lowerTab() != TrackView::mixT;
+        if (v == 2) return top.view == 2;
+        if (v == 1) return top.view == 1 && track.lowerTab() != TrackView::drumsT;
         return top.view == v; };
     top.onPlugins = [this] { scanPlugins(); };
     top.onSettings = [this] { audioSettings(); };
@@ -413,11 +415,14 @@ MainView::~MainView()
 
 void MainView::setView (int v)
 {
-    /* one main view: BEAT and MIX are tabs under the arrangement (DRUMS, MIX) */
-    if (v == 0 || v == 2) { track.openBig (v == 0 ? TrackView::drumsT : TrackView::mixT); v = 1; }
+    /* one main view: BEAT is a tab under the arrangement (DRUMS); MIX at the top is a room of its own */
+    if (v == 0) { track.openBig (TrackView::drumsT); v = 1; }
+    if (v == 2 && top.view != 2) mixRoom.hold (mix);                       /* the mixer moves into the MIX room ... */
+    if (v != 2 && mix.getParentComponent() == &mixRoom) track.adopt (beat, mix);   /* ... and back down */
     else if (v == 1 && top.view == 1 && (track.lowerTab() == TrackView::drumsT || track.lowerTab() == TrackView::mixT)) track.showTab (TrackView::editT, false);
     top.view = v;
     track.setVisible (v == 1);
+    mixRoom.setVisible (v == 2);
     rig.setVisible (v == 3);
     live.setVisible (v == 4);
     top.repaint();
@@ -436,10 +441,10 @@ void MainView::resized()
     /* the frame: devices along the bottom (not under the mixer, which has its own strips), inspector on the left */
     const bool dev = devicesShown && top.view == 1 && track.lowerTab() != TrackView::mixT;
     devices.setVisible (dev);
-    inspector.setVisible (inspectorShown && top.view != 3);
+    inspector.setVisible (inspectorShown && top.view != 3 && top.view != 2);
     if (inspector.isVisible()) inspector.setBounds (r.removeFromLeft (250));
     if (dev) devices.setBounds (r.removeFromBottom (190));
-    for (Component* c : { (Component*) &track, (Component*) &rig, (Component*) &live })
+    for (Component* c : { (Component*) &track, (Component*) &mixRoom, (Component*) &rig, (Component*) &live })
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
     if (bugCard) bugCard->setBounds (getLocalBounds());

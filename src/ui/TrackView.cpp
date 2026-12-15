@@ -2532,7 +2532,7 @@ void TrackView::setLower (int which)
 {
     lower = which;
     for (int w = editT; w <= remoteT; ++w)
-        if (auto* c = lowerComp (w)) c->setVisible (w == which);
+        if (auto* c = lowerComp (w); c != nullptr && c->getParentComponent() == this) c->setVisible (w == which);   /* the mixer may be up in the MIX room */
     popOut.setVisible (which == pluginT && docked.shown() != nullptr);
     if (which != pluginT && docked.shown() == nullptr) plugTab.setVisible (false);
     bar.setVisible (which >= 0);

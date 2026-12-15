@@ -155,6 +155,27 @@ Strips like Cubase's MixConsole: the EQ is grabbed on its curve, COMP with chara
 drag a track's name onto a COMP to duck under it, **PUMP** (the sidechain feel in one click, right-click for rate/shape or all synths at once), REVERB and DELAY sends, **GATE** on voice and guitar tracks.
 Right-click a track name: **VCA** faders. **OPEN MASTERING** on the master.
 
+**The MIX room.** The **MIX** tab under the arrangement is the quick mixer. **MIX** at the top opens a room of its own for
+when the song is arranged and only mixing and mastering are left. The song's parts (INTRO, VERSE, DROP ...) sit above
+the mixer: click one to jump there.
+
+In **PRO**:
+
+| Area | What it does |
+|---|---|
+| Left: the channel | The selected channel big: EQ, compressor, sends, inserts (click a name in the mixer) |
+| LISTEN TO | **MIX** or **REFERENCE**: a song you like, at the same loudness as yours (right-click: another song) |
+| MIX VERSION | **A** and **B**: two whole versions of the mix (faders, pan, mute/solo, sends, effects on/off, EQ, compressor). **COPY TO OTHER** copies the one you hear |
+| SPEAKERS | **MAIN**, **ALT**, **PHONES**, each on its own output of your interface, with its own level (right-click) |
+| CHECK | **MONO**, **DIM** (-20 dB), **L <> R** swapped, **PHASE R** (right side upside down: what cancels in mono) |
+| Meters | Loudness in LUFS (momentary, short-term, integrated; starts again when you play from the start or press RESET), true peak, correlation, spectrum |
+
+Nothing of the control room ends up in an export: a bounce is always the plain mix.
+
+In **BEGINNER** the room is simple: big faders, and four steps - where people will hear the song (Spotify, YouTube,
+club), a traffic light for the loudness (too quiet, good, too loud), **MONO CHECK** and **MY FAVOURITE SONG** to
+compare, then **MASTER IT**.
+
 ## MASTERING
 EQ, 3-band DYNAMICS, GLUE, EXCITER, WIDTH (bass stays mono), MAXIMIZER. **LISTEN AND MASTER** listens to your mix
 and sets everything; targets -14 / -10 / -8 LUFS. **REFERENCE**: load a song you like and switch A/B at the same
