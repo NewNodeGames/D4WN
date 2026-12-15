@@ -805,6 +805,7 @@ private:
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));
             MessageManager::getInstance()->runDispatchLoopUntil (200);
             if (args.contains ("meters")) v.demoMeters();
+            if (args.contains ("scan")) v.demoScan();
             auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
             out.deleteFile();
             if (auto os = out.createOutputStream()) PNGImageFormat().writeImageToStream (img, *os);

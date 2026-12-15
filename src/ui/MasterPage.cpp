@@ -72,6 +72,8 @@ MasterPage::MasterPage (Session& se) : s (se)
         if (mp == nullptr) return;
         if (mp->isListening()) { mp->listen.active = false; assistantText = "Stopped."; return; }
         mp->startListening();
+        scanLog.clear(); scanOpen = true; scanCloseAt = 0; scanStart = Time::getMillisecondCounterHiRes();
+        scanLog.add ("SUBJECT ............... " + s.edit->getName().toUpperCase().substring (0, 22));
         if (! s.edit->getTransport().isPlaying()) s.edit->getTransport().play (false);
         assistantText = "Listening ... play the loudest, fullest part of your song.";
     };
@@ -110,6 +112,7 @@ MasterPage::MasterPage (Session& se) : s (se)
         b->onClick = [this, i] { target = i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f; for (auto* t : targets) t->repaint(); };
     }
     startTimerHz (15);
+    addMouseListener (this, true);   /* a click anywhere on the scan closes it, knobs underneath included */
 }
 
 void MasterPage::timerCallback()
@@ -122,6 +125,7 @@ void MasterPage::timerCallback()
         if (secs >= listenSeconds)
         {
             auto sug = mp->finishListening (lastPreset, target);
+            scanUpdate (secs, true, &sug);
             autoLoud = true;    /* fine-tune the loudness from here while the song plays */
             auto db = [] (float v) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; };
             assistantText = "Done. Your mix: " + String (sug.measuredLoud, 1) + " LUFS, dynamics " + String (sug.crestDb, 1) + " dB."
@@ -129,7 +133,8 @@ void MasterPage::timerCallback()
                           + String ((int) (sug.glue * 100)) + " %, exciter " + String ((int) (sug.exciter * 100)) + " %, width " + String ((int) (sug.width * 100))
                           + " %, drive " + db (sug.drive) + (sug.bassSideRatio > 0.2f ? ".  Note: your bass is wide, WIDTH keeps it mono now." : ".");
         }
-        else assistantText = "Listening ... " + String ((int) secs) + " / " + String ((int) listenSeconds) + " s  -  play the loudest, fullest part of your song.";
+        else scanUpdate (secs, false, nullptr);
+        if (secs < listenSeconds) assistantText = "Listening ... " + String ((int) secs) + " / " + String ((int) listenSeconds) + " s  -  play the loudest, fullest part of your song.";
         repaint (getLocalBounds().withTrimmedTop (90).withHeight (40));
     }
     if (mp != nullptr && autoLoud && ! mp->isListening() && s.edit->getTransport().isPlaying())
@@ -144,6 +149,62 @@ void MasterPage::timerCallback()
     }
     repaint (meterArea().expanded (4));
     for (auto* k : knobs) k->repaint();
+    if (scanOpen)
+    {
+        if (scanCloseAt > 0 && Time::getMillisecondCounterHiRes() > scanCloseAt) { scanOpen = false; repaint(); }
+        else repaint (scanArea().expanded (2));
+    }
+}
+
+/* what D4WN hears, said the way a scanner would: one finding after another while it listens */
+void MasterPage::scanUpdate (double secs, bool done, const MasterSuggestion* final)
+{
+    auto* mp = s.masterPlugin();
+    if (mp == nullptr) return;
+    MasterSuggestion sug = final != nullptr ? *final : suggestMaster (mp->listen, lastPreset, target);
+    const bool heard = final != nullptr || mp->listen.count >= 1000;
+    const char* targetName = target <= -13.0f ? "STREAMING" : target <= -9.5f ? "LOUD" : "CLUB";
+    auto line = [] (const String& name, const String& value) { return name + " " + String::repeatedString (".", jmax (2, 22 - name.length())) + " " + value; };
+    StringArray want;
+    want.add (scanLog[0]);
+    want.add (line ("SCANNING", (done ? String ("00:") + String ((int) listenSeconds).paddedLeft ('0', 2) + "  COMPLETE" : String ("00:") + String ((int) secs).paddedLeft ('0', 2))));
+    const double step = listenSeconds / 8.0;
+    auto db = [] (float v) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; };
+    if (heard && (done || secs > step * 1))
+        want.add (line ("LOW END", sug.lowEnd > 1.0f ? "THIN   " + db (sug.lowEnd) : sug.lowEnd < -1.0f ? "HEAVY  " + db (sug.lowEnd) : String ("BALANCED")));
+    if (heard && (done || secs > step * 2))
+        want.add (line ("SIDES BELOW 120 HZ", sug.bassSideRatio > 0.2f ? String ("WIDE - WILL BE MONO") : String ("CLEAN")));
+    if (heard && (done || secs > step * 3))
+        want.add (line ("TOP END", sug.air > 1.0f ? "DULL   " + db (sug.air) : sug.air < -1.0f ? "HARSH  " + db (sug.air) : String ("OPEN")));
+    if (heard && (done || secs > step * 4))
+        want.add (line ("DYNAMICS", String (sug.crestDb, 1) + " dB  " + (sug.crestDb > 12.0f ? "WIDE OPEN" : sug.crestDb > 7.0f ? "ALIVE" : "SQUASHED")));
+    if (heard && (done || secs > step * 5))
+        want.add (line ("LOUDNESS", String (sug.measuredLoud, 1) + " LUFS"));
+    if (heard && (done || secs > step * 6))
+        want.add (line ("TARGET (" + String (targetName) + ")", String (target, 1) + " LUFS"));
+    if (done)
+    {
+        const float need = target - sug.measuredLoud;
+        want.add (line ("VERDICT", need > 1.0f ? "HUMAN. NEEDS " + String (roundToInt (need)) + " dB." : need < -1.0f ? String ("HUMAN. ALREADY LOUD.") : String ("HUMAN. ON TARGET.")));
+        want.add (line ("APPLYING", "LOW END, AIR, GLUE, DRIVE"));
+        want.add ("DONE.");
+        scanCloseAt = Time::getMillisecondCounterHiRes() + 9000.0;
+    }
+    if (! heard && ! done) want.add ("PLAY THE LOUDEST PART OF YOUR SONG");
+    if (want.size() != scanLog.size() || want[want.size() - 1].substring (0, 10) != scanLog[scanLog.size() - 1].substring (0, 10)) scanTypedAt = Time::getMillisecondCounterHiRes();
+    scanLog = want;
+}
+
+Rectangle<int> MasterPage::scanArea() const
+{
+    auto r = moduleArea (0).getUnion (moduleArea (5));
+    const int h = jmin (getHeight() - r.getY() - 20, 310);   /* may reach over the meters below */
+    return Rectangle<int> (0, r.getY() - 6, jmin (r.getWidth() - 40, 620), h).withCentre ({ r.getCentreX(), r.getY() - 6 + h / 2 });
+}
+
+void MasterPage::mouseDown (const MouseEvent& e)
+{
+    if (scanOpen && scanArea().contains (e.getEventRelativeTo (this).getPosition())) { scanOpen = false; repaint(); }
 }
 
 Rectangle<int> MasterPage::moduleArea (int m) const
@@ -247,4 +308,53 @@ void MasterPage::paint (Graphics& g)
     draw (0, "LOUDNESS (LUFS)  target " + String ((int) target), loud < -60 ? String ("--") : String (loud, 1), std::abs (loud - target) < 1.0f ? GLOW : WARN);
     draw (1, "PEAK (dBFS)", peak < -60 ? String ("--") : String (peak, 1), peak > -3.1f ? WARN : GLOW);
     draw (2, "LIMITER", gr < 0.05f ? String ("0.0") : "-" + String (gr, 1), gr > 6 ? WARN : GLOW);
+
+}
+
+void MasterPage::paintOverChildren (Graphics& g)
+{
+    if (scanOpen)
+    {
+        /* the scan: the modules dim, a terminal on top; the newest line types itself */
+        g.setColour (Colour (0xcc050607));
+        g.fillRect (moduleArea (0).getUnion (moduleArea (5)).toFloat().expanded (4));
+        auto a = scanArea().toFloat();
+        g.setColour (Colour (0xff060809));
+        g.fillRoundedRectangle (a, 6);
+        g.setColour (GLOW.withAlpha (0.25f));
+        g.drawRoundedRectangle (a.reduced (0.5f), 6, 1.0f);
+        auto txt = a.reduced (22, 14);
+        g.setFont (mono (14.5f));
+        const double since = Time::getMillisecondCounterHiRes() - scanTypedAt;
+        for (int i = 0; i < scanLog.size() && txt.getHeight() > 20; ++i)
+        {
+            String l = scanLog[i];
+            const bool newest = i == scanLog.size() - 1;
+            if (newest) l = l.substring (0, jmax (1, (int) (since / 22.0)));
+            const bool verdict = l.startsWith ("VERDICT") || l.startsWith ("DONE");
+            const bool value = l.contains ("HEAVY") || l.contains ("THIN") || l.contains ("DULL") || l.contains ("HARSH") || l.contains ("WIDE -") || l.contains ("SQUASHED");
+            const Colour ink = verdict ? TEXT : value ? Colour (0xffd9a441) : GLOW.withAlpha (0.85f);
+            g.setColour (ink);
+            auto row = txt.removeFromTop (22);
+            /* name, dots up to a fixed column, the value there - so the values line up */
+            const int dots = l.indexOf (" ..");
+            if (dots > 0)
+            {
+                const String name = l.substring (0, dots), value = l.substring (dots).trimCharactersAtStart (" .");
+                const float col = row.getX() + 230.0f;
+                g.drawText (name, row, Justification::centredLeft);
+                const float nameW = GlyphArrangement::getStringWidth (g.getCurrentFont(), name + " ");
+                String d;
+                while (GlyphArrangement::getStringWidth (g.getCurrentFont(), d + ".") < col - row.getX() - nameW - 8) d << ".";
+                g.setColour (ink.withMultipliedAlpha (0.45f));
+                g.drawText (d, row.withTrimmedLeft (nameW), Justification::centredLeft);
+                g.setColour (ink);
+                g.drawText (value, row.withLeft (col), Justification::centredLeft);
+            }
+            else g.drawText (l, row, Justification::centredLeft);
+        }
+        if (std::fmod (Time::getMillisecondCounterHiRes(), 500.0) < 280.0) { g.setColour (GLOW.withAlpha (0.8f)); g.fillRect (txt.getX(), txt.getY() + 4, 9.0f, 15.0f); }
+        print (g, "click to close", a.removeFromBottom (18).reduced (10, 0), Justification::centredRight, 9.0f, DIM);
+        theme::glass (g, a);
+    }
 }

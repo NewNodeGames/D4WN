@@ -5,6 +5,7 @@
  *   TRACK - Cubase style: the arrangement with track headers on top, the key editor (piano roll) as the lower zone.
  *   MIX   - the mixer: one strip per track and the master, inserts with our plugins first. */
 #pragma once
+#include "../MasterDsp.h"
 #include "../Session.h"
 #include "Theme.h"
 #include "../PluginLibrary.h"
@@ -454,6 +455,12 @@ public:
     void paint (Graphics&) override;
     void resized() override;
     std::function<void()> onClose;
+    void demoScan()   /* screenshots: a finished scan */
+    {
+        MasterSuggestion sug { 2.1f, 1.6f, 0.3f, 0.4f, 0.2f, 1.1f, 6.0f, -16.2f, 9.8f, 0.3f };
+        scanLog = { "SUBJECT ............... MY SONG 03" }; scanOpen = true; scanStart = 0;
+        scanUpdate (listenSeconds, true, &sug); scanTypedAt = 0; repaint();
+    }
 private:
     Session& s;
     OwnedArray<ArtKnob> knobs;
@@ -469,6 +476,14 @@ private:
     bool autoLoud = false;
     float target = -14.0f;
     int lastPreset = 4;
+    /* the scan log: while D4WN listens, its findings type themselves line by line, like an interrogation */
+    StringArray scanLog;
+    double scanStart = 0, scanTypedAt = 0, scanCloseAt = 0;
+    bool scanOpen = false;
+    void scanUpdate (double secs, bool done, const struct MasterSuggestion* final);
+    Rectangle<int> scanArea() const;
+    void mouseDown (const MouseEvent&) override;
+    void paintOverChildren (Graphics&) override;
     Rectangle<int> moduleArea (int) const;
     Rectangle<int> meterArea() const;
     void timerCallback() override;
@@ -502,6 +517,7 @@ private:
 public:
     void openMastering (bool);
     void demoMeters();
+    void demoScan() { openMastering (true); if (masterPage) masterPage->demoScan(); }
 private:
     void rebuild();
     void timerCallback() override;
@@ -901,6 +917,7 @@ private:
 public:
     void openMastering() { mix.openMastering (true); }
     void demoMeters() { mix.demoMeters(); }
+    void demoScan() { setView (2); mix.demoScan(); }
     void reportBug();
     void lowerZone (int w) { track.setLower (w); }
     void askMode();
