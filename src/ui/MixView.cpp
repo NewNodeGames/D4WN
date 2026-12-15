@@ -237,6 +237,7 @@ public:
         amount.setTooltip ("How much it compresses (make-up gain follows)");
         if (t != nullptr) { const Colour c = s.colourOf (*t); eq.light = c; fader.light = c; pan.light = c; amount.light = c; }
         keepTrack = t;
+        hasGate = gateOn.isVisible(); hasPump = pumpOn.isVisible();
         /* BEGINNER: a plain channel - a long fader, pan, mute/solo, the name. The rest waits for PRO */
         simple = ! compact && ! s.pro();
         if (simple)
@@ -305,7 +306,7 @@ public:
         }
         pan.setBounds (r.removeFromBottom (compact ? 34 : 44).withSizeKeepingCentre (compact ? 34 : 46, compact ? 34 : 44));
         r.removeFromBottom (6);
-        if (! sends.isEmpty())
+        if (! sends.isEmpty() && compact)
         {
             auto sr = r.removeFromBottom (46);
             sendRow = sr;
@@ -315,35 +316,85 @@ public:
         }
         if (! compact && ! simple)
         {
-            const int extra = (gateOn.isVisible() ? 36 : 0) + (pumpOn.isVisible() ? 36 : 0);
-            const int eqH = jlimit (62, 130, r.getHeight() - (5 + 44 + 6 + extra + 4 * slotH));
-            eq.setBounds (r.removeFromTop (eqH));
-            r.removeFromTop (5);
-            auto row = r.removeFromTop (44);
+            /* clean segments like Cubase's MixConsole, at the same height on every strip:
+               INSTRUMENT (or INPUT / MASTERING), INSERTS, CHANNEL (EQ, COMP, GATE, PUMP), SENDS */
+            r = r.withBottom (pan.getY() - 6);
+            auto seg = [&r] (int h) { auto x = r.removeFromTop (h); r.removeFromTop (4); return x; };
+            /* what fits: a short zone (the MIX tab under the arrangement) drops GATE/PUMP first, then the INSTRUMENT
+               segment (the instrument shows as the first insert then), then the sends */
+            const int A = r.getHeight();
+            const int insMin = headH + 2 * slotH + 6, instH = headH + 22 + 4, dynH = 2 * 30 + 4, sendsH = headH + 46 + 4;
+            const int chanBase = headH + 4 + 50 + 4 + 44 + 4 + 4;
+            useSends = ! sends.isEmpty() || t != nullptr ? A >= insMin + chanBase + sendsH : false;
+            useDyn = A >= insMin + chanBase + sendsH + dynH;
+            useInst = A >= insMin + chanBase + sendsH + dynH + instH;
+            gateOn.setVisible (hasGate && useDyn); gateThr.setVisible (hasGate && useDyn);
+            pumpOn.setVisible (hasPump && useDyn); pumpDepth.setVisible (hasPump && useDyn);
+            for (auto* k : sends) k->setVisible (useSends);
+            segInst = useInst ? seg (headH + 22) : Rectangle<int>();
+            const int dyn = useDyn ? 2 * 30 + 4 : 0;
+            const int sH = useSends ? headH + 46 : 0;
+            const int fixed = (headH + 4 + 44 + 4 + dyn + 4) + sH + 8;
+            const int eqH = jlimit (28, 96, (r.getHeight() - fixed - (headH + 3 * slotH)) / 2);
+            const int chanH = headH + 4 + eqH + 4 + 44 + 4 + dyn + 4;
+            segIns = seg (jmax (headH + 2 * slotH + 4, r.getHeight() - chanH - sH - (useSends ? 8 : 4)));   /* room for the instrument and + INSERT */
+            segChan = seg (chanH);
+            segSends = useSends ? seg (sH) : Rectangle<int>();
+            numSlots = jlimit (0, 8, (segIns.getHeight() - headH - 2) / slotH);
+            slotTop = segIns.getY() + headH + 2;
+            auto c = segChan.withTrimmedTop (headH + 4).reduced (3, 0);
+            eq.setBounds (c.removeFromTop (eqH));
+            c.removeFromTop (4);
+            auto row = c.removeFromTop (44);
             amount.setBounds (row.removeFromRight (44));
             row.removeFromRight (3);
             compOn.setBounds (row.removeFromTop (22).reduced (0, 1));
             compType.setBounds (row.reduced (0, 1));
-            if (gateOn.isVisible())
+            if (useDyn)
             {
-                r.removeFromTop (4);
-                auto grow = r.removeFromTop (32);
+                c.removeFromTop (4);
+                auto grow = c.removeFromTop (30);
                 gateThr.setBounds (grow.removeFromRight (44));
                 grow.removeFromRight (3);
-                gateOn.setBounds (grow.reduced (0, 5));
-            }
-            if (pumpOn.isVisible())
-            {
-                r.removeFromTop (4);
-                auto prow = r.removeFromTop (32);
+                gateOn.setBounds (grow.reduced (0, 4));
+                auto prow = c.removeFromTop (30);
                 pumpDepth.setBounds (prow.removeFromRight (44));
                 prow.removeFromRight (3);
-                pumpOn.setBounds (prow.reduced (0, 5));
+                pumpOn.setBounds (prow.reduced (0, 4));
             }
-            r.removeFromTop (6);
-            numSlots = jlimit (0, 8, r.getHeight() / slotH);
-            slotTop = r.getY();
+            if (useSends && ! sends.isEmpty())
+            {
+                auto sr = segSends.withTrimmedTop (headH);
+                sendRow = sr;
+                sends[0]->setBounds (sr.removeFromLeft (sr.getWidth() / 2).withTrimmedTop (12).withTrimmedBottom (2));
+                sends[1]->setBounds (sr.withTrimmedTop (12).withTrimmedBottom (2));
+            }
         }
+    }
+
+    bool useInst = true, useDyn = true, useSends = true, hasGate = false, hasPump = false;
+    static constexpr int headH = 15;
+    Rectangle<int> segInst, segIns, segChan, segSends;
+    /* the instrument (or the sampler / kit) of the track: shown in its own segment, not among the inserts */
+    te::Plugin* instrument() const
+    {
+        if (t == nullptr) return nullptr;
+        for (auto* p : inserts()) if (p->isSynth() || dynamic_cast<te::SamplerPlugin*> (p) != nullptr) return p;
+        return nullptr;
+    }
+    Array<te::Plugin*> effectsOnly() const { auto a = inserts(); if (useInst) a.removeFirstMatchingValue (instrument()); return a; }
+    Rectangle<float> instSlot() const { return segInst.withTrimmedTop (headH + 1).reduced (3, 1).toFloat(); }
+    void drawSegment (Graphics& g, Rectangle<int> r, const String& name) const
+    {
+        if (r.isEmpty()) return;
+        g.setColour (Colour (0xff0a0b0d));
+        g.fillRect (r);
+        auto h = r.removeFromTop (headH);
+        g.setColour (Colour (0xff16181c));
+        g.fillRect (h);
+        print (g, name, h.toFloat().reduced (5, 0), Justification::centredLeft, 9.0f, DIM);
+        g.setColour (Colour (0xff000000));
+        g.drawHorizontalLine (r.getBottom(), (float) r.getX(), (float) r.getRight());
     }
 
     void paint (Graphics& g) override
@@ -357,7 +408,7 @@ public:
         g.setColour (Colour (0xff000000));
         g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
 
-        if (t == nullptr && ! compact)
+        if (t == nullptr && ! compact && simple)
         {
             auto mr = Rectangle<float> (6, 5, (float) getWidth() - 12, 15);
             g.setColour (GLOW.withAlpha (0.15f));
@@ -369,8 +420,34 @@ public:
         {
             if (auto* c = s.compOf (t)) compType.text = Session::compTypeName (Session::compType (*c));
             if (t != nullptr) if (auto* src = s.sidechainOf (*t)) compType.text = "DUCK " + src->getName();
-            auto plugins = inserts();
-            const bool hasMastering = t != nullptr || std::any_of (plugins.begin(), plugins.end(), [] (auto* p) { return Session::isStreamPlugin (*p); });
+            auto all = inserts();
+            const bool hasMastering = t != nullptr || std::any_of (all.begin(), all.end(), [] (auto* p) { return Session::isStreamPlugin (*p); });
+            auto plugins = simple ? all : effectsOnly();
+            if (! simple)
+            {
+                auto* inst = instrument();
+                const bool audioIn = t != nullptr && inst == nullptr;
+                drawSegment (g, segInst, t == nullptr ? "MASTERING" : audioIn ? "INPUT" : "INSTRUMENT");
+                drawSegment (g, segIns, "INSERTS");
+                drawSegment (g, segChan, "CHANNEL");
+                drawSegment (g, segSends, "SENDS");
+                auto ir = instSlot();
+                if (useInst) { g.setColour (Colour (0xff08090b)); g.fillRect (ir); }
+                if (! useInst) {}
+                else if (t == nullptr)
+                {
+                    g.setColour (GLOW.withAlpha (0.15f)); g.fillRect (ir);
+                    print (g, "OPEN MASTERING", ir, Justification::centred, 10.0f, GLOW);
+                }
+                else if (inst != nullptr)
+                {
+                    g.setColour (col); g.fillRect (ir.withWidth (3.0f));
+                    g.setColour (inst->isEnabled() ? TEXT : DIM);
+                    g.setFont (font (10.5f, false));
+                    g.drawFittedText (inst->getName(), ir.reduced (7, 0).toNearestInt(), Justification::centredLeft, 1, 0.8f);
+                }
+                else print (g, s.isArmed (*t) ? "AUDIO IN  -  ARMED" : "AUDIO IN", ir.reduced (7, 0), Justification::centredLeft, 9.5f, DIM);
+            }
             for (int i = 0; i < slots(); ++i)
             {
                 auto r = slot (i);
@@ -401,7 +478,7 @@ public:
             }
         }
 
-        if (! sends.isEmpty())
+        if (! sends.isEmpty() && (compact || simple || useSends))
         {
             print (g, "REVERB", sendRow.toFloat().removeFromLeft (sendRow.getWidth() * 0.5f).withHeight (12), Justification::centred, 9.0f, DIM);
             print (g, "DELAY", sendRow.toFloat().withTrimmedLeft (sendRow.getWidth() * 0.5f).withHeight (12), Justification::centred, 9.0f, DIM);
@@ -512,9 +589,23 @@ public:
             }
             return;
         }
-        if (t == nullptr && ! compact && e.y < 22) { if (onOpenMastering) onOpenMastering(); return; }
+        if (t == nullptr && ! compact && simple && e.y < 22) { if (onOpenMastering) onOpenMastering(); return; }
         if (compact) return;
-        auto plugins = inserts();
+        if (! simple && useInst && instSlot().contains (e.position))
+        {
+            if (t == nullptr) { if (onOpenMastering) onOpenMastering(); return; }
+            if (auto* inst = instrument())
+            {
+                te::Plugin::Ptr p (inst);
+                if (! e.mods.isPopupMenu()) { openPluginWindow (*p); return; }
+                PopupMenu m;
+                m.addItem ("Open", [p] { openPluginWindow (*p); });
+                m.addItem ("Bypass", true, ! p->isEnabled(), [this, p] { p->setEnabled (! p->isEnabled()); repaint(); });
+                m.showMenuAsync ({});
+            }
+            return;
+        }
+        auto plugins = simple ? inserts() : effectsOnly();
         for (int i = 0; i < slots(); ++i)
         {
             if (! slot (i).contains (e.position)) continue;
@@ -584,7 +675,7 @@ private:
     int peakHold = 0;
     static constexpr int slotH = 20;
 
-    int topH() const { return t == nullptr && ! compact ? 22 : 8; }
+    int topH() const { return t == nullptr && ! compact && simple ? 22 : 8; }
     int numSlots = 5, slotTop = 120;
     bool simple = false;
     int slots() const { return s.pro() ? numSlots : jmin (1, numSlots); }
