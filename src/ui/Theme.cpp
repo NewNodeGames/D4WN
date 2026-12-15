@@ -268,21 +268,48 @@ void ArtFader::paint (Graphics& g)
     }
     const float v = get ? jlimit (0.0f, 1.0f, get()) : 0.75f;
     const float cy = t1 - v * travel();
-    /* the SWTD fader: a ladder of segments lit up to the value (like the knobs' ring), the cap a bright line */
-    const float segH = 3.0f, gap = 2.0f, w = 12.0f;
+    /* the SWTD fader: a ladder of segments behind smoked glass. Lit ones glow like filaments - a soft halo, a
+       brighter core, hottest right under the cap and cooler further down; unlit ones still shimmer faintly.
+       The colour is the channel's, but muted: light, not paint */
+    const float segH = 3.0f, gap = 2.0f, w = 10.0f;
+    const Colour tone = light.withSaturation (light.getSaturation() * 0.72f).withMultipliedBrightness (0.9f);
+    auto slot = Rectangle<float> (cx - w * 0.5f - 3.0f, t0 - 3.0f, w + 6.0f, t1 - t0 + 6.0f);
+    g.setColour (Colour (0xff050607));
+    g.fillRoundedRectangle (slot, 2.5f);
+    g.setColour (Colour (0x0affffff));
+    g.drawRoundedRectangle (slot.translated (0, 0.5f), 2.5f, 1.0f);
+    /* the bloom: light spilling onto the glass above the lit segments */
+    if (v > 0.001f)
+    {
+        auto bloom = Rectangle<float> (cx - w * 0.5f - 3.0f, cy, w + 6.0f, t1 - cy + 2.0f);
+        g.setGradientFill (ColourGradient (tone.withAlpha (0.22f), cx, cy, tone.withAlpha (0.04f), cx, t1, false));
+        g.fillRoundedRectangle (bloom, 2.5f);
+    }
     for (float y = t1 - segH; y >= t0 - 0.5f; y -= segH + gap)
     {
         const bool lit = y + segH * 0.5f >= cy;
-        g.setColour (lit ? light : theme::LINE_HI.withAlpha (0.8f));
-        g.fillRect (cx - w * 0.5f, y, w, segH);
+        auto seg = Rectangle<float> (cx - w * 0.5f, y, w, segH);
+        if (! lit) { g.setColour (tone.withAlpha (0.07f)); g.fillRect (seg); continue; }
+        /* hotter towards the cap */
+        const float heat = jlimit (0.0f, 1.0f, 1.0f - (y - cy) / jmax (40.0f, (t1 - cy)));
+        const float a = 0.38f + 0.5f * heat;
+        g.setColour (tone.withAlpha (a * 0.35f));
+        g.fillRoundedRectangle (seg.expanded (1.5f, 1.0f), 1.5f);
+        g.setColour (tone.withAlpha (a));
+        g.fillRect (seg);
+        g.setColour (tone.interpolatedWith (Colours::white, 0.35f + 0.3f * heat).withAlpha (a * 0.9f));
+        g.fillRect (seg.reduced (2.5f, 1.0f));
     }
+    /* the cap: a dark glass blade, its edge catching the channel's light */
     auto capR = Rectangle<float> (cx - 16.0f, cy - 5.0f, 32.0f, 10.0f);
-    g.setColour (Colour (0xff0c0d10));
-    g.fillRect (capR);
-    g.setColour (light.withAlpha (0.45f));
-    g.drawRect (capR, 1.0f);
-    g.setColour (theme::TEXT);
-    g.fillRect (capR.getX() + 3.0f, cy - 1.0f, capR.getWidth() - 6.0f, 2.0f);
+    g.setColour (Colour (0xdd0a0b0e));
+    g.fillRoundedRectangle (capR, 1.5f);
+    g.setColour (tone.withAlpha (0.35f));
+    g.drawRoundedRectangle (capR, 1.5f, 1.0f);
+    g.setColour (tone.withAlpha (0.25f));
+    g.fillRect (capR.getX() + 2.0f, cy - 2.5f, capR.getWidth() - 4.0f, 5.0f);
+    g.setColour (theme::TEXT.withAlpha (0.92f));
+    g.fillRect (capR.getX() + 4.0f, cy - 0.75f, capR.getWidth() - 8.0f, 1.5f);
 }
 
 void ArtFader::mouseDown (const MouseEvent&) { start = get ? get() : 0.0f; }

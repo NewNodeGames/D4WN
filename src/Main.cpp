@@ -800,6 +800,7 @@ private:
             if (args[5] == "select" || args[6] == "select") v.session.selectClip (dynamic_cast<te::MidiClip*> (v.session.tracks()[1]->getClips()[0]));
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));
             MessageManager::getInstance()->runDispatchLoopUntil (200);
+            if (args.contains ("meters")) v.demoMeters();
             auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
             out.deleteFile();
             if (auto os = out.createOutputStream()) PNGImageFormat().writeImageToStream (img, *os);

@@ -277,10 +277,11 @@ public:
         {
             const float db = client.getAndClearAudioLevel (c).dB;
             level[c] = db > level[c] ? db : jmax (-100.0f, level[c] - 1.2f);
+            glowLevel[c] = level[c] > glowLevel[c] ? level[c] : jmax (-100.0f, glowLevel[c] - 0.35f);
             if (level[c] > peak) { peak = level[c]; peakHold = 60; }
         }
         if (--peakHold < 0) peak = jmax (-100.0f, peak - 0.6f);
-        if (level[0] == shown[0] && level[1] == shown[1] && peak == shown[2]) return;   /* idle: no repaint */
+        if (level[0] == shown[0] && level[1] == shown[1] && peak == shown[2] && glowLevel[0] <= -99.0f && glowLevel[1] <= -99.0f) return;   /* idle: no repaint */
         shown[0] = level[0]; shown[1] = level[1]; shown[2] = peak;
         repaint (meterArea().toNearestInt().expanded (3));
         repaint (readouts().toNearestInt());
@@ -403,7 +404,7 @@ public:
         const bool sel = t != nullptr && t == s.selectedTrack();
         coat (g, b, getTopLevelComponent()->getLocalBounds(), (uint32) (60 + idx), sel ? COAT_HI : COAT);
         const Colour col = t != nullptr ? s.colourOf (*t) : GLOW;
-        g.setColour (col);
+        g.setColour (col.withSaturation (col.getSaturation() * 0.75f).withMultipliedBrightness (0.85f));
         g.fillRect (b.removeFromTop (3));
         g.setColour (Colour (0xff000000));
         g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
@@ -485,28 +486,44 @@ public:
         }
         if (dragHover) { g.setColour (WARN.withAlpha (0.25f)); g.fillRect (compArea()); g.setColour (WARN); g.drawRect (compArea(), 1.5f); }
 
-        /* the meter: two slim bars, light rising into warm and red, a peak line */
+        /* the meter: two slim bars that glow like phosphor behind smoked glass - a muted cyan, warm amber only near
+           the top, red only when it really clips; what fell back still glows a moment (afterglow) */
         auto m = meterArea();
         g.setColour (Colour (0xff040405));
-        g.fillRect (m);
+        g.fillRoundedRectangle (m, 2.0f);
+        const Colour cool = GLOW.withSaturation (GLOW.getSaturation() * 0.7f).withMultipliedBrightness (0.85f);
+        const Colour warm = Colour (0xffd9a441);
         for (int c = 0; c < 2; ++c)
         {
-            auto bar = m.reduced (1).withWidth ((m.getWidth() - 3) / 2).translated ((float) c * (m.getWidth() - 1) / 2, 0);
+            auto bar = m.reduced (1.5f).withWidth ((m.getWidth() - 4) / 2).translated ((float) c * (m.getWidth() - 1) / 2, 0);
+            g.setColour (cool.withAlpha (0.05f));
+            g.fillRect (bar);
+            const float after = dbToNorm (glowLevel[c]);
+            if (after > 0.0f)
+            {
+                g.setColour (cool.withAlpha (0.13f));
+                g.fillRect (bar.withTop (bar.getBottom() - after * bar.getHeight()));
+            }
             const float norm = dbToNorm (level[c]);
+            if (norm <= 0.0f) continue;
             auto lit = bar.withTop (bar.getBottom() - norm * bar.getHeight());
-            ColourGradient gr (GLOW.darker (0.5f), 0, bar.getBottom(), REC, 0, bar.getY(), false);
-            gr.addColour (jlimit (0.01, 0.98, (double) dbToNorm (-6.0f)), GLOW.interpolatedWith (Colours::white, 0.3f));
-            gr.addColour (jlimit (0.02, 0.99, (double) dbToNorm (-1.5f)), WARN);
+            ColourGradient gr (cool.withAlpha (0.55f), 0, bar.getBottom(), warm, 0, bar.getY(), false);
+            gr.addColour (jlimit (0.01, 0.97, (double) dbToNorm (-12.0f)), cool.withAlpha (0.85f));
+            gr.addColour (jlimit (0.02, 0.98, (double) dbToNorm (-3.0f)), cool.interpolatedWith (warm, 0.6f));
+            gr.addColour (0.995, level[c] > -0.3f ? REC.withSaturation (0.75f) : warm);
             g.setGradientFill (gr);
             g.fillRect (lit);
-            g.setColour (Colour (0x08ffffff));
-            g.fillRect (bar.withBottom (lit.getY()));
+            /* the glowing top edge */
+            g.setColour (Colours::white.withAlpha (0.35f));
+            g.fillRect (lit.withHeight (1.0f));
         }
         if (peak > -90)
         {
             const float py = m.getBottom() - dbToNorm (peak) * m.getHeight();
-            g.setColour (peak > -0.1f ? REC : TEXT);
-            g.fillRect (m.getX(), py, m.getWidth(), 1.5f);
+            g.setColour ((peak > -0.1f ? REC : TEXT).withAlpha (0.25f));
+            g.fillRect (m.getX(), py - 1.0f, m.getWidth(), 3.0f);
+            g.setColour (peak > -0.1f ? REC : TEXT.withAlpha (0.85f));
+            g.fillRect (m.getX(), py, m.getWidth(), 1.0f);
         }
 
         auto ro = readouts();
@@ -524,8 +541,17 @@ public:
         g.drawVerticalLine ((int) right.getX(), ro.getY() + 3, ro.getBottom() - 3);
 
         auto name = getLocalBounds().removeFromBottom (nameH()).toFloat();
-        g.setColour (t != nullptr ? col.withAlpha (sel ? 1.0f : 0.8f) : Colour (0xff1c2026));
-        g.fillRect (name.reduced (1, 1));
+        /* the name plate: the channel's colour as a lit panel, not paint - muted, darker at the bottom */
+        if (t != nullptr)
+        {
+            const Colour plate = col.withSaturation (col.getSaturation() * 0.7f).withMultipliedBrightness (sel ? 0.95f : 0.72f);
+            auto nr = name.reduced (1, 1);
+            g.setGradientFill (ColourGradient (plate, 0, nr.getY(), plate.darker (0.45f), 0, nr.getBottom(), false));
+            g.fillRect (nr);
+            g.setColour (Colours::white.withAlpha (sel ? 0.35f : 0.18f));
+            g.fillRect (nr.withHeight (1.0f));
+        }
+        else { g.setColour (Colour (0xff1c2026)); g.fillRect (name.reduced (1, 1)); }
         const String label = t != nullptr ? t->getName() : String ("MASTER");
         print (g, label, name.reduced (4, 0), Justification::centred, compact ? 10.5f : 12.0f, t != nullptr ? Colour (0xff050607) : TEXT);
     }
@@ -637,6 +663,7 @@ public:
 
 public:
     std::function<void()> onOpenMastering;
+    void demoLevels (float l, float r, float afterglow) { level[0] = l; level[1] = r; glowLevel[0] = glowLevel[1] = afterglow; peak = jmax (l, r) + 2.0f; repaint(); }   /* screenshots */
 private:
     Session& s;
     Host& host;
@@ -671,7 +698,7 @@ private:
     te::Plugin::Ptr meterPlug;                 /* keeps a track's meter alive while attached */
     te::EditPlaybackContext* context = nullptr;
     te::Track::Ptr keepTrack;                  /* the track stays valid while this strip shows it */
-    float level[2] = { -100.0f, -100.0f }, peak = -100.0f, shown[3] = { 1, 1, 1 };
+    float level[2] = { -100.0f, -100.0f }, glowLevel[2] = { -100.0f, -100.0f }, peak = -100.0f, shown[3] = { 1, 1, 1 };
     int peakHold = 0;
     static constexpr int slotH = 20;
 
@@ -978,6 +1005,13 @@ void MixView::rebuild()
     master->onOpenMastering = [this] { openMastering (true); };
     addAndMakeVisible (*master);
     resized();
+}
+
+void MixView::demoMeters()
+{
+    float l = -14.0f;
+    for (auto* st : strips) { st->demoLevels (l, l - 2.5f, l + 5.0f); l += 5.0f; }
+    if (master) master->demoLevels (-4.0f, -5.0f, -1.5f);
 }
 
 void MixView::timerCallback()

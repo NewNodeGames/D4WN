@@ -501,6 +501,7 @@ private:
     std::unique_ptr<MasterPage> masterPage;
 public:
     void openMastering (bool);
+    void demoMeters();
 private:
     void rebuild();
     void timerCallback() override;
@@ -899,6 +900,7 @@ private:
     std::unique_ptr<SwtdScan> swtdScan;
 public:
     void openMastering() { mix.openMastering (true); }
+    void demoMeters() { mix.demoMeters(); }
     void reportBug();
     void lowerZone (int w) { track.setLower (w); }
     void askMode();

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Faders and meters glow instead of shouting: muted channel colours behind smoked glass, hottest under the cap, a soft bloom, meters in cool cyan that warm to amber at the top, red only when clipping, a short afterglow
 - Mixer: every channel in clean segments like a console - INSTRUMENT (or INPUT / MASTERING), INSERTS, CHANNEL (EQ, COMP, GATE, PUMP), SENDS - at the same height on every channel; a short mixer leaves out what does not fit instead of squeezing it
 - MIX at the top opens the MIX room, a place of its own for mixing and mastering (the MIX tab below stays the quick mixer)
 - MIX room PRO: the selected channel in detail (big EQ, compressor, sends, inserts), the song's parts to jump between, and a CONTROL ROOM
