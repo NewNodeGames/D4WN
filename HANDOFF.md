@@ -33,6 +33,12 @@
 - Tom tests the Windows build (Actions -> newest green run -> artifact D4WN-windows).
 - Bug relay: Tom creates the webhook; deploy worker; set repo variable BUG_RELAY and pass it in build.yml.
 - Week plan (docs/ROADMAP.md): modulation on any parameter (Bitwig), chord track, VCA, SWTD Link pilot HERZRASEN, zones in all views, mastering reference mode, gate on VOICE input, STR34M1X phone link in MASTERING, H4ND, song time machine, plugin scanning out of process.
+- NEW (15.12., Discord wish, Tom: yes): AI helper "make me a bass / synthwave drums / DnB drums".
+  Stage 1 first: built-in pattern generator - text field, keywords -> genre + instrument, rule sets per genre
+  (tempo, kick/snare patterns, groove, swing), output = normal editable MIDI part on SWTD instruments
+  (e.g. DAUERWELLE/HERZRASEN for drums); bass follows key/chords of the song (ties into CHORD MODE);
+  "again" = next variation; optional one-line "why this is typical" (learning concept). Free, offline, no API cost.
+  Stage 2 optional later: real chat AI with user's own API key or local model (costs nothing for Tom).
 - Before first release: automerge/auto-release workflows (from SCHALL-RAUM), first release with [major] only if wanted, Windows/Mac packaging (.pkg), homepage card, manual.
 
 ## Build
