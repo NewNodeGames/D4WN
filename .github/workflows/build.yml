@@ -72,10 +72,22 @@ jobs:
           mkdir -p dist
           A=build/SwtdDaw_artefacts/Release
           case "${{ runner.os }}" in
-            Windows) (cd "$A" && 7z a -tzip "$GITHUB_WORKSPACE/dist/D4WN-$V-windows.zip" D4WN.exe >/dev/null) ;;
+            Windows) (cd "$A" && 7z a -tzip "$GITHUB_WORKSPACE/dist/D4WN-$V-windows.zip" D4WN.exe >/dev/null)
+                     ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+                     [ -f "$ISCC" ] || { choco install innosetup -y --no-progress >/dev/null; }
+                     "$ISCC" //Q "//DV=$V" "//DSRC=$(cygpath -w "$A")" "//DOUT=$(cygpath -w dist)" packaging/d4wn.iss
+                     # the installer must really install: silent into a test folder, D4WN.exe has to be there
+                     ./dist/D4WN-$V-windows-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //CURRENTUSER "//DIR=$(cygpath -w "$RUNNER_TEMP/d4wn-inst")"
+                     test -f "$RUNNER_TEMP/d4wn-inst/D4WN.exe" && echo "installer: ok" ;;
             macOS)   pkgbuild --component "$A/D4WN.app" --install-location /Applications --identifier com.swtdr34mz.d4wn --version "$V" "dist/D4WN-$V-mac.pkg"
                      (cd "$A" && ditto -c -k --keepParent D4WN.app "$GITHUB_WORKSPACE/dist/D4WN-$V-mac.zip") ;;
-            Linux)   tar -czf "dist/D4WN-$V-linux.tar.gz" -C "$A" D4WN ;;
+            Linux)   tar -czf "dist/D4WN-$V-linux.tar.gz" -C "$A" D4WN
+                     # a .deb: D4WN in the app menu, removable like any program
+                     P=$RUNNER_TEMP/deb; mkdir -p $P/DEBIAN $P/usr/bin $P/usr/share/applications $P/usr/share/icons/hicolor/512x512/apps
+                     cp "$A/D4WN" $P/usr/bin/d4wn; cp resources/d4wn-icon.png $P/usr/share/icons/hicolor/512x512/apps/d4wn.png
+                     printf '[Desktop Entry]\nType=Application\nName=D4WN\nComment=The DAW - every SWTD synth built in\nExec=d4wn\nIcon=d4wn\nCategories=AudioVideo;Audio;Music;\n' > $P/usr/share/applications/d4wn.desktop
+                     printf 'Package: d4wn\nVersion: %s\nArchitecture: amd64\nMaintainer: SWTDR34MZ <swtdr34mz@gmail.com>\nDepends: libasound2 | libasound2t64, libfreetype6, libcurl4 | libcurl4t64\nDescription: D4WN, a free DAW with every SWTD synth built in\n' "$V" > $P/DEBIAN/control
+                     dpkg-deb --build --root-owner-group $P "dist/D4WN-$V-linux-amd64.deb" ;;
           esac
           ls -la dist
       - name: Attach to the release
