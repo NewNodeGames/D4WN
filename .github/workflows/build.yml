@@ -8,6 +8,10 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Attach the files to this release (e.g. v1.0.1) - for a rebuild"
+        required: false
 
 concurrency:
   group: build-${{ github.event.pull_request.number || github.ref }}
@@ -73,7 +77,11 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then B=build/SwtdDaw_artefacts/Release/D4WN.app/Contents/MacOS/D4WN; RUN=""; else B=build/SwtdDaw_artefacts/Release/D4WN; RUN="xvfb-run -a"; fi
           rm -f "$HOME/Documents/D4WN/crash.txt"
           set +e
-          D4WN_SMOKE=12 timeout 120 $RUN "$B" > start.log 2>&1; code=$?
+          # (macOS has no timeout command: a watchdog kills it after 120 s)
+          D4WN_SMOKE=12 $RUN "$B" > start.log 2>&1 & pid=$!
+          ( sleep 120; kill $pid 2>/dev/null ) & dog=$!
+          wait $pid; code=$?
+          kill $dog 2>/dev/null || true
           set -e
           grep -E "smoke|CRASH" start.log || true
           echo "start exit: $code"
@@ -107,11 +115,11 @@ jobs:
           esac
           ls -la dist
       - name: Attach to the release
-        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ github.event.release.tag_name || github.ref_name }}" dist/* --clobber
+        run: gh release upload "${{ github.event.inputs.release_tag || github.event.release.tag_name || github.ref_name }}" dist/* --clobber
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:
