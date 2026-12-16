@@ -2448,7 +2448,7 @@ void PianoRoll::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 /* SAMPLER tab: the selected drum lane's sample, its shape and how it plays (the same pages as the inspector, big) */
 namespace
 {
-struct SamplerTab : Component, private ChangeListener
+struct SamplerTab : Component, public FileDragAndDropTarget, private ChangeListener
 {
     explicit SamplerTab (Session& se) : s (se), lanes (se)
     {
@@ -2482,13 +2482,50 @@ struct SamplerTab : Component, private ChangeListener
         s.addChangeListener (this);
     }
     ~SamplerTab() override { s.removeChangeListener (this); }
+    /* a sample dropped anywhere on SAMPLER: into the selected lane (no beat yet: one is made) */
+    bool isInterestedInFileDrag (const StringArray& files) override
+    {
+        for (auto& f : files) if (File (f).hasFileExtension ("wav;aif;aiff;flac;ogg;mp3")) return true;
+        return false;
+    }
+    void fileDragEnter (const StringArray&, int, int) override { dropHover = true; repaint(); }
+    void fileDragExit (const StringArray&) override { dropHover = false; repaint(); }
+    void filesDropped (const StringArray& files, int, int) override
+    {
+        dropHover = false;
+        File file;
+        for (auto& f : files) if (File (f).hasFileExtension ("wav;aif;aiff;flac;ogg;mp3")) { file = File (f); break; }
+        if (! file.existsAsFile()) return;
+        if (s.beatTrack() == nullptr) s.addBeatTrack();
+        auto* sc = s.stepClip();
+        auto* k = s.ensureKit();
+        if (sc == nullptr || k == nullptr) { s.say ("Samples go into the built-in D4WN KIT: switch KIT to \"D4WN kit\" first"); repaint(); return; }
+        if (sc->getChannels().isEmpty()) { sc->insertNewChannel (0); if (auto* c0 = sc->getChannels()[0]) c0->noteNumber = s.freeLaneNote(); }
+        auto* ch = sc->getChannels()[jlimit (0, sc->getChannels().size() - 1, s.beatLane)];
+        if (ch == nullptr) return;
+        k->removePad (ch->noteNumber.get());
+        k->setPadFile (ch->noteNumber.get(), file);
+        ch->name = file.getFileNameWithoutExtension();
+        s.say (file.getFileName() + " is on lane " + String (s.beatLane + 1));
+        s.changed();
+        resized();
+        repaint();
+    }
+    bool dropHover = false;
     void changeListenerCallback (ChangeBroadcaster*) override { if (isVisible()) { lanes.update(); repaint(); } }
     void visibilityChanged() override { if (isVisible()) lanes.update(); }
     void paint (Graphics& g) override
     {
         g.fillAll (theme::BG);
         if (s.kit() == nullptr || s.stepClip() == nullptr)
-            theme::print (g, "No drum lanes yet: open DRUMS and press + CHANNEL, or drop a sample there", getLocalBounds().toFloat(), Justification::centred, 13.0f, theme::DIM);
+            theme::print (g, "No drum lanes yet: drop a sample here", getLocalBounds().toFloat(), Justification::centred, 13.0f, theme::DIM);
+    }
+    void paintOverChildren (Graphics& g) override
+    {
+        if (! dropHover) return;
+        g.setColour (theme::GLOW.withAlpha (0.12f)); g.fillRect (getLocalBounds());
+        g.setColour (theme::GLOW); g.drawRect (getLocalBounds().reduced (2), 2);
+        theme::print (g, "DROP: the sample goes onto lane " + String (s.beatLane + 1), getLocalBounds().toFloat(), Justification::centred, 15.0f, theme::GLOW);
     }
     void resized() override
     {

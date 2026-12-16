@@ -7,6 +7,9 @@ using namespace theme;
 /* =========================================================================== ChannelRack === */
 ChannelRack::ChannelRack (Session& se) : s (se)
 {
+    addChildComponent (trig);
+    trig.onSelectLane = [this] (int ch) { selectLane (ch); };
+    trig.onPreview = [this] (int ch) { preview (ch); };
     for (auto* b : { &steps16, &steps32, &clear, &random, &addCh }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
     auto numSteps = [this] { auto* c = s.stepClip(); return c != nullptr ? c->getPattern (0).getNumNotes() : 16; };
     steps16.isOn = [numSteps] { return numSteps() == 16; };
@@ -235,6 +238,14 @@ void ChannelRack::resized()
         for (int i = 0; i < 8; ++i) { pageBtn[i].setVisible (i < np && np > 1); pageBtn[i].setBounds (pr.removeFromLeft (36)); pr.removeFromLeft (4); }
     }
 
+    /* SEQ under the lanes, where there is room for it */
+    {
+        auto* sc = s.stepClip();
+        const int lanesBottom = headH + knobs.size() * rowH + (numPages() > 1 ? 42 : 12);
+        auto tr = Rectangle<int> (10, lanesBottom, getWidth() - (panelOpen ? panelW : 0) - 20, jmin (190, getHeight() - lanesBottom - 10));
+        trig.setVisible (sc != nullptr && tr.getHeight() >= 120);
+        trig.setBounds (tr.withWidth (jmin (tr.getWidth(), 1200)));
+    }
     auto p = panelArea().reduced (18, 0);
     {
         auto tr = p.withTop (10).withHeight (28);
@@ -519,6 +530,8 @@ void ChannelRack::timerCallback()
     if (now != lastStep)
     {
         lastStep = now;
+        trig.playing = now;
+        trig.repaint();
         for (int i = 0; i < 8; ++i) { pageBtn[i].text = String (i + 1) + (n > perPage() && now >= 0 && now / perPage() == i ? String (" *") : String()); pageBtn[i].repaint(); }
         repaint();
     }
@@ -627,18 +640,7 @@ void ChannelRack::setLaneValue (int ch, int st, int which, float v)
     }
 }
 
-void ChannelRack::preview (int ch)
-{
-    auto* c = s.stepClip();
-    auto* t = s.beatTrack();
-    if (c == nullptr || t == nullptr || s.edit->getTransport().isPlaying()) return;
-    if (auto* chan = c->getChannels()[ch])
-    {
-        static const te::MPESourceID src = te::createUniqueMPESourceID();
-        t->injectLiveMidiMessage (MidiMessage::noteOn (1, chan->noteNumber.get(), (uint8) jlimit (1, 127, chan->noteValue.get())), src);
-        t->injectLiveMidiMessage (MidiMessage::noteOff (1, chan->noteNumber.get()), src);
-    }
-}
+void ChannelRack::preview (int ch) { s.previewLane (ch); }
 
 void ChannelRack::channelMenu (int ch)
 {

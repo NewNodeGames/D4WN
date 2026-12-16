@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- SAMPLER: drop a sample on it and it goes onto the selected lane.
+- SEQ in BEAT: a big trig row like on the drum machines - one voice at a time, 16 trigs, pages, the page follows the playhead.
+- SWTD drum machines (HERZRASEN, DAUERWELLE, DAMPF, COLLAPSE ...) on the beat: BEAT is the main sequencer and shows their voices and pattern.
+- Edit the pattern in the machine's own window and BEAT takes it over a moment later.
+- Drop a SWTD drum machine on any track and it becomes the BEAT machine.
 
 ## 1.0.8
 - MIDI recording shows the notes live on the track while you play, not only after STOP.

@@ -11,6 +11,7 @@
 #include "../PluginLibrary.h"
 #include "Frame.h"
 #include "Tour.h"
+#include "TrigStrip.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -439,6 +440,7 @@ public:
     void filesDropped (const StringArray&, int x, int y) override;
 private:
     Session& s;
+    TrigStrip trig { s };                              /* SEQ: the HERZRASEN-style trig row under the lanes */
     static constexpr int headH = 44, nameW = 170, knobW = 46;
     /* the panel's pages: STEP (the selected step) and the selected lane's sound (D4WN KIT) */
     CapButton tabBtn[4] { { "STEP", 56 }, { "SAMPLE", 57 }, { "SHAPE", 58 }, { "PLAY", 59 } };

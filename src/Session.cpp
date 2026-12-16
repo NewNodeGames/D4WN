@@ -119,6 +119,7 @@ Session::Session (te::Engine& e) : engine (e)
 
 Session::~Session()
 {
+    linkPoll.reset();
     if (edit != nullptr) edit->getTransport().stop (false, true);
     surfaceOff();
 }
@@ -534,6 +535,18 @@ void Session::selectClip (te::MidiClip* c)
 
 te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
 {
+    if (instrument != nullptr && isLinkMachine (instrument->name))
+    {
+        /* a SWTD drum machine becomes the BEAT machine (a BEAT track is made if there is none) */
+        auto* bt = beatTrack() != nullptr ? beatTrack() : addBeatTrack();
+        if (bt != nullptr)
+        {
+            setBeatInstrument (instrument);
+            selectTrack (bt);
+            say (instrument->name.toUpperCase() + " is the BEAT machine now - BEAT shows and plays its pattern");
+            return bt;
+        }
+    }
     auto ts = tracks();
     auto t = edit->insertNewAudioTrack (endOfSong(), nullptr);
     if (t == nullptr) return nullptr;
@@ -552,6 +565,14 @@ te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
 void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
 {
     if (&t == beatTrack()) { setBeatInstrument (d); return; }
+    if (d != nullptr && isLinkMachine (d->name) && beatTrack() != nullptr && ! isRack (t))
+    {
+        /* a SWTD drum machine goes where the beat is: BEAT shows and plays its pattern */
+        setBeatInstrument (d);
+        selectTrack (beatTrack());
+        say (d->name.toUpperCase() + " is the BEAT machine now - BEAT shows and plays its pattern");
+        return;
+    }
     for (auto* p : t.pluginList.getPlugins())
         if (p->isSynth() || dynamic_cast<te::FourOscPlugin*> (p) != nullptr) { p->deleteFromParent(); break; }
     te::Plugin::Ptr p = d != nullptr ? edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d)
@@ -1418,6 +1439,8 @@ static void setPluginXml (juce::AudioPluginInstance& inst, const XmlElement& xml
     inst.setStateInformation (data.getData(), (int) data.getSize());
 }
 
+static int64 linkStepsHash (const std::vector<swtd::link::Voice>&);
+
 bool Session::connectLink (bool importPattern)
 {
     link.clear();
@@ -1472,15 +1495,68 @@ bool Session::connectLink (bool importPattern)
     if (auto* c = stepClip()) c->setMuted (! rack);
     if (! rack) importPattern = false;
     if (importPattern) importLinkPattern();
+    linkHash = linkStepsHash (link);
+    if (linkPoll == nullptr) linkPoll = std::make_unique<LinkPoll> (*this);
+    if (rack) linkPoll->startTimer (1500); else linkPoll->stopTimer();
     Logger::writeToLog ("SWTD Link: " + String ((int) link.size()) + " voices");
     changed();
     return true;
 }
 
+static int64 linkStepsHash (const std::vector<swtd::link::Voice>& v)
+{
+    int64 h = 1469598103934665603LL;
+    for (auto& x : v) { h = (h ^ x.length) * 1099511628211LL; for (int st : x.steps) h = (h ^ (st + 1)) * 1099511628211LL; }
+    return h == 0 ? 1 : h;
+}
+
+void Session::previewLane (int ch)
+{
+    auto* c = stepClip();
+    auto* t = beatTrack();
+    if (c == nullptr || t == nullptr || edit->getTransport().isPlaying()) return;
+    if (auto* chan = c->getChannels()[ch])
+    {
+        static const te::MPESourceID src = te::createUniqueMPESourceID();
+        t->injectLiveMidiMessage (MidiMessage::noteOn (1, chan->noteNumber.get(), (uint8) jlimit (1, 127, chan->noteValue.get())), src);
+        t->injectLiveMidiMessage (MidiMessage::noteOff (1, chan->noteNumber.get()), src);
+    }
+}
+
+bool Session::isLinkMachine (const String& n)
+{
+    for (auto* m : { "HERZRASEN", "DAUERWELLE", "DAMPF", "COLLAPSE", "DRUMFRUIT", "HD-0815", "HEXENKESSEL", "FRANZB", "PILSNER", "T000R" })
+        if (n.toUpperCase().contains (m)) return true;
+    return false;
+}
+
+/* every 1.5 s while a machine is linked: if its pattern changed in its own window, the rack takes it over */
+void Session::pollLink()
+{
+    if (link.empty() || ! rackPlays()) return;
+    auto* inst = instanceOf (beatInstrument());
+    if (inst == nullptr) return;
+    std::unique_ptr<XmlElement> outer;
+    auto xml = pluginXml (*inst, outer);
+    if (xml == nullptr) return;
+    auto v = swtd::link::read (ValueTree::fromXml (*xml));
+    if (v.empty()) return;
+    const auto h = linkStepsHash (v);
+    if (h == linkHash) return;
+    linkHash = h;
+    bool any = false;
+    for (auto& x : v) for (int st : x.steps) any = any || st > 0;
+    if (! any) return;
+    link = std::move (v);
+    importLinkPattern();
+    say ("BEAT took over the pattern from " + beatInstrument()->getName());
+    changed();
+}
+
 bool Session::rackPlays() const
 {
     auto* bt = beatTrack();
-    return bt != nullptr && (bool) bt->state.getProperty ("d4wnRackPlays", false);
+    return bt != nullptr && (bool) bt->state.getProperty ("d4wnRackPlays", true);   /* D4WN's BEAT is the main sequencer */
 }
 
 void Session::setRackPlays (bool rack)

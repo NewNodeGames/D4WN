@@ -8,6 +8,7 @@
 #include "LaneEdit.h"
 #include "../Pump.h"
 #include "Hologram.h"
+#include "TrigStrip.h"
 
 void openPluginWindow (te::Plugin&);
 
@@ -204,6 +205,7 @@ private:
         auto* sc = s.stepClip();
         String now = String (v) + "|" + (t != nullptr ? t->itemID.toString() : String()) + "|" + (c != nullptr ? c->itemID.toString() + String (c->getSequence().getNumNotes()) : String())
                      + "|" + String (s.beatLane) + "|" + String (selectedNotes().size()) + "|" + String ((int64) (pointer_sized_int) (selectedNotes().isEmpty() ? nullptr : selectedNotes().getFirst())) + "|" + String (sc != nullptr ? sc->getChannels().size() : 0) + "|" + (t != nullptr ? String (t->pluginList.size()) : String());
+        now << "|" << (s.stepClip() != nullptr ? 1 : 0);
         if (now != sig) { sig = now; rebuild(); }
         else repaint();
     }
@@ -669,6 +671,9 @@ public:
         view.setViewedComponent (&content, false);
         view.setScrollBarsShown (false, true);
         content.addAndMakeVisible (add);
+        content.addChildComponent (trig);
+        trig.onSelectLane = [this] (int ch) { s.beatLane = ch; s.changed(); };
+        trig.onPreview = [this] (int ch) { s.previewLane (ch); };
         add.textHeight = 18.0f;
         add.setTooltip ("Add an effect to this track");
         add.onClick = [this] { if (onAddEffect) onAddEffect(); };
@@ -698,6 +703,7 @@ private:
     Component content;
     OwnedArray<DeviceCard> cards;
     CapButton add { "+", 961 };
+    TrigStrip trig { s };   /* on the beat track: SEQ, the machine's trig row, before its devices */
     String sig;
 
     static bool shown (te::Plugin& p)
@@ -733,6 +739,10 @@ private:
     {
         const int h = view.getHeight() - (view.getHorizontalScrollBar().isVisible() ? 8 : 0);
         int x = 0;
+        auto* t = track ? track() : s.selectedTrack();
+        const bool seq = t != nullptr && t == s.beatTrack() && s.stepClip() != nullptr && h >= 120;
+        trig.setVisible (seq);
+        if (seq) { const int w = jlimit (620, 1100, view.getWidth() - 330); trig.setBounds (x, 0, w, h); x += w + 8; }
         for (auto* c : cards)
         {
             const int w = c->plugin() != nullptr && c->plugin()->isSynth() ? 300 : 230;

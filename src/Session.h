@@ -177,6 +177,9 @@ public:
     bool linked() const { return ! link.empty(); }
     bool connectLink (bool importPattern);                            /* false: the instrument has no SWTD Link */
     void importLinkPattern();
+    void pollLink();
+    void previewLane (int ch);                                        /* hear one lane of the rack (stopped only) */                                                  /* edits made in the machine's own window come over */
+    static bool isLinkMachine (const String& name);                   /* the SWTD drum machines that speak SWTD Link */
     bool rackPlays() const;                                           /* false: the machine's own sequencer plays (default) */
     void setRackPlays (bool);
     struct Lock { int ch, st; String param; float value; };          /* value 0..1 of the parameter's range */
@@ -398,6 +401,9 @@ public:
 
     void changed() { sendChangeMessage(); }
     std::vector<swtd::link::Voice> link;
+    int64 linkHash = 0;
+    struct LinkPoll : Timer { Session& s; explicit LinkPoll (Session& x) : s (x) {} void timerCallback() override { s.pollLink(); } };
+    std::unique_ptr<LinkPoll> linkPoll;
     Array<te::EditItemID> clipSel;
     bool perfOn = false;
     Array<std::pair<double, int>> perfLog;
