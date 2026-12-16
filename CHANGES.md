@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- D4WN, the hologram, has a new look: hands behind her back, hair that catches the wind, the same strong cyan shimmer.
 
 ## 1.0.4
 - D4WN knows the SWTD instruments: a new track with the plain 4OSC, or one named bass, pad, lead, keys ..., and she suggests the synth that fits - with LOAD IT when it's installed, else where to get it (P0RT4L).

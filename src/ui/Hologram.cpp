@@ -25,7 +25,7 @@ static void drawFigure (Graphics& g, const Image& img, Rectangle<float> dest, fl
 {
     const float iw = (float) img.getWidth(), ih = (float) img.getHeight();
     const float sx = dest.getWidth() / iw, sy = dest.getHeight() / ih;
-    const float headEnd = 0.235f;                    /* head and hair: top of the picture down to the neck */
+    const float headEnd = 0.175f;                    /* head and hair: top of the picture down to the neck */
     const float faceL = 0.40f, faceR = 0.60f;       /* the face itself stays still in the wind */
     const float nod = 1.8f * (0.5f - 0.5f * std::cos (t * MathConstants<float>::twoPi / 9.0f));
     /* body: everything below the neck, as it is */
