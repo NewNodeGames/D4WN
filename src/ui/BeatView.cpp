@@ -7,6 +7,41 @@ using namespace theme;
 /* =========================================================================== ChannelRack === */
 ChannelRack::ChannelRack (Session& se) : s (se)
 {
+    /* the rack's buttons in groups you see at a glance: length, actions, what the pads show, view - each with a symbol */
+    {
+        const Colour lenC (0xff5fb4ff), actC (0xffff9a3d), laneC (0xffb07cff), viewC (0xff7fd3c6);
+        for (auto* b : { &steps16, &steps32, &steps64, &steps128 }) b->light = lenC;
+        for (auto& b : pageBtn) b.light = lenC;
+        for (auto* b : { &clear, &random }) b->light = actC;
+        for (auto& b : laneBtn) b.light = laneC;
+        for (auto* b : { &panelBtn, &playlistBtn, &racksBtn, &addCh }) b->light = viewC;
+        clear.glyph = [] (Graphics& g, Rectangle<float> r) { g.drawLine ({ r.getTopLeft(), r.getBottomRight() }, 2.0f); g.drawLine ({ r.getTopRight(), r.getBottomLeft() }, 2.0f); };
+        random.glyph = [] (Graphics& g, Rectangle<float> r)
+        {
+            g.drawRoundedRectangle (r.reduced (0.5f), 2.5f, 1.4f);
+            const float d = r.getWidth() * 0.16f;
+            for (auto pt : { r.getRelativePoint (0.28f, 0.28f), r.getCentre(), r.getRelativePoint (0.72f, 0.72f) }) g.fillEllipse (Rectangle<float> (d, d).withCentre (pt));
+        };
+        laneBtn[0].glyph = [] (Graphics& g, Rectangle<float> r)   /* STEPS: four keys */
+        { const float w = r.getWidth() * 0.42f; for (int i = 0; i < 4; ++i) g.fillRoundedRectangle (r.getX() + (float) (i % 2) * (r.getWidth() - w), r.getY() + (float) (i / 2) * (r.getHeight() - w), w, w, 1.5f); };
+        laneBtn[1].glyph = [] (Graphics& g, Rectangle<float> r)   /* VELOCITY: rising bars */
+        { for (int i = 0; i < 4; ++i) { const float h = r.getHeight() * (0.3f + 0.23f * (float) i); g.fillRect (r.getX() + (float) i * r.getWidth() * 0.27f, r.getBottom() - h, r.getWidth() * 0.18f, h); } };
+        laneBtn[2].glyph = [] (Graphics& g, Rectangle<float> r)   /* CHANCE: % */
+        { g.drawLine ({ r.getBottomLeft(), r.getTopRight() }, 1.6f); const float d = r.getWidth() * 0.3f; g.drawEllipse (r.getX(), r.getY(), d, d, 1.4f); g.drawEllipse (r.getRight() - d, r.getBottom() - d, d, d, 1.4f); };
+        laneBtn[3].glyph = [] (Graphics& g, Rectangle<float> r)   /* LENGTH: a held bar */
+        { g.fillRect (r.getX(), r.getCentreY() - 2, r.getWidth(), 4.0f); g.fillRect (r.getX(), r.getY() + 2, 1.6f, r.getHeight() - 4); g.fillRect (r.getRight() - 1.6f, r.getY() + 2, 1.6f, r.getHeight() - 4); };
+        laneBtn[4].glyph = [] (Graphics& g, Rectangle<float> r)   /* PAN: left - right */
+        {
+            g.drawLine (r.getX(), r.getCentreY(), r.getRight(), r.getCentreY(), 1.6f);
+            Path a; a.addTriangle (r.getX(), r.getCentreY(), r.getX() + 5, r.getCentreY() - 4, r.getX() + 5, r.getCentreY() + 4);
+            a.addTriangle (r.getRight(), r.getCentreY(), r.getRight() - 5, r.getCentreY() - 4, r.getRight() - 5, r.getCentreY() + 4); g.fillPath (a);
+        };
+        laneBtn[5].glyph = [] (Graphics& g, Rectangle<float> r)   /* PITCH: a note */
+        { g.fillEllipse (r.getX(), r.getBottom() - r.getHeight() * 0.38f, r.getWidth() * 0.5f, r.getHeight() * 0.38f); g.fillRect (r.getX() + r.getWidth() * 0.42f, r.getY(), 1.8f, r.getHeight() * 0.8f);
+          g.drawLine (r.getX() + r.getWidth() * 0.45f, r.getY() + 1, r.getRight(), r.getY() + r.getHeight() * 0.3f, 1.8f); };
+        panelBtn.glyph = [] (Graphics& g, Rectangle<float> r) { g.drawRect (r, 1.4f); g.fillRect (r.withTrimmedLeft (r.getWidth() * 0.6f)); };
+        addCh.glyph = [] (Graphics& g, Rectangle<float> r) { g.fillRect (r.withSizeKeepingCentre (r.getWidth(), 2.2f)); g.fillRect (r.withSizeKeepingCentre (2.2f, r.getHeight())); };
+    }
     for (auto* b : { &steps16, &steps32, &clear, &random, &addCh }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
     auto numSteps = [this] { auto* c = s.stepClip(); return c != nullptr ? c->getPattern (0).getNumNotes() : 16; };
     steps16.isOn = [numSteps] { return numSteps() == 16; };
@@ -212,18 +247,20 @@ void ChannelRack::resized()
     head.removeFromLeft (nameW + knobW + 10);
     for (auto* b : { &steps16, &steps32, &steps64, &steps128 }) { b->setBounds (head.removeFromLeft (b == &steps128 ? 44 : 38)); head.removeFromLeft (4); }
     head.removeFromLeft (10);
-    for (auto* b : { &clear, &random }) { b->setBounds (head.removeFromLeft (70)); head.removeFromLeft (4); }
+    for (auto* b : { &clear, &random }) { b->setBounds (head.removeFromLeft (86)); head.removeFromLeft (4); }
     head.removeFromLeft (10);
-    for (int i = 0; i < 6; ++i) { laneBtn[i].setBounds (head.removeFromLeft (i == 1 ? 80 : i >= 4 ? 52 : 66)); head.removeFromLeft (2); }
+    for (int i = 0; i < 6; ++i) { laneBtn[i].setBounds (head.removeFromLeft (i == 1 ? 98 : i == 4 ? 66 : i == 5 ? 76 : 86)); head.removeFromLeft (2); }
     makeBeat.setVisible (s.stepClip() == nullptr);
     makeBeat.setBounds (getLocalBounds().withSizeKeepingCentre (160, 44).withY (headH + 130));
-    playlistBtn.setBounds (head.removeFromRight (84));
-    head.removeFromRight (4);
-    panelBtn.setBounds (head.removeFromRight (96));
-    head.removeFromRight (4);
-    addCh.setBounds (head.removeFromRight (96));
-    head.removeFromRight (4);
-    racksBtn.setBounds (head.removeFromRight (76));
+    /* the view buttons sit on the SEQ row, right */
+    auto row2 = Rectangle<int> (0, 46, getWidth() - (panelOpen ? panelW : 0) - 12, 28);
+    playlistBtn.setBounds (row2.removeFromRight (84));
+    row2.removeFromRight (4);
+    panelBtn.setBounds (row2.removeFromRight (96));
+    row2.removeFromRight (4);
+    addCh.setBounds (row2.removeFromRight (110));
+    row2.removeFromRight (4);
+    racksBtn.setBounds (row2.removeFromRight (76));
 
     rowH = 36;
     for (auto* k : knobs) k->setVisible (false);   /* the channel velocity lives in the bars now (VEL) */

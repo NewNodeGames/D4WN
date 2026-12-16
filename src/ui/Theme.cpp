@@ -446,6 +446,16 @@ void CapButton::paint (Graphics& g)
     theme::cap (g, r, on ? 0.85f : 0.0f, var, light);
     const Colour off = light.interpolatedWith (theme::TEXT, 0.35f);
     const Colour ink = on ? theme::dark (0xff050607) : (icon == rec ? theme::REC : off);
+    if (icon == none && glyph)
+    {
+        auto gr = r.reduced (6, 0);
+        const float gs = jmin (gr.getHeight() * 0.55f, 14.0f);
+        auto box = gr.removeFromLeft (gs + 4).withSizeKeepingCentre (gs, gs);
+        g.setColour (on ? theme::dark (0xff050607) : off);
+        glyph (g, box);
+        theme::print (g, text, gr, Justification::centred, textHeight, on ? theme::dark (0xff050607) : off);
+        return;
+    }
     if (icon == none) { theme::print (g, text, r.reduced (3, 0), Justification::centred, textHeight, on ? theme::dark (0xff050607) : off); return; }
     const float s = jmin (r.getHeight() * 0.24f, 9.0f);
     auto c = r.getCentre();

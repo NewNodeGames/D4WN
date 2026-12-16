@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- BEAT's buttons in colour groups with symbols: length (blue), actions (orange), what the pads show (purple), view (teal).
 - SAMPLER: drop a sample on it and it goes onto the selected lane.
 - BEAT looks and works like the SEQ page of the drum machines: voice code and name, M / S per lane, 16 steps per page (1-16, 17-32 ...), the voice's knobs as value bars next to its steps; more lanes than fit: scroll.
 - SWTD drum machines (HERZRASEN, DAUERWELLE, DAMPF, COLLAPSE ...) on the beat: BEAT is the main sequencer and shows their voices and pattern.

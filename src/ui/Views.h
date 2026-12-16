@@ -457,7 +457,7 @@ private:
     int viewPage = 0;
     int perPage() const;    /* 32 steps when they fit, else 16: more steps than that go into pages */
     int numPages() const;
-    CapButton steps16 { "16", 41 }, steps32 { "32", 42 }, clear { "CLEAR", 43 }, random { "RANDOM", 44 }, addCh { "+ CHANNEL", 45 }, racksBtn { "RACKS", 53 };
+    CapButton steps16 { "16", 41 }, steps32 { "32", 42 }, clear { "CLEAR", 43 }, random { "RANDOM", 44 }, addCh { "CHANNEL", 45 }, racksBtn { "RACKS", 53 };
     /* what the pads show and edit: the steps, or per step (Elektron style) velocity, chance, length */
     CapButton laneBtn[6] { { "STEPS", 46 }, { "VELOCITY", 47 }, { "CHANCE", 48 }, { "LENGTH", 49 }, { "PAN", 54 }, { "PITCH", 55 } };
     int lane = 0;

@@ -124,6 +124,7 @@ public:
     String text;
     float textHeight = 13.0f;
     enum Icon { none, play, stop, rec, loop, bug, rewind } icon = none;
+    std::function<void (Graphics&, Rectangle<float>)> glyph;   /* a small drawn symbol left of the text (colour already set) */
     void paint (Graphics&) override;
     std::function<void()> onRightClick;   /* optional: a menu on right-click */
     void mouseDown (const MouseEvent& e) override { if (e.mods.isPopupMenu() && onRightClick) onRightClick(); else if (onClick) onClick(); repaint(); }
