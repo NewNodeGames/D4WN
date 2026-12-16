@@ -118,6 +118,8 @@ public:
     bool load (const File&);
     void newSong();
     static File songsFolder();
+    static Array<File> recentSongs();          /* newest first, only files that are still there */
+    static void noteRecent (const File&);
 
     /* BEGINNER keeps it as simple as GarageBand, PRO shows everything (Cubase); chosen per song at the start */
     enum class Mode { unset, beginner, pro };
@@ -126,7 +128,7 @@ public:
     bool pro() const { return mode() != Mode::beginner; }
 
     /* what the song is about, chosen at the start (GarageBand style); D4WN shows only what belongs to it */
-    enum Focus { beats = 1, synths = 2, voice = 4, guitar = 8, hardware = 16 };
+    enum Focus { beats = 1, synths = 2, voice = 4, guitar = 8, hardware = 16, emptySong = 1 << 12 };   /* emptySong: no tracks, everything shown */
     int focus() const;
     void setupSong (int focus, Mode);
     bool shows (Focus f) const { return pro() || (focus() & f) != 0; }

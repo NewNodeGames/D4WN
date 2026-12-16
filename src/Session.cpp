@@ -140,6 +140,26 @@ void Session::newSong()
     changed();
 }
 
+static File recentFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("recent.txt"); }
+
+Array<File> Session::recentSongs()
+{
+    Array<File> out;
+    for (auto& line : StringArray::fromLines (recentFile().loadFileAsString()))
+        if (File f (line.trim()); line.isNotEmpty() && f.existsAsFile() && ! out.contains (f)) out.add (f);
+    return out;
+}
+
+void Session::noteRecent (const File& f)
+{
+    if (! f.existsAsFile() || f.isAChildOf (autosaveFolder()) || f.isAChildOf (songsFolder().getChildFile ("Backups"))) return;
+    StringArray lines;
+    lines.add (f.getFullPathName());
+    for (auto& r : recentSongs()) if (r != f && lines.size() < 10) lines.add (r.getFullPathName());
+    recentFile().getParentDirectory().createDirectory();
+    recentFile().replaceWithText (lines.joinIntoString ("\n"));
+}
+
 bool Session::load (const File& f)
 {
     auto loaded = te::loadEditFromFile (engine, f);
@@ -163,6 +183,7 @@ bool Session::load (const File& f)
     enableInputs();
     edit->resetChangedStatus();
     focusSig = {}; focusKnobs.clear();
+    noteRecent (f);
     changed();
     return true;
 }
@@ -194,6 +215,7 @@ void Session::save()
     if (! tmp.moveFileTo (file)) { tmp.copyFileTo (file); tmp.deleteFile(); }
     edit->resetChangedStatus();
     clearAutosave();
+    noteRecent (file);
 }
 
 void Session::saveTo (const File& f)
@@ -305,6 +327,14 @@ void Session::setupSong (int f, Mode m)
 {
     for (auto* t : tracks()) edit->deleteTrack (t);
     selTrack = selClip = {};
+    if (f & emptySong)
+    {
+        /* EMPTY: no tracks at all, every workspace shown */
+        edit->state.setProperty (focusID, beats | synths | voice | guitar, nullptr);
+        setMode (m);
+        changed();
+        return;
+    }
     if (f == 0) f = beats | synths;
     edit->state.setProperty (focusID, f, nullptr);
     if (f & beats) addBeatTrack();

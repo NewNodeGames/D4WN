@@ -283,12 +283,21 @@ class StartCard : public Component
 {
     static constexpr int kTiles = 4;   /* HARDWARE (DAWless) comes back with the RIG workspace */
 public:
+    /* like Cubase's hub: EMPTY on top, the templates on the left, the last songs on the right */
     explicit StartCard (MainView& m) : main (m)
     {
+        for (auto& f : Session::recentSongs()) if (recent.size() < 5) recent.add (f);
         addAndMakeVisible (start);
         start.textHeight = 16.0f;
         start.isOn = [this] { return chosen != 0; };
         start.onClick = [this] { go(); };
+        addAndMakeVisible (openBtn);
+        openBtn.textHeight = 12.0f;
+        openBtn.onClick = [this] {
+            chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn");
+            chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& f) {
+                if (f.getResult().existsAsFile()) openSong (f.getResult()); });
+        };
     }
 
     void paint (Graphics& g) override
@@ -302,35 +311,76 @@ public:
         g.setColour (LINE_HI);
         g.strokePath (chamfer (c.reduced (0.5f), 16), PathStrokeType (1.0f));
 
-        auto head = c.reduced (36, 26).removeFromTop (70);
-        g.setColour (TEXT);
-        auto f = mono (30.0f); f.setExtraKerningFactor (0.06f);
-        g.setFont (f);
-        g.drawText ("WHAT DO YOU WANT TO MAKE?", head.removeFromTop (40), Justification::centredLeft);
-        print (g, "Pick one or more. D4WN sets up the tracks and shows only what you need. You can add the rest any time.",
-               head, Justification::centredLeft, 13.5f, DIM);
+        /* EMPTY */
+        auto e = emptyArea().toFloat();
+        const bool eh = hover == 100;
+        g.setColour (eh ? GLOW.withAlpha (0.12f) : theme::dark (0xff0b0c0f));
+        g.fillPath (chamfer (e, 10));
+        g.setColour (eh ? GLOW : LINE_HI);
+        g.strokePath (chamfer (e.reduced (0.5f), 10), PathStrokeType (eh ? 1.6f : 1.0f));
+        auto f = mono (22.0f); f.setExtraKerningFactor (0.08f);
+        g.setFont (f); g.setColour (TEXT);
+        g.drawText ("EMPTY", e.reduced (22, 0).withWidth (140), Justification::centredLeft);
+        print (g, "start from zero - no tracks, you build everything yourself", e.withTrimmedLeft (170).reduced (0, 4), Justification::centredLeft, 13.0f, DIM);
 
+        /* TEMPLATES */
+        auto lt = leftArea().toFloat();
+        print (g, "TEMPLATES", lt.withHeight (18), Justification::centredLeft, 11.0f, DIM);
+        print (g, "pick one or more - D4WN sets up the tracks", lt.withHeight (18).withTrimmedLeft (110), Justification::centredLeft, 11.0f, DIM.withAlpha (0.7f));
         for (int i = 0; i < kTiles; ++i) tile (g, i);
-
         auto lv = levelRow().toFloat();
-        print (g, "HOW MUCH DO YOU WANT TO SEE?", lv.withWidth (260), Justification::centredLeft, 12.0f, DIM);
         for (int i = 0; i < 2; ++i)
         {
             auto r = levelBtn (i).toFloat();
             const bool on = (i == 1) == pro;
             cap (g, r, on ? 0.85f : 0.0f, (uint32) (520 + i));
-            print (g, i == 0 ? "BEGINNER  -  just the essentials" : "PRO  -  everything", r.reduced (10, 0), Justification::centred, 13.0f, on ? theme::dark (0xff050607) : TEXT);
+            print (g, i == 0 ? "BEGINNER" : "PRO", r.reduced (8, 0), Justification::centred, 12.5f, on ? theme::dark (0xff050607) : TEXT);
+        }
+        ignoreUnused (lv);
+
+        /* RECENT */
+        auto rt = rightArea().toFloat();
+        g.setColour (LINE);
+        g.drawVerticalLine ((int) rt.getX() - 16, rt.getY(), rt.getBottom());
+        print (g, "RECENT PROJECTS", rt.withHeight (18), Justification::centredLeft, 11.0f, DIM);
+        if (recent.isEmpty())
+            print (g, "Nothing saved yet. Your last five songs will be here.", rt.withTrimmedTop (30).withHeight (40), Justification::topLeft, 12.5f, DIM, 2);
+        for (int i = 0; i < recent.size(); ++i)
+        {
+            auto r = recentRow (i).toFloat();
+            const bool h = hover == 200 + i;
+            g.setColour (h ? GLOW.withAlpha (0.10f) : theme::dark (0xff0b0c0f));
+            g.fillPath (chamfer (r, 8));
+            g.setColour (h ? GLOW : LINE);
+            g.strokePath (chamfer (r.reduced (0.5f), 8), PathStrokeType (1.0f));
+            const auto& file = recent.getReference (i);
+            print (g, file.getFileNameWithoutExtension().toUpperCase(), r.reduced (14, 6).withHeight (20), Justification::centredLeft, 14.0f, TEXT);
+            print (g, file.getLastModificationTime().formatted ("%d.%m.%Y  %H:%M") + "   " + file.getParentDirectory().getFileName(),
+                   r.reduced (14, 6).withTrimmedTop (22), Justification::centredLeft, 10.5f, DIM);
         }
     }
 
     void resized() override
     {
-        auto c = cardArea().reduced (36, 26);
-        start.setBounds (c.removeFromBottom (48).removeFromRight (200));
+        auto lv = levelRow();
+        start.setBounds (lv.removeFromRight (200));
+        auto rt = rightArea();
+        openBtn.setBounds (rt.removeFromBottom (40).withWidth (jmin (220, rt.getWidth())));
     }
+
+    void mouseMove (const MouseEvent& e) override
+    {
+        int h = -1;
+        if (emptyArea().contains (e.getPosition())) h = 100;
+        for (int i = 0; i < recent.size(); ++i) if (recentRow (i).contains (e.getPosition())) h = 200 + i;
+        if (h != hover) { hover = h; repaint(); }
+    }
+    void mouseExit (const MouseEvent&) override { if (hover != -1) { hover = -1; repaint(); } }
 
     void mouseDown (const MouseEvent& e) override
     {
+        if (emptyArea().contains (e.getPosition())) { empty(); return; }
+        for (int i = 0; i < recent.size(); ++i) if (recentRow (i).contains (e.getPosition())) { openSong (recent[i]); return; }
         for (int i = 0; i < kTiles; ++i)
             if (tileArea (i).contains (e.getPosition())) { chosen ^= flagOf (i); repaint(); start.repaint(); return; }
         for (int i = 0; i < 2; ++i)
@@ -339,26 +389,34 @@ public:
 
 private:
     MainView& main;
-    CapButton start { "START", 510 };
-    int chosen = 0;
+    CapButton start { "START", 510 }, openBtn { "OPEN ANOTHER SONG ...", 511 };
+    std::unique_ptr<FileChooser> chooser;
+    Array<File> recent;
+    int chosen = 0, hover = -1;
     bool pro = false;
 
     static int flagOf (int i) { const int f[] = { Session::beats, Session::synths, Session::voice, Session::guitar, Session::hardware }; return f[i]; }
-    Rectangle<int> cardArea() const { return getLocalBounds().withSizeKeepingCentre (jmin (1020, getWidth() - 40), jmin (540, getHeight() - 40)); }
+    Rectangle<int> cardArea() const { return getLocalBounds().withSizeKeepingCentre (jmin (1180, getWidth() - 40), jmin (640, getHeight() - 40)); }
+    Rectangle<int> inner() const { return cardArea().reduced (32, 26); }
+    Rectangle<int> emptyArea() const { return inner().withHeight (58); }
+    Rectangle<int> body() const { return inner().withTrimmedTop (58 + 26); }
+    Rectangle<int> leftArea() const { auto b = body(); return b.withWidth ((int) (b.getWidth() * 0.58f)); }
+    Rectangle<int> rightArea() const { auto b = body(); return b.withTrimmedLeft ((int) (b.getWidth() * 0.58f) + 32); }
     Rectangle<int> tileArea (int i) const
     {
-        auto c = cardArea().reduced (36, 26).withTrimmedTop (96).withHeight (250);
-        const int w = (c.getWidth() - (kTiles - 1) * 14) / kTiles;
-        return { c.getX() + i * (w + 14), c.getY(), w, c.getHeight() };
+        auto a = leftArea().withTrimmedTop (28).withTrimmedBottom (40 + 18);
+        const int w = (a.getWidth() - 12) / 2, h = (a.getHeight() - 12) / 2;
+        return { a.getX() + (i % 2) * (w + 12), a.getY() + (i / 2) * (h + 12), w, h };
     }
-    Rectangle<int> levelRow() const { return cardArea().reduced (36, 26).withTrimmedTop (96 + 250 + 26).withHeight (40); }
-    Rectangle<int> levelBtn (int i) const { auto r = levelRow().withTrimmedLeft (270); const int w = jmin (280, r.getWidth() / 2 - 6); return { r.getX() + i * (w + 12), r.getY(), w, r.getHeight() }; }
+    Rectangle<int> levelRow() const { return leftArea().removeFromBottom (40); }
+    Rectangle<int> levelBtn (int i) const { auto r = levelRow(); return { r.getX() + i * 128, r.getY(), 120, r.getHeight() }; }
+    Rectangle<int> recentRow (int i) const { return rightArea().withTrimmedTop (28 + i * 62).withHeight (54); }
 
     void tile (Graphics& g, int i)
     {
         using namespace theme;
         static const char* titles[] = { "BEATS", "SYNTHS", "VOICE", "GUITAR / BASS", "HARDWARE" };
-        static const char* subs[] = { "Step sequencer and drum sounds, FL style",
+        static const char* subs[] = { "Step sequencer and the D4WN KIT drum machine",
                                       "Play instruments: every SWTD synth is built in",
                                       "Sing or rap into a mic: track ready, compressor on",
                                       "Plug in and record, compressor on",
@@ -370,11 +428,11 @@ private:
         g.fillPath (chamfer (r, 12));
         g.setColour (on ? col : LINE_HI);
         g.strokePath (chamfer (r.reduced (0.5f), 12), PathStrokeType (on ? 2.0f : 1.0f));
-        auto icon = r.withHeight (120).reduced (r.getWidth() * 0.28f, 30);
-        glyph (g, i, icon, on ? col : DIM);
-        print (g, titles[i], r.withTop (r.getY() + 128).withHeight (26).reduced (12, 0), Justification::centred, 15.0f, on ? TEXT : TEXT.withAlpha (0.8f));
-        print (g, subs[i], r.withTop (r.getY() + 156).withHeight (60).reduced (14, 0), Justification::centredTop, 12.0f, DIM, 3);
-        if (on) { g.setColour (col); g.fillRect (r.getX() + 14, r.getBottom() - 14, 18.0f, 3.0f); }
+        const float isz = jmin (r.getHeight() * 0.5f, 64.0f);
+        glyph (g, i, Rectangle<float> (r.getX() + 18, r.getY() + 18, isz, isz), on ? col : DIM);
+        print (g, titles[i], Rectangle<float> (r.getX() + 18, r.getY() + 24 + isz, r.getWidth() - 36, 22), Justification::centredLeft, 15.0f, on ? TEXT : TEXT.withAlpha (0.8f));
+        print (g, subs[i], Rectangle<float> (r.getX() + 18, r.getY() + 48 + isz, r.getWidth() - 36, r.getHeight() - 56 - isz), Justification::topLeft, 11.5f, DIM, 3);
+        if (on) { g.setColour (col); g.fillRect (r.getRight() - 32, r.getY() + 18, 14.0f, 3.0f); }
     }
 
     static void glyph (Graphics& g, int i, Rectangle<float> r, Colour c)
@@ -416,15 +474,37 @@ private:
         }
     }
 
+    void close()
+    {
+        auto& sc = main.startCard;
+        MessageManager::callAsync ([&sc] { sc.reset(); });
+        setVisible (false);
+    }
+
     void go()
     {
         if (chosen == 0) return;
         main.session.setupSong (chosen, pro ? Session::Mode::pro : Session::Mode::beginner);
         main.applyMode();
         main.setView ((chosen & Session::beats) ? 0 : (chosen & Session::hardware) ? 3 : 1);
-        auto& sc = main.startCard;
-        MessageManager::callAsync ([&sc] { sc.reset(); });
-        setVisible (false);
+        close();
+    }
+
+    void empty()
+    {
+        main.session.setupSong (Session::emptySong, pro ? Session::Mode::pro : Session::Mode::beginner);
+        main.applyMode();
+        main.setView (1);
+        close();
+    }
+
+    void openSong (const File& f)
+    {
+        if (! main.session.load (f)) { main.session.say ("Could not open " + f.getFileName()); return; }
+        if (main.session.mode() == Session::Mode::unset) main.session.setMode (pro ? Session::Mode::pro : Session::Mode::beginner);
+        main.applyMode();
+        main.setView (1);
+        close();
     }
 };
 
