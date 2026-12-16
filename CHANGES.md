@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.11
 - MASTERING sounds clean now: the limiter looks 5 ms ahead and moves its gain smoothly (no clicks, no crackle), DYNAMICS and GLUE work gently with a soft knee, the exciter is subtler, and LISTEN AND MASTER drives at most 8 dB.
 - MASTERING: the knob names sit above the knobs, EQ's two knobs side by side.
 - Count-in takes land where they belong: on the 1, not a bar later. Notes played up to a 16th early are pulled onto the 1.
