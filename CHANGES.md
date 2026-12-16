@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- The area at the bottom always starts small again; a height you drag is kept per tab until D4WN closes. The mixer never takes more room than it needs.
+- Piano roll: right-click deletes a note (hold and drag to delete more), ctrl+right-click opens the menu, both ends of a note can be dragged, and while stopped you hear the note you set or move.
 
 ## 1.0.10
 - AUTO works for knobs moved in a plugin's own window: with AUTO lit every track writes, and PLAY + moving a knob records it.

@@ -326,7 +326,7 @@ private:
 class PianoRoll : public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
-    String getTooltip() override { return "Click: note  |  ctrl+drag: select a frame  |  ctrl+A: all  |  drag: move (all selected)  |  right-click: edit menu  |  arrows: transpose / nudge"; }
+    String getTooltip() override { return "Click: note  |  drag: move  |  drag either end: longer / shorter  |  right-click: delete (hold and drag: delete more)  |  ctrl+right-click: edit menu  |  ctrl+drag: select a frame  |  arrows: transpose / nudge"; }
     explicit PianoRoll (Session&);
     ~PianoRoll() override;
     void paint (Graphics&) override;
@@ -386,7 +386,9 @@ private:
     double snap (double b) const { return std::floor (b / grid) * grid; }
 
     te::MidiNote* drag = nullptr;
-    enum { none, move, resize } mode = none;
+    enum { none, move, resize, resizeL, erase } mode = none;
+    int lastHeard = -1;
+    void audition (int note);   /* stopped: you hear the note you set or move */
     /* the selection: the notes the next edit acts on */
     Array<te::MidiNote*> sel, bandBase;
     struct Start { double start, len; int note; };
@@ -882,7 +884,7 @@ private:
     void tabClick (int which);
     int lastTab = -1; uint32 lastTabAt = 0;
     bool maxed = false;                  /* double-click a tab: the lower zone almost fills the screen */
-    int userLowerH = -1;                 /* the height the user dragged the lower zone to: kept for every tab */
+    std::map<int, int> tabH;             /* the height you dragged each tab to (this session only) */
     ModView mods;
     InstrumentZone zone;
     bool zoneOpen = true;
