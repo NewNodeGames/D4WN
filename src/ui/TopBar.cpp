@@ -277,8 +277,15 @@ void TopBar::paint (Graphics& g)
     const double beats = s.beatsNow();
     const int bar = (int) std::floor (beats / 4) + 1, bt = (int) std::floor (std::fmod (beats, 4.0)) + 1;
     const int tick = (int) std::floor (std::fmod (beats, 1.0) * 100);
-    theme::glowText (g, String (bar).paddedLeft ('0', 3) + "." + String (bt) + "." + String (tick).paddedLeft ('0', 2),
-                     posArea.reduced (12, 4), Justification::centredLeft, 26.0f);
+    if (s.countingIn())   /* the count-in: the beats left, big, in red */
+    {
+        g.setColour (theme::REC);
+        g.setFont (theme::font (26.0f));
+        g.drawText ("COUNT  " + String (s.countInBeatsLeft()), posArea.reduced (12, 4), Justification::centredLeft);
+    }
+    else
+        theme::glowText (g, String (bar).paddedLeft ('0', 3) + "." + String (bt) + "." + String (tick).paddedLeft ('0', 2),
+                         posArea.reduced (12, 4), Justification::centredLeft, 26.0f);
     theme::glowText (g, String (s.bpm(), 1), bpmArea.reduced (10, 4).withTrimmedBottom (10), Justification::centredRight, 24.0f);
     g.setColour (theme::GLOW.withAlpha (0.55f));
     g.setFont (theme::font (10.0f));

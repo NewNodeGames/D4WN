@@ -120,6 +120,7 @@ Session::Session (te::Engine& e) : engine (e)
 Session::~Session()
 {
     linkPoll.reset();
+    countTimer.reset();
     if (edit != nullptr) edit->getTransport().stop (false, true);
     surfaceOff();
 }
@@ -765,12 +766,33 @@ void Session::toggleRecord()
 {
     auto& tr = edit->getTransport();
     if (tr.isRecording()) { tr.stopRecording (false); say ("Recording stopped - the song plays on (STOP stops it)"); }   /* punch out: it keeps playing */
+    else if (countingIn()) { countInTo = -1; stopPlay(); say ("Count-in cancelled"); }
     else
     {
         /* REC with no track armed: the selected track records (an instrument its keyboard, an audio track its input) */
         if (auto* t = armForRecord()) say ("REC on " + t->getName() + " - R on a track picks where it goes");
         else say ("Nothing to record from: plug in a MIDI keyboard (or pick an audio input in SETUP), then REC again");
-        tr.record (false);
+        const int pre = edit->getNumCountInBeats();
+        if (pre > 0 && ! tr.isPlaying())
+        {
+            /* PRE: start the song PRE beats early with the click, punch in on the beat (our own count-in: exact and audible) */
+            auto& ts = edit->tempoSequence;
+            const auto at = tr.looping.get() ? tr.getLoopRange().getStart() : tr.getPosition();
+            countInTo = ts.toBeats (at).inBeats();
+            countInClick = edit->clickTrackEnabled.get();
+            countInLoop = tr.looping.get();
+            countInRecOnly = edit->clickTrackRecordingOnly.get();
+            edit->clickTrackEnabled = true;
+            edit->clickTrackRecordingOnly = false;   /* the count-in clicks before REC is really on */
+            playStartedAt = ts.toTime (te::BeatPosition::fromBeats (countInTo));
+            tr.looping = false;   /* no jump into the loop while counting in */
+            tr.setPosition (ts.toTime (te::BeatPosition::fromBeats (countInTo - pre)));
+            tr.play (false);
+            if (countTimer == nullptr) countTimer = std::make_unique<CountTimer> (*this);
+            countTimer->startTimer (5);
+            say ("Count-in: " + String (pre) + " beats, then it records");
+        }
+        else tr.record (false);
     }
     changed();
 }
@@ -1566,6 +1588,35 @@ void Session::syncAutomationMode()
     const auto want = edit->getAutomationRecordManager().isWritingAutomation() ? te::AutomationMode::latch : te::AutomationMode::read;
     for (auto* t : te::getAllTracks (*edit))
         if (t->automationMode.get() != want) t->automationMode = want;
+}
+
+int Session::countInBeatsLeft() const
+{
+    if (! countingIn()) return 0;
+    return jmax (0, (int) std::ceil (countInTo - edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats()));
+}
+
+void Session::countInTick()
+{
+    auto& tr = edit->getTransport();
+    if (! countingIn()) { countTimer->stopTimer(); return; }
+    if (! tr.isPlaying())   /* stopped during the count-in */
+    {
+        countInTo = -1; countTimer->stopTimer();
+        edit->clickTrackEnabled = countInClick; edit->clickTrackRecordingOnly = countInRecOnly; tr.looping = countInLoop;
+        return;
+    }
+    const double now = edit->tempoSequence.toBeats (tr.getPosition()).inBeats();
+    if (now >= countInTo - 0.06)   /* a hair before the 1: a note played right on it is in the take */
+    {
+        countInTo = -1;
+        countTimer->stopTimer();
+        tr.looping = countInLoop;
+        edit->clickTrackEnabled = countInClick;
+        edit->clickTrackRecordingOnly = countInRecOnly;
+        tr.record (false);
+        changed();
+    }
 }
 
 bool Session::isLinkMachine (const String& n)

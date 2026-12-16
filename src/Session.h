@@ -408,6 +408,16 @@ public:
     void changed() { sendChangeMessage(); }
     std::vector<swtd::link::Voice> link;
     int64 linkHash = 0;
+    /* PRE: D4WN's own count-in - the song plays from N beats before, the click on, and REC punches in on the beat */
+    double countInTo = -1;
+    bool countInClick = false, countInLoop = false, countInRecOnly = false;
+    void countInTick();
+    struct CountTimer : Timer { Session& s; explicit CountTimer (Session& x) : s (x) {} void timerCallback() override { s.countInTick(); } };
+    std::unique_ptr<CountTimer> countTimer;
+public:
+    bool countingIn() const { return countInTo >= 0; }
+    int countInBeatsLeft() const;
+private:
     struct LinkPoll : Timer { Session& s; explicit LinkPoll (Session& x) : s (x) {} void timerCallback() override { s.pollLink(); } };
     std::unique_ptr<LinkPoll> linkPoll;
     Array<te::EditItemID> clipSel;

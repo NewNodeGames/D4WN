@@ -1,7 +1,8 @@
 # Changes
 
 ## Unreleased
-- The area at the bottom always starts small again; a height you drag is kept per tab until D4WN closes. The mixer never takes more room than it needs.
+- PRE: the count-in is D4WN's own now - REC with PRE lit plays 1 beat to 2 bars before with the click (COUNT 4 3 2 1 in the display) and records exactly from the 1. REC or STOP during the count-in cancels it.
+- The area at the bottom always starts small again; a height you drag is kept per tab until D4WN closes.
 - Piano roll: right-click deletes a note (hold and drag to delete more), ctrl+right-click opens the menu, both ends of a note can be dragged, and while stopped you hear the note you set or move.
 
 ## 1.0.10
