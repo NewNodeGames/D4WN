@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SAMPLES (new tab at the bottom): your samples like on Splice - play button, waveform, name with tags (kick, snare, loop ...), format, key, BPM and a star for FAVOURITES. DOWN plays the next one at once, LEFT stops. Add your own folders (Splice, Downloads ...), drag a sample onto a track, a BEAT lane or the SAMPLER.
 - PRE: the count-in is D4WN's own now - REC with PRE lit plays 1 beat to 2 bars before with the click (COUNT 4 3 2 1 in the display) and records exactly from the 1. REC or STOP during the count-in cancels it.
 - The area at the bottom always starts small again; a height you drag is kept per tab until D4WN closes.
 - Piano roll: right-click deletes a note (hold and drag to delete more), ctrl+right-click opens the menu, both ends of a note can be dragged, and while stopped you hear the note you set or move.

@@ -844,7 +844,7 @@ public:
     void paint (Graphics&) override;
     void resized() override;
     /* the lower zone (Cubase's MixConsole / Editor / Drum Machine ... tabs): everything under the arrangement */
-    enum { editT = 0, mixT, modsT, pluginT, drumsT, samplerT, chordsT, remoteT };
+    enum { editT = 0, mixT, modsT, pluginT, drumsT, samplerT, chordsT, remoteT, samplesT };
     void setLower (int which);           /* -1 closed */
     int lowerTab() const { return lower; }
     void showTab (int which, bool big) { maxed = big; setLower (which); }
@@ -877,7 +877,8 @@ private:
     PianoRoll keys;
     Component* drumsC = nullptr;
     MixView* mixC = nullptr;
-    std::unique_ptr<Component> samplerC, chordsC, remoteC;
+    std::unique_ptr<Component> samplerC, chordsC, remoteC, samplesC;
+    CapButton samplesTab { "SAMPLES", 95 };
     CapButton mixTab { "MIX", 82 }, editorTab { "EDIT", 81 }, drumsTab { "DRUMS", 88 }, samplerTab { "SAMPLER", 89 },
               chordsTab { "CHORDS", 90 }, remoteTab { "REMOTE", 94 }, modTab { "MODS", 85 }, zoneTab { "INSTRUMENTS", 84 };
     Component* lowerComp (int which) const;

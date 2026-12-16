@@ -132,3 +132,10 @@ cmake --build build -j
   live MIDI take drawing (Arrange::paintLive, te MidiKeyChangeDispatcher).
 - Not checked on screen: the live take drawing (needs real MIDI input) and the QUICK FX menu.
 - Next: release 1.0.8 when the owner says so; REPLIKANT into the delay return.
+
+## 16.12.2026 evening
+- Released 1.0.8, 1.0.9, 1.0.10. Since then on main (not released): own count-in (Session::countInTick), piano roll right-click delete / ctrl+right menu / left-edge resize / audition,
+  lower zone starts small (tabH per tab, session only), SAMPLES tab (src/ui/SampleBrowser.h: folders in d4wnHome()/sample-folders.txt, favourites in sample-favourites.txt,
+  background scan + lazy waveform peaks, preview via its own AudioSourcePlayer on the device manager, drag = external file drag).
+- Mac: d4wnHome() = ~/Music/D4WN (Documents is TCC-protected), elsewhere Documents/D4WN.
+- Asked for next: sample slicing in the SAMPLER with slices playable as MIDI steps, audio clips cut/move like MIDI clips, stretch shown as a clip.

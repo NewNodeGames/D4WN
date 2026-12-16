@@ -3,6 +3,7 @@
 #include "Views.h"
 #include "InstrumentIcons.h"
 #include "LaneEdit.h"
+#include "SampleBrowser.h"
 
 void openPluginWindow (te::Plugin& p)
 {
@@ -2681,9 +2682,10 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     samplerC = makeSamplerTab (s);
     chordsC = std::make_unique<ChordBar> (s);
     remoteC = makeRemoteTab (s);
-    for (auto* c : { samplerC.get(), chordsC.get(), remoteC.get() }) addChildComponent (c);
+    samplesC = std::make_unique<SampleBrowser> (s);
+    for (auto* c : { samplerC.get(), chordsC.get(), remoteC.get(), samplesC.get() }) addChildComponent (c);
     const std::pair<CapButton*, int> tabs[] = { { &mixTab, mixT }, { &editorTab, editT }, { &drumsTab, drumsT }, { &samplerTab, samplerT },
-                                                { &chordsTab, chordsT }, { &remoteTab, remoteT }, { &modTab, modsT } };
+                                                { &chordsTab, chordsT }, { &remoteTab, remoteT }, { &modTab, modsT }, { &samplesTab, samplesT } };
     for (auto& [b, w] : tabs)
     {
         addAndMakeVisible (b);
@@ -2697,6 +2699,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     samplerTab.setTooltip ("SAMPLER: the selected drum lane's sample - start, end, fades, tune, filter, slicing");
     chordsTab.setTooltip ("CHORDS: one finger plays a chord, the melody always fits (F6)");
     remoteTab.setTooltip ("REMOTE: your controller - what it is, what its knobs do, LEARN");
+    samplesTab.setTooltip ("SAMPLES: your samples like on Splice - play, DOWN: the next one plays, LEFT: stop, star = FAVOURITES, drag onto a track or lane  |  double-click: big");
     modTab.setTooltip ("MODS: LFOs, steps, random, follow and keys that move any knob (like Bitwig)");
     addChildComponent (docked);
     docked.onGone = [this] { closePlugin(); };
@@ -2733,6 +2736,7 @@ Component* TrackView::lowerComp (int which) const
         case samplerT: return samplerC.get();
         case chordsT:  return chordsC.get();
         case remoteT:  return remoteC.get();
+        case samplesT: return samplesC.get();
         default:       return nullptr;
     }
 }
@@ -2762,7 +2766,7 @@ void TrackView::tabClick (int which)
 void TrackView::setLower (int which)
 {
     lower = which;
-    for (int w = editT; w <= remoteT; ++w)
+    for (int w = editT; w <= samplesT; ++w)
         if (auto* c = lowerComp (w); c != nullptr && c->getParentComponent() == this) c->setVisible (w == which);   /* the mixer may be up in the MIX room */
     popOut.setVisible (which == pluginT && docked.shown() != nullptr);
     if (which != pluginT && docked.shown() == nullptr) plugTab.setVisible (false);
@@ -2776,7 +2780,7 @@ void TrackView::setLower (int which)
     /* the mixer at the bottom: never more than it needs (knob, M/S, fader) unless you drag it bigger or double-click */
     const double maxH = -1.0;
     layout.setItemLayout (2, which == mixT ? 290 : which == drumsT ? 370 : 120, maxH, -share);   /* the mixer needs its knob, M/S and fader; DRUMS shows 8 rows */
-    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &plugTab }) b->repaint();
+    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab, &plugTab }) b->repaint();
     resized();
 }
 
@@ -2791,9 +2795,9 @@ void TrackView::resized()
     auto r = getLocalBounds();
     tools.setBounds (r.removeFromTop (34));
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
-    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab })
+    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab })
     {
-        b->setBounds (tabs.removeFromLeft (b == &samplerTab || b == &chordsTab || b == &remoteTab ? 88 : 74));
+        b->setBounds (tabs.removeFromLeft (b == &samplerTab || b == &chordsTab || b == &remoteTab || b == &samplesTab ? 88 : 74));
         tabs.removeFromLeft (4);
     }
     tabs.removeFromLeft (8);
