@@ -395,11 +395,12 @@ private:
             {
                 auto& se = v.session;
                 v.setView (1);
-                se.selectTrack (se.tracks()[1]);
+                auto* t = se.addTrack (nullptr);   /* earlier tests may have deleted tracks: a fresh one */
+                se.selectTrack (t);
                 MessageManager::getInstance()->runDispatchLoopUntil (300);
                 expect (v.routingTest() == 0, "routing: OUT shows the group, then MASTER again");
-                se.makeGroup ({ se.tracks()[1] }, "SYNTHS");
-                se.selectTrack (se.tracks()[1]);
+                se.makeGroup ({ t }, "SYNTHS");
+                se.selectTrack (t);
                 MessageManager::getInstance()->runDispatchLoopUntil (400);
                 auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
                 PNGImageFormat png;
