@@ -1,6 +1,12 @@
 # Changes
 
 ## Unreleased
+- D4WN KIT machines rebuilt as real FM: four operators with feedback, COLOR/SHAPE/SWEEP/CONTOUR per machine like an FM groovebox
+- Ratio knobs have sweet spots: they settle on musical FM ratios, in between it gets wild
+- PITCH spans +-24 semitones on every machine, hats go much higher
+- New CLAP machine: four hands, spread, filter sweep and FM ring, pitchable down and up
+- Kick with click, sub and drive for house and EDM
+- Kit sounds HOUSE, TECH HOUSE, FUTURE, BIG ROOM, AFRO in the KIT menu of BEAT
 - MASTERING modules come alive: each has its own colour, glows the harder it works and shows what it does - EQ its curve, DYNAMICS the three bands holding back, GLUE a needle, EXCITER sparks, WIDTH the stereo picture, MAXIMIZER the flattened output and the dB it takes off.
 - NEXT STEP always offers QUICK FX - in TRACK, BEAT, LIVE and MIX, for the selected clip's, lane's or track's sound. Up to four buttons.
 - MASTERING: BYPASS next to LISTEN AND MASTER - hear before and after. The knobs sit in the middle of their modules.

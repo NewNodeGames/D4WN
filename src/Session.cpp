@@ -3430,29 +3430,51 @@ te::Plugin::Ptr Session::newKit (bool withDrums)
     if (auto* k = dynamic_cast<KitPlugin*> (p.get()); k != nullptr && withDrums)
     {
         /* a new kit is a drum machine: every lane a synthesized voice with its own six knobs (SOUND switches a lane to a sample) */
-        struct Voice { int machine; float pitch, decay, color, shape, sweep, contour; };
-        static const Voice voices[8] = {
-            { kit::M_KICK,  0.45f, 0.45f, 0.35f, 0.60f, 0.45f, 0.30f },   /* Kick */
-            { kit::M_SNARE, 0.45f, 0.35f, 0.55f, 0.45f, 0.20f, 0.20f },   /* Snare */
-            { kit::M_SNARE, 0.60f, 0.28f, 0.95f, 0.35f, 0.00f, 0.20f },   /* Clap */
-            { kit::M_METAL, 0.60f, 0.12f, 0.80f, 0.50f, 0.00f, 0.20f },   /* Closed Hat */
-            { kit::M_METAL, 0.60f, 0.40f, 0.80f, 0.50f, 0.00f, 0.20f },   /* Open Hat */
-            { kit::M_PERC,  0.35f, 0.40f, 0.15f, 0.10f, 0.35f, 0.30f },   /* Tom */
-            { kit::M_PERC,  0.75f, 0.08f, 0.50f, 0.60f, 0.10f, 0.20f },   /* Rim */
-            { kit::M_TONE,  0.65f, 0.50f, 0.50f, 0.20f, 0.00f, 0.20f } }; /* Bell */
-        for (int i = 0; i < 8; ++i)
-        {
-            const auto& v = voices[i];
-            const int n = kitNotes[i];
-            k->setFlag (n, "name", String (kitNames[i]));
-            k->setFlag (n, "machine", v.machine);
-            k->setKnob (n, kit::MPITCH, v.pitch); k->setKnob (n, kit::MDECAY, v.decay); k->setKnob (n, kit::MCOLOR, v.color);
-            k->setKnob (n, kit::MSHAPE, v.shape); k->setKnob (n, kit::MSWEEP, v.sweep); k->setKnob (n, kit::MCONTOUR, v.contour);
-        }
+        for (int i = 0; i < 8; ++i) k->setFlag (kitNotes[i], "name", String (kitNames[i]));
+        applyKitStyle (*k, 0);
         k->setFlag (42, "choke", 1);   /* the closed hat cuts the open one, as on a real kit */
         k->setFlag (46, "choke", 1);
     }
     return p;
+}
+
+/* D4WN KIT sounds: five starting points, chart drums made with FM (pitch, decay, color, shape, sweep, contour per lane) */
+const char* Session::kitStyleName (int s) { static const char* n[5] = { "HOUSE", "TECH HOUSE", "FUTURE", "BIG ROOM", "AFRO" }; return n[jlimit (0, 4, s)]; }
+
+void Session::applyKitStyle (KitPlugin& k, int style)
+{
+    struct V { int m; float pitch, decay, color, shape, sweep, contour; };
+    using namespace kit;
+    static const V styles[5][8] = {
+        { { M_KICK, 0.45f, 0.45f, 0.35f, 0.25f, 0.45f, 0.55f }, { M_SNARE, 0.55f, 0.30f, 0.40f, 0.45f, 0.25f, 0.40f },
+          { M_CLAP, 0.50f, 0.35f, 0.45f, 0.45f, 0.15f, 0.20f }, { M_METAL, 0.80f, 0.10f, 0.55f, 0.55f, 0.40f, 0.60f },
+          { M_METAL, 0.80f, 0.38f, 0.55f, 0.55f, 0.40f, 0.40f }, { M_PERC, 0.55f, 0.25f, 0.35f, 0.40f, 0.30f, 0.50f },
+          { M_PERC, 0.85f, 0.07f, 0.62f, 0.55f, 0.10f, 0.70f }, { M_TONE, 0.60f, 0.45f, 0.25f, 0.45f, 0.20f, 0.50f } },   /* HOUSE */
+        { { M_KICK, 0.42f, 0.38f, 0.25f, 0.15f, 0.35f, 0.60f }, { M_SNARE, 0.62f, 0.18f, 0.60f, 0.30f, 0.10f, 0.60f },
+          { M_CLAP, 0.55f, 0.28f, 0.70f, 0.35f, 0.10f, 0.10f }, { M_METAL, 0.85f, 0.08f, 0.70f, 0.65f, 0.55f, 0.60f },
+          { M_METAL, 0.85f, 0.30f, 0.70f, 0.65f, 0.55f, 0.40f }, { M_PERC, 0.45f, 0.30f, 0.30f, 0.25f, 0.45f, 0.60f },
+          { M_PERC, 0.90f, 0.06f, 0.70f, 0.60f, 0.05f, 0.80f }, { M_TONE, 0.35f, 0.25f, 0.10f, 0.60f, 0.30f, 0.70f } },   /* TECH HOUSE */
+        { { M_KICK, 0.50f, 0.40f, 0.50f, 0.40f, 0.55f, 0.50f }, { M_SNARE, 0.60f, 0.35f, 0.45f, 0.55f, 0.35f, 0.35f },
+          { M_CLAP, 0.55f, 0.40f, 0.40f, 0.60f, 0.30f, 0.40f }, { M_METAL, 0.78f, 0.10f, 0.45f, 0.45f, 0.30f, 0.50f },
+          { M_METAL, 0.78f, 0.35f, 0.45f, 0.45f, 0.30f, 0.30f }, { M_PERC, 0.65f, 0.20f, 0.50f, 0.50f, 0.40f, 0.50f },
+          { M_PERC, 0.80f, 0.08f, 0.55f, 0.50f, 0.15f, 0.60f }, { M_CHORD, 0.55f, 0.40f, 0.15f, 0.50f, 0.30f, 0.60f } },  /* FUTURE */
+        { { M_KICK, 0.42f, 0.60f, 0.60f, 0.50f, 0.70f, 0.50f }, { M_SNARE, 0.50f, 0.50f, 0.50f, 0.60f, 0.40f, 0.30f },
+          { M_CLAP, 0.45f, 0.50f, 0.35f, 0.70f, 0.20f, 0.30f }, { M_METAL, 0.82f, 0.12f, 0.60f, 0.60f, 0.45f, 0.50f },
+          { M_METAL, 0.82f, 0.45f, 0.60f, 0.60f, 0.45f, 0.30f }, { M_PERC, 0.40f, 0.45f, 0.25f, 0.35f, 0.55f, 0.40f },
+          { M_PERC, 0.85f, 0.10f, 0.60f, 0.50f, 0.10f, 0.60f }, { M_CHORD, 0.50f, 0.55f, 0.00f, 0.50f, 0.50f, 0.50f } },  /* BIG ROOM */
+        { { M_KICK, 0.45f, 0.40f, 0.20f, 0.10f, 0.30f, 0.60f }, { M_SNARE, 0.60f, 0.20f, 0.50f, 0.35f, 0.20f, 0.50f },
+          { M_CLAP, 0.60f, 0.30f, 0.55f, 0.40f, 0.10f, 0.25f }, { M_METAL, 0.84f, 0.08f, 0.50f, 0.50f, 0.35f, 0.60f },
+          { M_METAL, 0.84f, 0.30f, 0.50f, 0.50f, 0.35f, 0.40f }, { M_PERC, 0.60f, 0.30f, 0.25f, 0.30f, 0.40f, 0.50f },
+          { M_PERC, 0.80f, 0.10f, 0.45f, 0.40f, 0.20f, 0.60f }, { M_TONE, 0.75f, 0.30f, 0.55f, 0.50f, 0.00f, 0.60f } } }; /* AFRO */
+    const auto& st = styles[jlimit (0, 4, style)];
+    for (int i = 0; i < 8; ++i)
+    {
+        const auto& v = st[i];
+        const int n = kitNotes[i];
+        k.setFlag (n, "machine", v.m);
+        k.setKnob (n, kit::MPITCH, v.pitch); k.setKnob (n, kit::MDECAY, v.decay); k.setKnob (n, kit::MCOLOR, v.color);
+        k.setKnob (n, kit::MSHAPE, v.shape); k.setKnob (n, kit::MSWEEP, v.sweep); k.setKnob (n, kit::MCONTOUR, v.contour);
+    }
 }
 
 KitPlugin* Session::ensureKit()

@@ -134,6 +134,16 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     kitBtn.onClick = [this] {
         PopupMenu m;
         m.addItem ("D4WN kit (built-in)", [this] { s.setBeatInstrument (nullptr); lockPage = 0; resized(); repaint(); });
+        if (auto* kp = s.kit(); kp != nullptr && s.beatInstrument() == nullptr)
+        {
+            /* the D4WN KIT's sound: five FM starting points for the first eight lanes */
+            PopupMenu st;
+            for (int i = 0; i < 5; ++i)
+                st.addItem (Session::kitStyleName (i), [this, i] {
+                    if (auto* k2 = s.kit()) { Session::applyKitStyle (*k2, i); s.say (String ("D4WN KIT: ") + Session::kitStyleName (i) + " - every lane is a starting point, turn the knobs"); s.changed(); }
+                });
+            m.addSubMenu ("D4WN KIT sound", st);
+        }
         auto swtd = s.swtdInstruments();
         if (! swtd.isEmpty()) m.addSectionHeader ("SWTD DRUM MACHINES AND SYNTHS");
         for (auto& d : swtd) m.addItem (d.name, [this, d] { s.setBeatInstrument (&d); lockPage = 0; resized(); repaint(); });

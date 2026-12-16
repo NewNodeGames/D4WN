@@ -173,10 +173,10 @@ public:
         knobFor (kit::SWING, 721, "Swing for this lane only: the off-beat 16ths come later");
         knobFor (kit::MPITCH, 771, "PITCH: the machine's note");
         knobFor (kit::MDECAY, 772, "DECAY: how long it rings");
-        knobFor (kit::MCOLOR, 773, "COLOR: click and drive (KICK), noise (SNARE), brightness (METAL), FM depth (PERC, TONE), chord type (CHORD)");
-        knobFor (kit::MSHAPE, 774, "SHAPE: punch (KICK), noise band (SNARE), spread (METAL), FM ratio (PERC), wave fold (TONE), voicing (CHORD)");
-        knobFor (kit::MSWEEP, 775, "SWEEP: how far the pitch falls at the hit");
-        knobFor (kit::MCONTOUR, 776, "CONTOUR: how fast the pitch falls");
+        knobFor (kit::MCOLOR, 773, "COLOR: square modulation + drive (KICK), inharmonic (SNARE, PERC), tight (CLAP), tune A (METAL), ratio (TONE), chord (CHORD)");
+        knobFor (kit::MSHAPE, 774, "SHAPE: FM amount and feedback (KICK, SNARE, METAL), the hands spread (CLAP), FM amount (PERC, TONE), spread (CHORD)");
+        knobFor (kit::MSWEEP, 775, "SWEEP: pitch drop depth and time (KICK, SNARE, PERC), filter drop (CLAP), tune B (METAL), feedback (TONE), wave (CHORD)");
+        knobFor (kit::MCONTOUR, 776, "CONTOUR: how much of the FM fades with the hit (CLAP: FM ring, CHORD: filter envelope)");
         for (int i = 0; i < (int) kit::NMACHINE; ++i)
         {
             auto& b = machineBtn[i];
@@ -296,11 +296,11 @@ public:
         {
             /* MACHINE: SAMPLE or one of the six synthesized drums */
             r.removeFromTop (6);
-            if (wide) split (row (26), { &machineBtn[0], &machineBtn[1], &machineBtn[2], &machineBtn[3], &machineBtn[4], &machineBtn[5], &machineBtn[6] }, 4, 84);
+            if (wide) split (row (26), { &machineBtn[0], &machineBtn[1], &machineBtn[2], &machineBtn[7], &machineBtn[3], &machineBtn[4], &machineBtn[5], &machineBtn[6] }, 4, 84);
             else
             {
-                split (row (24), { &machineBtn[0], &machineBtn[1], &machineBtn[2], &machineBtn[3] }, 3);
-                split (row (24), { &machineBtn[4], &machineBtn[5], &machineBtn[6] }, 3);
+                split (row (24), { &machineBtn[0], &machineBtn[1], &machineBtn[2], &machineBtn[7] }, 3);
+                split (row (24), { &machineBtn[3], &machineBtn[4], &machineBtn[5], &machineBtn[6] }, 3);
             }
         }
         if (page == 1 && machine() != kit::M_SAMPLE)
@@ -396,7 +396,7 @@ private:
     CapButton filterBtn[4] { { "OFF", 741 }, { "LP", 742 }, { "HP", 743 }, { "BP", 744 } };
     CapButton chokeBtn[5] { { "OFF", 751 }, { "1", 752 }, { "2", 753 }, { "3", 754 }, { "4", 755 } };
     CapButton gateBtn { "ONE SHOT", 761 }, dupBtn { "DUPLICATE", 762 }, ownBtn { "OWN TRACK", 763 };
-    CapButton machineBtn[kit::NMACHINE] { { "", 781 }, { "", 782 }, { "", 783 }, { "", 784 }, { "", 785 }, { "", 786 }, { "", 787 } };
+    CapButton machineBtn[kit::NMACHINE] { { "", 781 }, { "", 782 }, { "", 783 }, { "", 784 }, { "", 785 }, { "", 786 }, { "", 787 }, { "", 788 } };
     int machine() const { return (int) flag ("machine", 0); }
 
     int note() const

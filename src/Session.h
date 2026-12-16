@@ -160,6 +160,8 @@ public:
     void setBeatInstrument (const PluginDescription*);                /* null: back to the built-in kit */
     /* D4WN KIT: the built-in drum sampler of the BEAT track (a pad per lane) */
     KitPlugin* kit() const;
+    static void applyKitStyle (KitPlugin&, int style);                /* D4WN KIT sounds: HOUSE, TECH HOUSE, FUTURE, BIG ROOM, AFRO */
+    static const char* kitStyleName (int);
     te::AudioTrack* addBeatTrack();                                   /* a BEAT track with kit and pattern */
     void setUpBeatTrack (te::AudioTrack&);
     int beatLane = 0;

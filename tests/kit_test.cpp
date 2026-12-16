@@ -123,6 +123,38 @@ int main()
         std::printf ("machine %s: %d / %d blocks, peak %.2f\n", kit::machineName (m), shortB, longB, lastPeak);
         CHECK (longB > shortB, "machine: DECAY rings longer");
     }
+    /* every knob of every machine changes the sound over its whole range, and nothing clips (at 0, 0.5 and 1 of each knob) */
+    for (int m = 1; m < kit::NMACHINE; ++m)
+        for (int kn = kit::MPITCH; kn <= kit::MCONTOUR; ++kn)
+        {
+            auto hit = [&] (float v, float& peak)
+            {
+                kit::Engine me; me.prepare (sr); me.numPads = 1; me.pads[0].note = 36; me.pads[0].machine = m;
+                me.pads[0].k[kit::MDECAY] = 0.4f;
+                me.pads[0].k[kn] = v;
+                me.noteOn (0, 1.0f);
+                std::vector<float> out, L (512), R (512);
+                for (int b = 0; b < 24; ++b)
+                {
+                    std::fill (L.begin(), L.end(), 0.0f); std::fill (R.begin(), R.end(), 0.0f);
+                    me.render (L.data(), R.data(), 512, 120.0);
+                    out.insert (out.end(), L.begin(), L.end());
+                }
+                for (float x : out) peak = std::max (peak, std::abs (x));
+                return out;
+            };
+            float peak = 0;
+            const auto a = hit (0.0f, peak), mid = hit (0.5f, peak), b = hit (1.0f, peak);
+            double d1 = 0, d2 = 0, e = 0;
+            for (size_t i = 0; i < a.size(); ++i) { d1 += std::abs (a[i] - mid[i]); d2 += std::abs (mid[i] - b[i]); e += std::abs (mid[i]); }
+            const bool changes = d1 > 0.02 * e && d2 > 0.02 * e;
+            if (! changes) std::printf ("  %s knob %d: %.3f %.3f of %.3f\n", kit::machineName (m), kn, d1, d2, e);
+            CHECK (changes, "machine knob changes the sound in both halves");
+            CHECK (peak < 1.0f, "machine knob sweep: no clipping");
+        }
+    /* the pitch knob spans +-24 semitones on every machine */
+    for (int m = 1; m < kit::NMACHINE; ++m)
+        CHECK (std::abs (kit::machineHz (m, 1.0f) / kit::machineHz (m, 0.0f) - 16.0f) < 0.01f, "PITCH: four octaves");
     /* D4WN_KITDEMO=<file.wav>: two bars of the new kit's eight machines, to listen to */
     if (const char* demo = std::getenv ("D4WN_KITDEMO"))
     {
