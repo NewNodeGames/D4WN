@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- MASTERING: the values under the knobs stay inside their module, the modules' names and texts sit tighter.
 
 ## 1.0.11
 - MASTERING sounds clean now: the limiter looks 5 ms ahead and moves its gain smoothly (no clicks, no crackle), DYNAMICS and GLUE work gently with a soft knee, the exciter is subtler, and LISTEN AND MASTER drives at most 8 dB.

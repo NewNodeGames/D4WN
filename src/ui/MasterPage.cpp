@@ -251,17 +251,17 @@ void MasterPage::resized()
     for (int m = 0; m < 6; ++m)
     {
         auto a = moduleArea (m);
-        powers[m]->setBounds (a.getRight() - 34, a.getY() + 10, 24, 20);
+        powers[m]->setBounds (a.getRight() - 34, a.getY() + 7, 24, 20);
         Array<ArtKnob*> mine;
         for (int i = 0; i < knobs.size(); ++i) if (knobModule[i] == m) mine.add (knobs[i]);
         /* the knobs side by side under the module's name, each with its name above it (never on the knob) */
-        auto kArea = a.withTrimmedTop (56).withTrimmedBottom (8).reduced (8, 0);
+        auto kArea = a.withTrimmedTop (42).withTrimmedBottom (14).reduced (8, 0);   /* the value under the knob stays inside the frame */
         const int kw = kArea.getWidth() / jmax (1, mine.size());
         for (int i = 0; i < mine.size(); ++i)
         {
             auto cell = kArea.withX (kArea.getX() + i * kw).withWidth (kw);
-            cell.removeFromTop (18);   /* the name */
-            const int sz = jlimit (40, 96, jmin (cell.getWidth() - 8, cell.getHeight()));
+            cell.removeFromTop (16);   /* the name */
+            const int sz = jlimit (30, 96, jmin (cell.getWidth() - 8, cell.getHeight()));
             mine[i]->setBounds (cell.withHeight (sz).withSizeKeepingCentre (jmax (sz, 70), sz));
         }
     }
@@ -289,13 +289,13 @@ void MasterPage::paint (Graphics& g)
         g.fillRoundedRectangle (a, 8);
         g.setColour (on ? GLOW.withAlpha (0.5f) : LINE);
         g.drawRoundedRectangle (a.reduced (0.5f), 8, 1.0f);
-        print (g, moduleNames[m], a.reduced (14, 0).withY (a.getY() + 10).withHeight (20), Justification::centredLeft, 14.0f, on ? TEXT : DIM);
-        print (g, moduleSubs[m], a.reduced (14, 0).withY (a.getY() + 32).withHeight (16), Justification::centredLeft, 10.5f, DIM);
+        print (g, moduleNames[m], a.reduced (14, 0).withY (a.getY() + 7).withHeight (20), Justification::centredLeft, 14.0f, on ? TEXT : DIM);
+        print (g, moduleSubs[m], a.reduced (14, 0).withY (a.getY() + 25).withHeight (14), Justification::centredLeft, 10.5f, DIM);
     }
     for (int i = 0; i < knobs.size(); ++i)
     {
         auto kb = knobs[i]->getBounds().toFloat();
-        print (g, knobLabel[i], kb.withY (kb.getY() - 17).withHeight (14).expanded (10, 0), Justification::centred, 10.5f, DIM);
+        print (g, knobLabel[i], kb.withY (kb.getY() - 15).withHeight (14).expanded (10, 0), Justification::centred, 10.5f, DIM);
     }
 
     /* meters: loudness against the target, peak, gain reduction */
