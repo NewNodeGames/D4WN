@@ -169,6 +169,8 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     applyMode();
     swtdScan = std::make_unique<SwtdScan> (engine);
     swtdScan->onDone = [this] (int n) { session.ensureMastering(); session.changed(); Logger::writeToLog ("SWTD plugins found: " + String (n)); };
+    top.onTour = [this] { startTour (1); };
+    offerTour();
 }
 
 static FileSearchPath swtdFolders()
@@ -550,6 +552,7 @@ void MainView::resized()
     if (boot) { boot->setBounds (getLocalBounds()); boot->toFront (false); }
     if (bugCard) bugCard->setBounds (getLocalBounds());
     if (palette) palette->setBounds (getLocalBounds());
+    if (tour) { tour->setBounds (getLocalBounds()); if (tour->running()) tour->toFront (false); }
 }
 
 void MainView::openPalette()
@@ -943,4 +946,104 @@ void MainView::HelpLine::paint (Graphics& g)
     g.fillRect (10, 8, 5, 5);
     theme::print (g, text.isNotEmpty() ? text : String ("Space: play  |  R: record  |  F1-F5: workspaces  |  Ctrl+K: find anything  |  the bug button goes straight to the Discord"),
                   getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (10), Justification::centredLeft, 11.5f, text.isNotEmpty() ? theme::TEXT.withAlpha (0.85f) : theme::DIM);
+}
+
+/* ------------------------------------------------------------------------------ the tour --- */
+/* visible up to the window (isShowing() needs a real window, the self-test has none) */
+static bool seen (Component& root, Component* c)
+{
+    for (; c != nullptr && c != &root; c = c->getParentComponent()) if (! c->isVisible()) return false;
+    return c == &root;
+}
+
+static Rectangle<int> areaOf (Component& root, Component* c)
+{
+    return seen (root, c) && ! c->getLocalBounds().isEmpty() ? root.getLocalArea (c, c->getLocalBounds()) : Rectangle<int>();
+}
+
+template <class T> static T* findShowing (Component& c)
+{
+    for (auto* ch : c.getChildren())
+    {
+        if (! ch->isVisible()) continue;
+        if (auto* t = dynamic_cast<T*> (ch)) return t;
+        if (auto* t = findShowing<T> (*ch)) return t;
+    }
+    return nullptr;
+}
+
+static CapButton* capIn (Component& under, const String& text)
+{
+    for (auto* c : CapButton::all()) if (c->text == text && under.isParentOf (c) && seen (*under.getTopLevelComponent(), c)) return c;
+    return nullptr;
+}
+
+static CapButton* capIcon (Component& under, int icon)
+{
+    for (auto* c : CapButton::all()) if ((int) c->icon == icon && under.isParentOf (c) && seen (*under.getTopLevelComponent(), c)) return c;
+    return nullptr;
+}
+
+void MainView::offerTour()
+{
+    if (noTour() || Tour::offeredAlready (session)) return;
+    Component::SafePointer<MainView> sp (this);
+    Timer::callAfterDelay (1500, [sp]
+    {
+        if (sp == nullptr) return;
+        if (sp->startCard != nullptr || sp->boot != nullptr || sp->bugCard != nullptr || ! sp->isShowing()) { sp->offerTour(); return; }
+        sp->startTour (0);
+    });
+}
+
+void MainView::startTour (int from)
+{
+    if (tour == nullptr) buildTour();
+    tour->setBounds (getLocalBounds());
+    tour->start (from);
+}
+
+void MainView::buildTour()
+{
+    tour = std::make_unique<Tour> (session);
+    addChildComponent (*tour);
+    auto tracks0 = std::make_shared<int> (0), clips0 = std::make_shared<int> (0);
+    auto clipCount = [this] { int n = 0; for (auto* t : session.tracks()) n += t->getClips().size(); return n; };
+    auto cap = [this] (const char* t) { return [this, t] { return areaOf (*this, capIn (top, t)); }; };
+    auto lit = [this] (const char* t) { return [this, t] { auto* c = capIn (top, t); return c != nullptr && c->lit(); }; };
+    auto& st = tour->steps;
+    st.push_back ({ "Hey, I'm D4WN. Give me two minutes and you'll know your way around in here. I light up one spot at a time - you do the clicking.", {}, {}, {}, false,
+                    [this] { setView (1); } });
+    st.push_back ({ "Up here you switch rooms: BEAT for patterns, TRACK for your song, MIX for the mixer, RIG for your hardware, LIVE for jamming.", {},
+                    [this] { Rectangle<int> r; for (auto* t : { "BEAT", "TRACK", "MIX", "RIG", "LIVE" }) { auto a = areaOf (*this, capIn (top, t)); if (! a.isEmpty()) r = r.isEmpty() ? a : r.getUnion (a); } return r; } });
+    st.push_back ({ "Every instrument is waiting over here. Click one and it becomes a new track.", "There's your new track - already selected.",
+                    [this] { return areaOf (*this, findShowing<InstrumentZone> (track)); },
+                    [this, tracks0] { return session.tracks().size() > *tracks0; }, false,
+                    [this, tracks0] { setView (1); *tracks0 = session.tracks().size(); } });
+    st.push_back ({ "This is your song. Every track is a row, the clips sit on it. Drag a clip anywhere you like - even onto another track.", {},
+                    [this] { return areaOf (*this, findShowing<Arrange> (track)); } });
+    st.push_back ({ "Out of ideas? Click IDEA and I'll write a few bars onto your track.", "Not bad, huh? Click IDEA again any time for another one.",
+                    [this] { return seen (*this, &track) ? getLocalArea (&track, track.ideaArea()) : Rectangle<int>(); },
+                    [clipCount, clips0] { return clipCount() > *clips0; }, false,
+                    [clipCount, clips0] { *clips0 = clipCount(); } });
+    st.push_back ({ "Now listen to it. Hit PLAY - the space bar does the same.", "There it is.", [this] { return areaOf (*this, capIcon (top, (int) CapButton::play)); },
+                    [this] { return session.edit->getTransport().isPlaying(); } });
+    st.push_back ({ "And STOP when you've heard enough.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::stop)); },
+                    [this] { return ! session.edit->getTransport().isPlaying(); } });
+    st.push_back ({ "Down here are the devices of the selected track: the instrument and its effects, with their knobs right there.", {},
+                    [this] { return areaOf (*this, &devices); } });
+    st.push_back ({ "And this is where I live: the inspector. It shows whatever you clicked last - and NEXT STEP down there always does the obvious thing in one click.", {},
+                    [this] { return areaOf (*this, &inspector); } });
+    st.push_back ({ "Drums? Click BEAT.", "Welcome to the beat room.", cap ("BEAT"), lit ("BEAT") });
+    st.push_back ({ "Every row is a sound, every square a step. Click a few squares and build a beat.", "That's a groove already.",
+                    [this] { return areaOf (*this, findShowing<ChannelRack> (track)); }, {}, true,
+                    [this] { if (findShowing<ChannelRack> (track) == nullptr) setView (0); } });
+    st.push_back ({ "Click MIX - the mixer gets a room of its own.", {}, cap ("MIX"), lit ("MIX") });
+    st.push_back ({ "Faders, pan, EQ, sends. Grab a fader and you'll hear it right away.", "Sounds better already.",
+                    [this] { return areaOf (*this, &mix); }, {}, true,
+                    [this] { if (! mixRoom.isVisible()) setView (2); } });
+    st.push_back ({ "When you want to record: pick a track and hit REC. Nothing armed? I arm the selected track for you.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::rec)); }, {}, false,
+                    [this] { setView (1); } });
+    st.push_back ({ "SETUP has audio and MIDI, the GRAPHITE look, and whether I talk to you. The tour is in there too - in case you ever miss me.", {}, cap ("SETUP") });
+    st.push_back ({ "That's it. You know your way around now - go make something loud. I'll be right here." });
 }

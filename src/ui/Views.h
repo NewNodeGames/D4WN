@@ -10,6 +10,7 @@
 #include "Theme.h"
 #include "../PluginLibrary.h"
 #include "Frame.h"
+#include "Tour.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -46,7 +47,7 @@ public:
     TopBar (Session&);
     std::function<void (int)> onView;
     std::function<void()> onOpenPlugin;   /* FILE > Open a plugin file */
-    std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode, onBug, onChords;
+    std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode, onBug, onChords, onTour;
     std::function<bool()> chordsShown;
     std::function<bool (int)> lit;       /* which view button is lit (BEAT and MIX are tabs of TRACK) */
     int sepX = -1;
@@ -792,6 +793,7 @@ public:
     void closePlugin();
     void setTool (int t) { arrange.setTool (t); }
     int editorSelfTest() { setLower (editT); return keys.selfTest(); }
+    Rectangle<int> ideaArea() const { return tools.item (5).toNearestInt() + tools.getPosition(); }   /* the tour points at IDEA */
 private:
     Session& s_;
     Arrange arrange;
@@ -944,7 +946,13 @@ public:
     void offerRestore();
     void exportDialog (bool stems);
     void openPalette();
+    void startTour (int from = 0);
+    Tour* tourComp() { return tour.get(); }
+    static bool& noTour() { static bool b = false; return b; }   /* self-tests: no offer on the first start */
 private:
+    std::unique_ptr<Tour> tour;
+    void buildTour();
+    void offerTour();
     /* the neon clock: breath on the beat, a tube that flickers now and then */
     std::unique_ptr<Component> boot;
 public:

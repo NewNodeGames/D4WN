@@ -62,6 +62,7 @@ target_sources(SwtdDaw PRIVATE
     src/WinKeys.cpp
     src/ui/Theme.cpp
     src/ui/Hologram.cpp
+    src/ui/Tour.cpp
     src/ui/TopBar.cpp
     src/ui/BeatView.cpp
     src/ui/TrackView.cpp
@@ -155,7 +156,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_presets COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x presets WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_fold COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x fold WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_ideas COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x ideas WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-    add_test(NAME app_clickall COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 900 x clickall delcheck recarm steps128 WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_clickall COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 900 x clickall delcheck recarm steps128 tour WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()
 

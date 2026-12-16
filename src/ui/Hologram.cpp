@@ -8,6 +8,7 @@
 #include "../Monitor.h"
 
 static File holoFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("hologram.txt"); }
+bool Hologram::touring = false;
 bool Hologram::enabled() { static int on = holoFile().loadFileAsString().trim() == "0" ? 0 : 1; return on != 0; }
 void Hologram::setEnabled (bool on)
 {
@@ -89,7 +90,7 @@ void Hologram::resized()
 Rectangle<float> Hologram::bubbleArea() const
 {
     /* low on the figure, above NEXT STEP; taller when it asks */
-    const float h = questionIdx >= 0 ? 118.0f : 86.0f;
+    const float h = guide ? 138.0f : questionIdx >= 0 ? 118.0f : 86.0f;
     return Rectangle<float> (12.0f, (float) getHeight() - h - 14.0f, (float) getWidth() - 24.0f, h);
 }
 
@@ -120,7 +121,7 @@ void Hologram::say (const String& text, int question)
 
 void Hologram::think()
 {
-    if (! talks()) return;
+    if (guide || touring || ! talks()) return;
     const double now = clockMs();
     auto& tr = s.edit->getTransport();
     const bool playing = tr.isPlaying(), recording = tr.isRecording();
@@ -203,7 +204,7 @@ void Hologram::think()
 
 void Hologram::update()
 {
-    const bool run = enabled() && isShowing() && getHeight() > 160 && img.isValid();
+    const bool run = (guide || enabled()) && isShowing() && getHeight() > 160 && img.isValid();
     if (run && ! isTimerRunning()) startTimerHz (24);
     if (! run && isTimerRunning()) stopTimer();
 }
@@ -211,7 +212,7 @@ void Hologram::update()
 void Hologram::timerCallback()
 {
     if (clockMs() > nextThink) { nextThink = clockMs() + 1000.0; think(); }
-    if (! enabled()) { stopTimer(); repaint(); return; }
+    if (! guide && ! enabled()) { stopTimer(); repaint(); return; }
     const double now = clockMs();
     if (now > glitchAt && glitchUntil < now)
     {
@@ -226,7 +227,7 @@ void Hologram::timerCallback()
 
 void Hologram::paint (Graphics& g)
 {
-    if (! enabled() || ! img.isValid() || getHeight() < 160) return;
+    if ((! guide && ! enabled()) || ! img.isValid() || getHeight() < 160) return;
     const double now = clockMs();
     const float t = (float) ((now - t0) / 1000.0);
     /* big: the figure is wider than the inspector, her sides and (on small screens) her legs are cut off */
@@ -294,7 +295,7 @@ void Hologram::paint (Graphics& g)
     {
         const double age = now - lineAt;
         const double typed = age / 1000.0 * 38.0;
-        const double hold = questionIdx >= 0 ? 30000.0 : (double) line.length() / 38.0 * 1000.0 + 8000.0;
+        const double hold = guide ? 1.0e12 : questionIdx >= 0 ? 30000.0 : (double) line.length() / 38.0 * 1000.0 + 8000.0;
         if (age > hold + 900.0) { line = {}; questionIdx = -1; for (auto& a : answer) a.setVisible (false); resized(); return; }
         const float fade = age > hold ? (float) (1.0 - (age - hold) / 900.0) : 1.0f;
         auto b = bubbleArea();

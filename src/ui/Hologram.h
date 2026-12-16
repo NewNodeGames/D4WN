@@ -22,7 +22,9 @@ public:
     static void setTalks (bool);
     void say (const String& text, int question = -1);   /* also for tests */
     String saying() const { return line; }
-    static double clockOverride;   /* seconds; >= 0 freezes her clock (tests, the animation preview) */
+    static double clockOverride;
+    bool guide = false;            /* the tour's D4WN: always shown, never talks by herself, her lines stay */
+    static bool touring;           /* while the tour runs, the inspector's D4WN keeps quiet */   /* seconds; >= 0 freezes her clock (tests, the animation preview) */
 private:
     void update();
     void timerCallback() override;

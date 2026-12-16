@@ -249,6 +249,7 @@ private:
         const int w = args[3].getIntValue() > 0 ? args[3].getIntValue() : 1600, h = args[4].getIntValue() > 0 ? args[4].getIntValue() : 960;
         {
             MainView::bootOnOpen() = args.contains ("boot");
+            MainView::noTour() = true;
             MainView v (*engine);
             MainView::bootOnOpen() = false;
             v.setBounds (0, 0, w, h);
@@ -389,6 +390,30 @@ private:
                 }
                 v.session.edit->getTransport().stop (false, true);
                 std::printf ("clickall: %d clicks, %d tracks\n", clicks, v.session.tracks().size());
+            }
+            if (args.contains ("tour"))   /* the tour, step by step: every spot found, a picture of each in /tmp/tour */
+            {
+                File ("/tmp/tour").createDirectory();
+                v.startTour (0);
+                auto* t = v.tourComp();
+                int spots = 0, steps = 0;
+                for (int guard = 0; t->running() && guard < 40; ++guard)
+                {
+                    MessageManager::getInstance()->runDispatchLoopUntil (650);
+                    if (! t->running()) break;
+                    const int i = t->step();
+                    ++steps;
+                    if (! t->spot().isEmpty()) { ++spots; expect (v.getLocalBounds().contains (t->spot()), "tour: the spot lies inside the window"); }
+                    auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                    PNGImageFormat png;
+                    FileOutputStream os (File ("/tmp/tour").getChildFile ("step" + String (i).paddedLeft ('0', 2) + ".png"));
+                    if (os.openedOk()) { os.setPosition (0); os.truncate(); png.writeImageToStream (img, os); }
+                    std::printf ("tour %d: %s | %s\n", i, t->spot().toString().toRawUTF8(), t->saying().substring (0, 50).toRawUTF8());
+                    t->next();
+                }
+                expect (! t->running(), "tour: it ends");
+                expect (steps >= 12 && spots >= 9, "tour: the steps light up their spots");
+                std::printf ("tour: %d steps, %d spots\n", steps, spots);
             }
             if (args.contains ("holoanim"))   /* frames of the hologram for a preview video: /tmp/holo/frames */
             {

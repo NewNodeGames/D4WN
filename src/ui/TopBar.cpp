@@ -106,6 +106,7 @@ TopBar::TopBar (Session& se) : s (se)
     };
     setupMenu.onClick = [this] {
         PopupMenu m;
+        m.addItem ("Tour with D4WN - she shows you around", [this] { if (onTour) onTour(); });
         m.addItem ("Audio and MIDI ...", [this] { if (onSettings) onSettings(); });
         m.addItem ("Find plugins ...", [this] { if (onPlugins) onPlugins(); });
         PopupMenu os;
