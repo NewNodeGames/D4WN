@@ -9,6 +9,7 @@
 #include "KitPlugin.h"
 #include "Surface.h"
 #include "BinaryData.h"
+#include "ui/Hologram.h"
 #include "ui/BugReport.h"
 
 #if JUCE_WINDOWS
@@ -388,6 +389,23 @@ private:
                 }
                 v.session.edit->getTransport().stop (false, true);
                 std::printf ("clickall: %d clicks, %d tracks\n", clicks, v.session.tracks().size());
+            }
+            if (args.contains ("holoanim"))   /* frames of the hologram for a preview video: /tmp/holo/frames */
+            {
+                File dir ("/tmp/holo/frames"); dir.deleteRecursively(); dir.createDirectory();
+                Hologram h (v.session);
+                h.setBounds (0, 0, 300, 760);
+                h.setVisible (true);
+                for (int f = 0; f < 24 * 10; ++f)
+                {
+                    Hologram::clockOverride = 1000.0 + f / 24.0;
+                    if (f == 24) h.say ("Those drums slap. Loop it once more - I want to hear that fill again.");
+                    auto img = h.createComponentSnapshot (h.getLocalBounds(), true, 2.0f);
+                    Image out (Image::RGB, img.getWidth(), img.getHeight(), true);
+                    { Graphics g2 (out); g2.fillAll (theme::dark (0xff0d0f12)); g2.drawImageAt (img, 0, 0); }
+                    FileOutputStream fo (dir.getChildFile (String::formatted ("f%04d.png", f))); PNGImageFormat().writeImageToStream (out, fo);
+                }
+                Hologram::clockOverride = -1.0;
             }
             if (args.contains ("flow"))
             {

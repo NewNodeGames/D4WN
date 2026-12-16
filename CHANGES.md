@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- N0VA, the hologram, talks now and then: compliments, mixing tips from what she hears (mud, harsh top, thin low end, clipping), and questions to get to know you. Never while recording; SETUP > N0VA talks switches her quiet.
+- The hologram floats a hair, her head bows and rises, her hair moves in a wind.
 
 ## 1.0.2
 - SETUP > Look: GRAPHITE - a lighter, neutral grey look (#191919) instead of the night blue; the lights stay the same. Takes effect after a restart.

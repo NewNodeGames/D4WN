@@ -1,26 +1,47 @@
-#pragma once
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+#pragma once
 #include "../Common.h"
+#include "Theme.h"
+class Session;
 
 /* The figure in the inspector's empty space: a hologram, barely there. It breathes, sways a hair,
-   scanlines run down it and now and then the projection glitches. Never takes a click. */
+   scanlines run down it and now and then the projection glitches. N0VA: now and then she says something -
+   a compliment, a mixing tip, a question to get to know you. */
 class Hologram : public Component, private Timer
 {
 public:
-    Hologram();
+    explicit Hologram (Session&);
     void paint (Graphics&) override;
     void visibilityChanged() override { update(); }
     void parentHierarchyChanged() override { update(); }
-    void resized() override { update(); }
+    void resized() override;
     static bool enabled();
     static void setEnabled (bool);
+    static bool talks();
+    static void setTalks (bool);
+    void say (const String& text, int question = -1);   /* also for tests */
+    String saying() const { return line; }
+    static double clockOverride;   /* seconds; >= 0 freezes her clock (tests, the animation preview) */
 private:
     void update();
     void timerCallback() override;
+    void think();                  /* once a second: does she have something to say? */
+    String pick (const char* const* lines, int n, const String& bag);
+    Rectangle<float> bubbleArea() const;
+    Session& s;
     Image img, glow;
     double t0 = Time::getMillisecondCounterHiRes();
     double glitchAt = 0, glitchUntil = 0;
     float glitchY = 0, glitchH = 0, glitchDx = 0;
     Random rnd;
+    /* talking */
+    String line;
+    int questionIdx = -1;
+    double lineAt = 0, lastSpoke = 0, nextThink = 0, nextGap = 0;
+    double playingSince = 0, idleSince = 0;
+    int lastTracks = -1, spoken = 0;
+    bool wasRecording = false, greeted = false, praisedThisPlay = false, longLoopSaid = false;
+    std::map<String, Array<int>> bags;
+    CapButton answer[3] { { "", 901 }, { "", 902 }, { "", 903 } };
 };

@@ -130,7 +130,7 @@ public:
 private:
     Session& s;
     LanePanel lanes;
-    Hologram holo;
+    Hologram holo { s };
     CapButton pageBtn[3] { { "", 811 }, { "", 812 }, { "", 813 } };
     OwnedArray<ArtKnob> trackKnobs;
     StringArray knobNames;

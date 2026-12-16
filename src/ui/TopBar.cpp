@@ -134,6 +134,7 @@ TopBar::TopBar (Session& se) : s (se)
         m.addItem ("Forget the learned knobs of this track", [this] { s.forgetLearnedKnobs(); });
         m.addItem ("Plugins open inside D4WN (not in their own window)", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
         m.addItem ("Look: GRAPHITE - lighter, neutral grey (after a restart)", true, theme::graphite(), [this] { theme::setGraphite (! theme::graphite()); s.say (String ("Look: ") + (theme::graphite() ? "NIGHT" : "GRAPHITE") + " after a restart"); });
+        m.addItem ("N0VA talks (compliments, tips, questions)", true, Hologram::talks(), [] { Hologram::setTalks (! Hologram::talks()); });
         m.addItem ("Hologram in the inspector (needs a restart to switch)", true, Hologram::enabled(), [this] { Hologram::setEnabled (! Hologram::enabled()); s.say ("Hologram " + String (Hologram::enabled() ? "off" : "on") + " after a restart"); });
         m.addSeparator();
         PopupMenu ins;

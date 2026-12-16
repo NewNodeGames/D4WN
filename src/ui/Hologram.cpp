@@ -3,6 +3,9 @@
 #include "Hologram.h"
 #include "BinaryData.h"
 #include "Theme.h"
+#include "NovaLines.h"
+#include "../Session.h"
+#include "../Monitor.h"
 
 static File holoFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("hologram.txt"); }
 bool Hologram::enabled() { static int on = holoFile().loadFileAsString().trim() == "0" ? 0 : 1; return on != 0; }
@@ -12,12 +15,190 @@ void Hologram::setEnabled (bool on)
     holoFile().replaceWithText (on ? "1" : "0");
 }
 
-Hologram::Hologram()
+double Hologram::clockOverride = -1.0;
+static double clockMs() { return Hologram::clockOverride >= 0.0 ? Hologram::clockOverride * 1000.0 : Time::getMillisecondCounterHiRes(); }
+
+/* her whole figure, with the slow life in it: the head bows a hair and rises again, the hair moves in a wind */
+static void drawFigure (Graphics& g, const Image& img, Rectangle<float> dest, float t)
 {
-    setInterceptsMouseClicks (false, false);
+    const float iw = (float) img.getWidth(), ih = (float) img.getHeight();
+    const float sx = dest.getWidth() / iw, sy = dest.getHeight() / ih;
+    const float headEnd = 0.235f;                    /* head and hair: top of the picture down to the neck */
+    const float faceL = 0.40f, faceR = 0.60f;       /* the face itself stays still in the wind */
+    const float nod = 1.8f * (0.5f - 0.5f * std::cos (t * MathConstants<float>::twoPi / 9.0f));
+    /* body: everything below the neck, as it is */
+    g.drawImage (img, (int) dest.getX(), (int) (dest.getY() + headEnd * ih * sy), (int) dest.getWidth(), (int) std::ceil (dest.getHeight() * (1.0f - headEnd)) + 1,
+                 0, (int) (headEnd * ih), (int) iw, (int) (ih * (1.0f - headEnd)));
+    /* head: thin rows; the higher a row, the more it dips with the nod; the hair at the sides swings */
+    const int rows = jmax (1, (int) (headEnd * ih / 3.0f));
+    for (int i = 0; i < rows; ++i)
+    {
+        const float v0 = (float) i / rows, v1 = (float) (i + 1) / rows;          /* 0 = crown, 1 = neck */
+        const int srcY = (int) (v0 * headEnd * ih), srcH = jmax (1, (int) (v1 * headEnd * ih) - srcY);
+        const float dy = nod * (1.0f - v0);
+        const float dstY = dest.getY() + srcY * sy + dy;
+        const float wind = 2.6f * std::pow (v0, 1.3f) * (std::sin (t * 2.3f + v0 * 5.0f) + 0.4f * std::sin (t * 5.1f + v0 * 11.0f));
+        const int dstH = (int) std::ceil (srcH * sy) + 1;
+        auto part = [&] (float a, float b, float dx)
+        {
+            g.drawImage (img, (int) (dest.getX() + a * iw * sx + dx), (int) dstY, (int) std::ceil ((b - a) * iw * sx) + 1, dstH,
+                         (int) (a * iw), srcY, (int) ((b - a) * iw), srcH);
+        };
+        part (0.0f, faceL, wind);
+        part (faceL, faceR, 0.0f);
+        part (faceR, 1.0f, wind * 0.9f);
+    }
+}
+
+static File novaFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("nova.txt"); }
+bool Hologram::talks() { static int on = novaFile().loadFileAsString().trim() == "0" ? 0 : 1; return on != 0; }
+void Hologram::setTalks (bool on) { novaFile().getParentDirectory().createDirectory(); novaFile().replaceWithText (on ? "1" : "0"); }
+
+Hologram::Hologram (Session& session) : s (session)
+{
+    setInterceptsMouseClicks (false, true);   /* only the answer buttons take a click */
+    for (int i = 0; i < 3; ++i)
+    {
+        addChildComponent (answer[i]);
+        answer[i].textHeight = 10.5f;
+        answer[i].onClick = [this, i]
+        {
+            if (questionIdx < 0) return;
+            const auto& q = nova::questions[questionIdx];
+            s.setUiSetting (String ("nova.") + q.key, i + 1);
+            say (q.replies[i]);
+        };
+    }
+    nextThink = t0 + 1000.0;
+    nextGap = 150000.0 + rnd.nextFloat() * 150000.0;
+    idleSince = t0;
     img = ImageCache::getFromMemory (BinaryData::hologram_png, BinaryData::hologram_pngSize);
     glow = ImageCache::getFromMemory (BinaryData::hologram_glow_png, BinaryData::hologram_glow_pngSize);
     glitchAt = t0 + 4000.0;
+}
+
+void Hologram::resized()
+{
+    update();
+    auto b = bubbleArea().toNearestInt();
+    auto row = Rectangle<int> (b.getX() + 10, b.getBottom() - 34, b.getWidth() - 20, 24);
+    const int n = 3, w = (row.getWidth() - 8) / n;
+    for (int i = 0; i < n; ++i) { answer[i].setBounds (row.removeFromLeft (w)); row.removeFromLeft (4); }
+}
+
+Rectangle<float> Hologram::bubbleArea() const
+{
+    /* low on the figure, above NEXT STEP; taller when it asks */
+    const float h = questionIdx >= 0 ? 118.0f : 86.0f;
+    return Rectangle<float> (12.0f, (float) getHeight() - h - 14.0f, (float) getWidth() - 24.0f, h);
+}
+
+String Hologram::pick (const char* const* lines, int n, const String& bag)
+{
+    /* a shuffled bag per kind of line: nothing repeats until the bag is empty */
+    auto& b = bags[bag];
+    if (b.isEmpty()) { for (int i = 0; i < n; ++i) b.add (i); for (int i = n - 1; i > 0; --i) b.swap (i, rnd.nextInt (i + 1)); }
+    return lines[b.removeAndReturn (b.size() - 1)];
+}
+
+void Hologram::say (const String& text, int question)
+{
+    line = text;
+    questionIdx = question;
+    lineAt = lastSpoke = clockMs();
+    ++spoken;
+    for (int i = 0; i < 3; ++i)
+    {
+        answer[i].setVisible (false);
+        if (question >= 0) answer[i].text = nova::questions[question].answers[i];
+    }
+    resized();
+    repaint();
+}
+
+#define NOVA_PICK(arr) pick (nova::arr, (int) std::size (nova::arr), #arr)
+
+void Hologram::think()
+{
+    if (! talks()) return;
+    const double now = clockMs();
+    auto& tr = s.edit->getTransport();
+    const bool playing = tr.isPlaying(), recording = tr.isRecording();
+    const int tracks = s.tracks().size();
+    if (Desktop::getInstance().getMainMouseSource().getLastMouseDownTime().toMilliseconds() > Time::currentTimeMillis() - 1500) idleSince = now;
+    const bool busy = recording || (line.isNotEmpty() && now - lineAt < 12000.0);
+    if (playing) { if (playingSince == 0) { playingSince = now; praisedThisPlay = false; longLoopSaid = false; } }
+    else playingSince = 0;
+
+    /* things that just happened get an answer fast */
+    if (wasRecording && ! recording) { wasRecording = false; say (NOVA_PICK (tookTake)); return; }
+    wasRecording = recording;
+    if (lastTracks >= 0 && tracks > lastTracks && ! busy && now - lastSpoke > 30000.0) { lastTracks = tracks; say (NOVA_PICK (newTrack)); return; }
+    lastTracks = tracks;
+    if (busy) return;
+
+    if (! greeted && now - t0 > 15000.0)
+    {
+        greeted = true;
+        const int h = Time::getCurrentTime().getHours();
+        if (h >= 5 && h < 11) say (NOVA_PICK (morning));
+        else if (h >= 11 && h < 18) say (NOVA_PICK (day));
+        else if (h >= 18 && h < 23) say (NOVA_PICK (evening));
+        else say (NOVA_PICK (night));
+        return;
+    }
+    if (now - lastSpoke < nextGap) return;
+
+    if (playing && now - playingSince > 300000.0 && ! longLoopSaid) { longLoopSaid = true; nextGap = 150000.0 + rnd.nextFloat() * 150000.0; say (NOVA_PICK (longLoop)); return; }
+    if (playing && now - playingSince > 40000.0 && ! praisedThisPlay)
+    {
+        praisedThisPlay = true;
+        nextGap = 150000.0 + rnd.nextFloat() * 150000.0;
+        /* every third time a question, else a compliment or a tip from what she hears */
+        if (spoken % 3 == 2)
+            for (int k = 0; k < (int) std::size (nova::questions); ++k)
+            {
+                const int q = (k + spoken) % (int) std::size (nova::questions);
+                if (s.uiSetting (String ("nova.") + nova::questions[q].key, 0) == 0) { say (nova::questions[q].text, q); return; }
+            }
+        if (rnd.nextBool())
+        {
+            if (auto* m = s.monitor())
+            {
+                /* a quick look at the mix: low-mid build-up, harsh top, no weight, clipping */
+                constexpr int n = 4096;
+                HeapBlock<float> l (n), r (n);
+                m->lastSamples (l, r, n);
+                auto band = [&] (float hz)
+                {
+                    const double w = 2.0 * MathConstants<double>::pi * hz / s.engine.getDeviceManager().getSampleRate();
+                    double s1 = 0, s2 = 0; const double c = 2.0 * std::cos (w);
+                    for (int i = 0; i < n; ++i) { const double v = 0.5 * (l[i] + r[i]) + c * s1 - s2; s2 = s1; s1 = v; }
+                    return std::sqrt (s1 * s1 + s2 * s2 - c * s1 * s2) / n;
+                };
+                float peak = 0; for (int i = 0; i < n; ++i) peak = jmax (peak, std::abs (l[i]), std::abs (r[i]));
+                const double sub = band (60) + band (90), low = band (120), mud = band (250) + band (320), mid = band (1000), top = band (3500) + band (4500);
+                const double all = sub + low + mud + mid + top + 1.0e-9;
+                if (peak > 0.02f)
+                {
+                    if (peak > 0.99f) { say (NOVA_PICK (tipLoud)); return; }
+                    if (mud / all > 0.42) { say (NOVA_PICK (tipMud)); return; }
+                    if (top / all > 0.35) { say (NOVA_PICK (tipHarsh)); return; }
+                    if ((sub + low) / all < 0.12) { say (NOVA_PICK (tipThin)); return; }
+                }
+            }
+            say (NOVA_PICK (tipGeneral));
+            return;
+        }
+        bool drums = false, bass = false;
+        for (auto* t : s.tracks()) { drums = drums || s.isRack (*t); bass = bass || t->getName().containsIgnoreCase ("bass"); }
+        const int r = rnd.nextInt (3);
+        if (r == 0 && drums) say (NOVA_PICK (praiseDrums));
+        else if (r == 1 && bass) say (NOVA_PICK (praiseBass));
+        else say (NOVA_PICK (praiseGeneral));
+        return;
+    }
+    if (! playing && now - idleSince > 240000.0) { idleSince = now; nextGap = 200000.0 + rnd.nextFloat() * 200000.0; say (NOVA_PICK (idle)); }
 }
 
 void Hologram::update()
@@ -29,8 +210,9 @@ void Hologram::update()
 
 void Hologram::timerCallback()
 {
+    if (clockMs() > nextThink) { nextThink = clockMs() + 1000.0; think(); }
     if (! enabled()) { stopTimer(); repaint(); return; }
-    const double now = Time::getMillisecondCounterHiRes();
+    const double now = clockMs();
     if (now > glitchAt && glitchUntil < now)
     {
         glitchUntil = now + 120.0 + rnd.nextFloat() * 220.0;
@@ -45,7 +227,7 @@ void Hologram::timerCallback()
 void Hologram::paint (Graphics& g)
 {
     if (! enabled() || ! img.isValid() || getHeight() < 160) return;
-    const double now = Time::getMillisecondCounterHiRes();
+    const double now = clockMs();
     const float t = (float) ((now - t0) / 1000.0);
     /* big: the figure is wider than the inspector, her sides and (on small screens) her legs are cut off */
     const float sc = (float) getWidth() * 1.55f / ((float) img.getWidth() * 0.84f);
@@ -55,7 +237,8 @@ void Hologram::paint (Graphics& g)
     const bool glitch = now < glitchUntil;
     float alpha = 0.42f + 0.03f * std::sin (t * 1.7f);
     if (glitch) alpha *= 0.55f + 0.45f * rnd.nextFloat();
-    const float x = (getWidth() - w) * 0.5f + sway, y = 18.0f - img.getHeight() * 0.02f * sc - h * (breathe - 1.0f);
+    const float hover = 2.5f * std::sin (t * MathConstants<float>::twoPi / 6.5f);   /* she floats, barely */
+    const float x = (getWidth() - w) * 0.5f + sway, y = 18.0f - img.getHeight() * 0.02f * sc - h * (breathe - 1.0f) + hover;
     auto dest = Rectangle<float> (x, y, w, h * breathe);
     alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
     /* the bloom: a soft halo that breathes with her */
@@ -68,7 +251,7 @@ void Hologram::paint (Graphics& g)
     g.setOpacity (alpha * 0.22f);
     g.drawImage (img, dest.translated (2.0f, 0.0f), RectanglePlacement::stretchToFit);
     g.setOpacity (alpha);
-    g.drawImage (img, dest, RectanglePlacement::stretchToFit);
+    drawFigure (g, img, dest, t);
     /* a band of light sweeps up through her every few seconds */
     {
         const float period = 7.0f, ph = std::fmod (t, period) / period;
@@ -78,7 +261,7 @@ void Hologram::paint (Graphics& g)
             Graphics::ScopedSaveState ss (g);
             g.reduceClipRegion (Rectangle<float> (dest.getX(), by - dest.getHeight() * 0.05f, dest.getWidth(), dest.getHeight() * 0.1f).toNearestInt());
             g.setOpacity (jmin (1.0f, alpha * 1.6f));
-            g.drawImage (img, dest, RectanglePlacement::stretchToFit);
+            drawFigure (g, img, dest, t);
         }
     }
     if (glitch)
@@ -90,7 +273,7 @@ void Hologram::paint (Graphics& g)
         g.setColour (theme::dark (0xff0d0f12));
         g.fillRect (band);
         g.setOpacity (alpha * 1.3f);
-        g.drawImage (img, dest.translated (glitchDx, 0), RectanglePlacement::stretchToFit);
+        drawFigure (g, img, dest.translated (glitchDx, 0), t);
     }
     /* she melts into the panel at the top and bottom edge */
     g.setOpacity (1.0f);
@@ -105,4 +288,44 @@ void Hologram::paint (Graphics& g)
     g.setColour (theme::dark (0xff0d0f12).withAlpha (0.35f));
     for (float yy = dest.getY() + off; yy < dest.getBottom(); yy += 4.0f)
         g.fillRect (dest.getX(), yy, dest.getWidth(), 1.0f);
+
+    /* N0VA speaks: glass box, cyan edge, the text types itself, then fades */
+    if (line.isNotEmpty())
+    {
+        const double age = now - lineAt;
+        const double typed = age / 1000.0 * 38.0;
+        const double hold = questionIdx >= 0 ? 30000.0 : (double) line.length() / 38.0 * 1000.0 + 8000.0;
+        if (age > hold + 900.0) { line = {}; questionIdx = -1; for (auto& a : answer) a.setVisible (false); resized(); return; }
+        const float fade = age > hold ? (float) (1.0 - (age - hold) / 900.0) : 1.0f;
+        auto b = bubbleArea();
+        Path box = theme::chamfer (b, 8.0f);
+        g.setOpacity (1.0f);
+        g.setColour (theme::GLOW.withAlpha (0.10f * fade));
+        g.strokePath (box, PathStrokeType (5.0f));
+        g.setColour (theme::dark (0xff081016).withAlpha (0.86f * fade));
+        g.fillPath (box);
+        g.setColour (theme::GLOW.withAlpha (0.8f * fade));
+        g.strokePath (box, PathStrokeType (1.0f));
+        auto tx = b.reduced (12, 8);
+        g.setColour (theme::GLOW.withAlpha (fade));
+        g.setFont (theme::font (10.0f));
+        g.drawText ("//  N0VA", tx.removeFromTop (14), Justification::centredLeft);
+        const int shown = jmin (line.length(), (int) typed);
+        AttributedString as;
+        as.append (line.substring (0, shown), theme::font (13.0f, false), theme::TEXT.withAlpha (fade));
+        as.setWordWrap (AttributedString::byWord);
+        TextLayout tl; tl.createLayout (as, tx.getWidth());
+        tl.draw (g, tx.withHeight (tl.getHeight() + 2));
+        if (shown < line.length() || std::fmod (age / 500.0, 2.0) < 1.0)
+        {
+            /* the cursor sits after the last typed letter */
+            const auto lastLine = tl.getNumLines() > 0 ? &tl.getLine (tl.getNumLines() - 1) : nullptr;
+            const float cx = tx.getX() + (lastLine != nullptr ? lastLine->getLineBoundsX().getEnd() : 0.0f) + 3.0f;
+            const float cy = tx.getY() + (lastLine != nullptr ? lastLine->lineOrigin.y - lastLine->ascent : 0.0f);
+            g.setColour (theme::GLOW.withAlpha (fade));
+            g.fillRect (cx, cy + 1.0f, 6.0f, 13.0f);
+        }
+        if (questionIdx >= 0 && shown >= line.length())
+            for (auto& a : answer) if (! a.isVisible()) a.setVisible (true);
+    }
 }
