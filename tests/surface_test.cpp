@@ -28,9 +28,11 @@ int main()
     CHECK (s.knob (6, 16, 23, 55) && s.knobValue[2].load() == 55, "LEARN running: D4WN takes the knob");
     s.grabKnobs = false;
     s.autoWrite = true;
-    CHECK (s.knob (6, 16, 23, 44) && s.knobValue[2].load() == 44, "AUTO on: D4WN takes the knob, so it is written as automation");
+    CHECK (! s.knob (6, 16, 23, 44), "AUTO on: a knob nobody taught still goes to the plugin - nothing is mapped by itself");
+    s.taught[2] = true;
+    CHECK (s.knob (6, 16, 23, 45) && s.knobValue[2].load() == 45, "AUTO on: a taught knob goes through D4WN and is written");
+    s.taught[2] = false;
     s.autoWrite = false;
-    CHECK (! s.knob (6, 16, 23, 33), "AUTO off: the knob passes to the plugin again");
     s.passKnobs = false;   /* D4WN picks (the old way) */
     CHECK (s.knob (6, 16, 23, 100) && s.knobValue[2].load() == 100, "encoder 3");
     s.knobCh = 16;

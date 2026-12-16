@@ -2704,7 +2704,7 @@ void Session::surfaceTick()
         }
         StringArray names;
         for (auto* a : focusKnobs) names.add (a != nullptr ? a->getParameterName().toUpperCase().substring (0, 12) : String ("-"));
-        if (! names.isEmpty() && (! sf.passKnobs.load() || sf.autoWrite.load()))
+        if (! names.isEmpty() && ! sf.passKnobs.load())
             say ("KNOBS " + (inst != nullptr ? inst->getName() : String()) + (beat && linked() && isPositiveAndBelow (lp, (int) link.size()) ? " " + link[(size_t) lp].name : String())
                  + ": " + names.joinIntoString ("  "));
     }
