@@ -391,6 +391,22 @@ private:
                 v.session.edit->getTransport().stop (false, true);
                 std::printf ("clickall: %d clicks, %d tracks\n", clicks, v.session.tracks().size());
             }
+            if (args.contains ("routing"))   /* the inspector's ROUTING: a track into a group and back to the master */
+            {
+                auto& se = v.session;
+                v.setView (1);
+                se.selectTrack (se.tracks()[1]);
+                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                expect (v.routingTest() == 0, "routing: OUT shows the group, then MASTER again");
+                se.makeGroup ({ se.tracks()[1] }, "SYNTHS");
+                se.selectTrack (se.tracks()[1]);
+                MessageManager::getInstance()->runDispatchLoopUntil (400);
+                auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                PNGImageFormat png;
+                FileOutputStream os (File ("/tmp/routing.png"));
+                if (os.openedOk()) { os.setPosition (0); os.truncate(); png.writeImageToStream (img, os); }
+                std::printf ("routing: ok\n");
+            }
             if (args.contains ("male"))   /* D4WN as him: a picture of the inspector, then back to her */
             {
                 Hologram::setMale (true);

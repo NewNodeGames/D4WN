@@ -947,6 +947,8 @@ public:
     void exportDialog (bool stems);
     void openPalette();
     void startTour (int from = 0);
+    int routingTest() { return inspector.routingSelfTest(); }
+    Inspector& insp() { return inspector; }
     Tour* tourComp() { return tour.get(); }
     static bool& noTour() { static bool b = false; return b; }   /* self-tests: no offer on the first start */
 private:

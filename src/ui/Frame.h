@@ -47,6 +47,9 @@ public:
         }
         for (int i = 0; i < 3; ++i) { addChildComponent (clipBtn[i]); clipBtn[i].textHeight = 10.5f; }
         for (int i = 0; i < 2; ++i) { addChildComponent (nextBtn[i]); nextBtn[i].textHeight = 10.5f; nextBtn[i].light = theme::GLOW; }
+        for (auto* b : { &inBtn, &outBtn }) { addChildComponent (*b); b->textHeight = 10.5f; }
+        inBtn.onClick = [this] { inMenu(); };
+        outBtn.onClick = [this] { outMenu(); };
         addChildComponent (holo);
         startTimerHz (8);
     }
@@ -80,6 +83,21 @@ public:
                 auto kb = trackKnobs[i]->getBounds().toFloat();
                 print (g, knobNames[i], kb.withY (kb.getY() - 14).withHeight (12), Justification::centred, 9.0f, DIM);
             }
+        /* ROUTING */
+        if (routing)
+        {
+            auto ra = routeArea.toFloat();
+            print (g, "ROUTING", ra.withHeight (12), Justification::centredLeft, 9.5f, DIM);
+            g.setColour (LINE);
+            g.drawHorizontalLine (routeArea.getY() + 15, ra.getX() + 62.0f, ra.getRight());
+            const char* labels[4] = { "IN", "OUT", "SENDS", "DUCKS" };
+            for (int i = 0; i < 4; ++i)
+            {
+                auto row = Rectangle<float> (ra.getX(), ra.getY() + 22.0f + (float) i * 32.0f, ra.getWidth(), 28.0f);
+                print (g, labels[i], row.withWidth (52.0f), Justification::centredLeft, 9.5f, DIM);
+                if (i >= 2) print (g, i == 2 ? sendText : duckText, row.withTrimmedLeft (56.0f), Justification::centredLeft, 11.0f, i == 3 && duckText == "-" ? DIM : TEXT);
+            }
+        }
         /* NEXT STEP */
         if (nextText.isNotEmpty())
         {
@@ -121,6 +139,14 @@ public:
         /* the hologram stands in the empty space between the controls and NEXT STEP */
         int used = top + factRows() * 46 + 40;
         for (auto* kn : trackKnobs) if (kn->isVisible()) used = jmax (used, kn->getBottom() + 18);
+        inBtn.setVisible (routing); outBtn.setVisible (routing);
+        if (routing)
+        {
+            routeArea = Rectangle<int> (r.getX(), used - 4, r.getWidth(), 22 + 4 * 32);
+            inBtn.setBounds (routeArea.getX() + 56, routeArea.getY() + 22, routeArea.getWidth() - 56, 28);
+            outBtn.setBounds (routeArea.getX() + 56, routeArea.getY() + 54, routeArea.getWidth() - 56, 28);
+            used = routeArea.getBottom() + 12;
+        }
         auto free = Rectangle<int> (0, used, getWidth() - 1, nextArea().getY() - 8 - used);
         holo.setBounds (free);
         holo.setVisible (mode != Mode::lane && free.getHeight() > 160);
@@ -136,6 +162,13 @@ private:
     StringArray knobNames;
     CapButton clipBtn[3] { { "QUANTIZE", 821 }, { "HUMANIZE", 822 }, { "DUPLICATE", 823 } };
     CapButton nextBtn[2] { { "", 831 }, { "", 832 } };
+    /* ROUTING of the selected track: where it comes from, where it goes (master or a group), sends, ducking */
+    CapButton inBtn { "", 841 }, outBtn { "", 842 };
+    String sendText, duckText;
+    bool routing = false;
+    Rectangle<int> routeArea;
+    void inMenu();
+    void outMenu();
     enum class Mode { none, lane, clip, notes, track } mode = Mode::none;
     /* the key editor's selection, only notes that still belong to the selected clip */
     Array<te::MidiNote*> selectedNotes() const
@@ -186,6 +219,7 @@ private:
         for (auto& b : nextBtn) { b.setVisible (false); b.onClick = nullptr; }
         for (auto* k : trackKnobs) k->setVisible (false);
         for (auto& b : clipBtn) b.setVisible (false);
+        routing = false;
         const auto notes = selectedNotes();
         mode = v == 0 ? Mode::lane : clip != nullptr && v == 1 ? (notes.isEmpty() ? Mode::clip : Mode::notes) : t != nullptr ? Mode::track : Mode::none;
         lanes.setVisible (mode == Mode::lane);
@@ -308,6 +342,16 @@ private:
                 k->bipolar = ap->valueRange.start < 0 && std::abs (ap->valueRange.end + ap->valueRange.start) < 1.0e-4f;   /* pan, detune: lit from the middle */
                 k->setVisible (true);
             }
+            /* ROUTING */
+            routing = true;
+            inBtn.text = Session::isInstrumentTrack (*t) ? String ("ALL KEYBOARDS") : (s.inputOf (*t).isNotEmpty() ? s.inputOf (*t).toUpperCase() : String ("NO INPUT"));
+            auto* grp = s.groupOf (*t);
+            outBtn.text = grp != nullptr ? "GROUP: " + grp->getName().toUpperCase() : String ("MASTER");
+            outBtn.light = grp != nullptr ? s.groupColour (*grp) : GLOW;
+            const int rev = roundToInt (s.sendLevel (*t, 0) * 100.0f), dly = roundToInt (s.sendLevel (*t, 1) * 100.0f);
+            sendText = "REVERB " + String (rev) + "%   DELAY " + String (dly) + "%";
+            auto* sc = s.sidechainOf (*t);
+            duckText = sc != nullptr ? "under " + sc->getName() : String ("-");
             if (pump == nullptr && t != s.beatTrack() && s.beatTrack() != nullptr && inst != nullptr)
                 next ("Make room for the kick: duck this track in time.", { { "ADD PUMP", [this, t] { s.ensurePump (*t); sig = {}; } } });
             else if (fx == 0)
@@ -320,9 +364,21 @@ private:
 
 public:
     std::function<void()> onAddEffect;
+    int routingSelfTest()   /* tests: the OUT menu's actions, without the menu */
+    {
+        auto* t = s.selectedTrack();
+        if (t == nullptr) return 1;
+        auto* g = s.makeGroup ({ t }, "DRUMS");
+        sig = {}; rebuild();
+        const bool inGroup = outBtn.text == "GROUP: DRUMS" && routing;
+        s.leaveGroup (*t); s.dropEmptyGroups();
+        sig = {}; rebuild();
+        return (g != nullptr && inGroup && outBtn.text == "MASTER") ? 0 : 1;
+    }
     /* the song is about to be replaced: drop every pointer into it */
     void forget()
     {
+        routing = false; inBtn.setVisible (false); outBtn.setVisible (false);
         for (auto* k : trackKnobs) { k->setVisible (false); k->get = [] { return 0.0f; }; k->set = [] (float) {}; k->text = [] { return String(); }; }
         for (auto& b : nextBtn) { b.setVisible (false); b.onClick = nullptr; }
         for (auto& b : clipBtn) { b.setVisible (false); b.onClick = nullptr; }
@@ -405,6 +461,39 @@ private:
         }
     }
 };
+
+inline void Inspector::inMenu()
+{
+    auto* t = s.selectedTrack();
+    if (t == nullptr) return;
+    PopupMenu m;
+    if (Session::isInstrumentTrack (*t))
+        m.addItem ("Every keyboard and controller plays the selected instrument track", false, true, [] {});
+    else
+    {
+        const auto now = s.inputOf (*t);
+        for (auto& in : s.audioInputs()) m.addItem (in, true, in == now, [this, t, in] { s.setInput (*t, in); sig = {}; });
+        if (s.audioInputs().isEmpty()) m.addItem ("No interface inputs - SETUP > Audio and MIDI", false, false, [] {});
+    }
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (inBtn));
+}
+
+inline void Inspector::outMenu()
+{
+    auto* t = s.selectedTrack();
+    if (t == nullptr) return;
+    auto* cur = s.groupOf (*t);
+    PopupMenu m;
+    m.addSectionHeader ("Where this track goes");
+    m.addItem ("MASTER", true, cur == nullptr, [this, t] { s.leaveGroup (*t); s.dropEmptyGroups(); sig = {}; });
+    for (auto* g : s.groups())
+        m.addItem ("GROUP: " + g->getName(), true, g == cur, [this, t, g] { s.addToGroup (*t, *g); s.dropEmptyGroups(); sig = {}; });
+    m.addSeparator();
+    m.addSectionHeader ("Into a new group");
+    for (auto* name : { "DRUMS", "SYNTHS", "BASS", "VOCALS", "FX" })
+        m.addItem (String ("+ ") + name + " group", [this, t, name] { s.makeGroup ({ t }, name); s.dropEmptyGroups(); sig = {}; });
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (outBtn));
+}
 
 /* ---------------------------------------------------------------------------------------- DEVICES --- */
 class DeviceCard : public Component
