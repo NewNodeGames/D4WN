@@ -35,6 +35,27 @@ TopBar::TopBar (Session& se) : s (se)
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (click));
     };
     click.setTooltip ("CLICK: the metronome (C). Right-click: count-in, only while recording, volume");
+    /* UNDO / REDO next to the display: a take that was no good, a clip deleted by mistake */
+    for (auto* b : { &undoBtn, &redoBtn }) { addAndMakeVisible (*b); b->textHeight = 10.0f; }
+    undoBtn.onClick = [this] {
+        auto& um = s.edit->getUndoManager();
+        if (s.edit->getTransport().isRecording()) s.edit->getTransport().stopRecording (false);
+        if (! um.canUndo()) { s.say ("Nothing to undo"); return; }
+        const auto what = um.getUndoDescription();
+        um.undo();
+        for (auto* tr : s.tracks()) s.silence (tr);
+        s.say ("UNDO" + (what.isNotEmpty() ? ": " + what : String()));
+        s.changed();
+    };
+    redoBtn.onClick = [this] {
+        auto& um = s.edit->getUndoManager();
+        if (! um.canRedo()) { s.say ("Nothing to redo"); return; }
+        um.redo();
+        s.say ("REDO");
+        s.changed();
+    };
+    undoBtn.setTooltip ("UNDO (Ctrl+Z): back one step - a take that was no good, a clip deleted by mistake");
+    redoBtn.setTooltip ("REDO (Ctrl+Shift+Z): forward again");
     /* AUTO: while it is lit and the song plays, every knob you turn is written as automation */
     autoW.textHeight = 10.0f;
     autoW.light = Colour (0xffff5a4a);
@@ -208,6 +229,9 @@ void TopBar::resized()
     display = r.removeFromLeft (getWidth() < 1300 ? 200 : 250).toFloat();
     posArea = display.withWidth (display.getWidth() * 0.6f);
     bpmArea = display.withTrimmedLeft (display.getWidth() * 0.6f);
+    r.removeFromLeft (8);
+    undoBtn.setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (2);
+    redoBtn.setBounds (r.removeFromLeft (tw + 8));
     r.removeFromLeft (12);
 
     for (auto* b : { &setupMenu, &fileMenu, &mode, &chordsBtn, &bug })

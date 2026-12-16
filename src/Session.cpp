@@ -741,7 +741,7 @@ te::AudioTrack* Session::armForRecord()
 void Session::toggleRecord()
 {
     auto& tr = edit->getTransport();
-    if (tr.isRecording()) stopPlay();
+    if (tr.isRecording()) { tr.stopRecording (false); say ("Recording stopped - the song plays on (STOP stops it)"); }   /* punch out: it keeps playing */
     else
     {
         /* REC with no track armed: the selected track records (an instrument its keyboard, an audio track its input) */
@@ -1604,10 +1604,27 @@ void Session::duplicateClips (int times)
     setClipSelection (last);   /* Ctrl+D again goes on */
 }
 
+/* a clip that goes while it plays leaves its note hanging (the note-off was in the clip): stop that track's notes */
+void Session::silence (te::Track* tr)
+{
+    auto* t = dynamic_cast<te::AudioTrack*> (tr);
+    if (t == nullptr) return;
+    static const te::MPESourceID src = te::createUniqueMPESourceID();
+    for (int ch = 1; ch <= 16; ++ch)
+    {
+        t->injectLiveMidiMessage (MidiMessage::allNotesOff (ch), src);
+        t->injectLiveMidiMessage (MidiMessage::allSoundOff (ch), src);
+    }
+    for (int n = 0; n < 128; ++n) t->injectLiveMidiMessage (MidiMessage::noteOff (1, n), src);   /* plugins that ignore all-notes-off */
+}
+
 void Session::deleteClips()
 {
     auto cs = selectedClips();
+    std::set<te::Track*> hit;
+    for (auto* c : cs) hit.insert (c->getTrack());
     for (auto* c : cs) c->removeFromParent();
+    for (auto* t : hit) silence (t);
     clipSel.clear();
     selectClip (nullptr);
     changed();
@@ -1767,7 +1784,9 @@ void Session::eraseClip (te::Clip& c)
 {
     clipSel.removeAllInstancesOf (c.itemID);
     if (selectedClip() == &c) selectClip (nullptr);
+    auto* tr = c.getTrack();
     c.removeFromParent();
+    silence (tr);
     changed();
 }
 
@@ -1854,7 +1873,7 @@ void Session::rangeSelect (double a, double b, const Array<te::AudioTrack*>& tra
 void Session::rangeDelete (double a, double b, const Array<te::AudioTrack*>& tracks, bool closeGap)
 {
     rangeSplit (a, b, tracks);
-    for (auto* c : clipsInside (*edit, a, b, tracks)) c->removeFromParent();
+    { std::set<te::Track*> hit; for (auto* c : clipsInside (*edit, a, b, tracks)) { hit.insert (c->getTrack()); c->removeFromParent(); } for (auto* t : hit) silence (t); }
     if (closeGap)
     {
         const auto shift = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b)) - edit->tempoSequence.toTime (te::BeatPosition::fromBeats (a));

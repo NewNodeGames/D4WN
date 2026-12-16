@@ -3252,7 +3252,7 @@ void Arrange::sweep (Point<int> p)
     if (c == nullptr || std::find (swept.begin(), swept.end(), c->itemID) != swept.end()) return;
     swept.push_back (c->itemID);
     if (tool == erase) s.eraseClip (*c);
-    else { c->setMuted (sweepMute); s.changed(); }
+    else { c->setMuted (sweepMute); if (sweepMute) s.silence (c->getTrack()); s.changed(); }
     repaint();
 }
 
@@ -3370,7 +3370,7 @@ void TrackView::Tools::idea (bool again)
             /* AGAIN: the last idea makes room for the next variation (on your own track only its clip goes) */
             if (s.ideaClip.isValid())
             {
-                for (auto* tr : s.tracks()) for (auto* c : tr->getClips()) if (c->itemID == s.ideaClip) { c->removeFromParent(); break; }
+                for (auto* tr : s.tracks()) for (auto* c : tr->getClips()) if (c->itemID == s.ideaClip) { auto* ct = c->getTrack(); c->removeFromParent(); s.silence (ct); break; }
             }
             else
                 for (auto* tr : s.tracks()) if (tr->itemID == ideaTrack) { if (! s.isRack (*tr) || s.rackCount() > 1) s.deleteTrack (tr); break; }

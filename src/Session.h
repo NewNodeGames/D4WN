@@ -311,6 +311,7 @@ public:
     bool knobsToPlugin() const;          /* the controller knobs go to the plugin (its MIDI learn) - or D4WN picks */
     void setKnobsToPlugin (bool);
     void panic();
+    void silence (te::Track*);   /* every note of this track off (a clip was removed while it played) */
     void releaseSongPointers();                                                     /* every note off, everywhere, now */
     bool knobLearning() const { return knobLearn; }
 private:

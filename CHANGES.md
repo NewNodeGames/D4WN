@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- UNDO and REDO next to the display: a take that was no good, a clip deleted by mistake.
+- REC while recording stops the recording and the song plays on (STOP stops it).
+- A clip deleted or muted while it plays no longer leaves its note hanging.
 
 ## 1.0.7
 - Automation: AUTO in the top bar writes every knob you turn while the song plays; when you stop, its lane opens under the track. Controller knobs you taught with LEARN are written too; nothing is mapped by itself. The pencil draws curves freehand in a lane.

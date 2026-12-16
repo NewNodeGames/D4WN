@@ -436,7 +436,7 @@ void LiveView::mouseDown (const MouseEvent& e)
                                 if (auto* free = slot (*tsl[ti], o); free != nullptr && free->getClip() == nullptr) { s.mutateClip (*c, o); break; }
                         repaint();
                     });
-                    m.addItem ("Delete clip", [this, sl] { if (auto* c = sl->getClip()) c->removeFromParent(); s.changed(); });
+                    m.addItem ("Delete clip", [this, sl] { if (auto* c = sl->getClip()) { auto* ct = c->getTrack(); c->removeFromParent(); s.silence (ct); } s.changed(); });
                     m.showMenuAsync ({});
                     return;
                 }
