@@ -83,7 +83,13 @@ private:
         if (b != shownBeat || t != shownBpm || toastUntil != 0) { shownBeat = b; shownBpm = t; repaint (display.toNearestInt().expanded (4)); }
         if (toastUntil != 0 && Time::getMillisecondCounter() > toastUntil) toastUntil = 0;
         play.repaint(); rec.repaint();
+        /* BEAT is a tab of TRACK: when the lit one changes (also from the DRUMS tab below), repaint all of them,
+           or a button keeps half of its old glow */
+        int mask = 0, bit = 0;
+        for (auto* b : { &beat, &track, &mix, &rig, &live }) mask |= (b->lit() ? 1 : 0) << bit++;
+        if (mask != litMask) { litMask = mask; for (auto* b : { &beat, &track, &mix, &rig, &live }) b->repaint(); }
     }
+    int litMask = -1;
 };
 
 /* --------------------------------------------------------------------------- arrangement --- */
