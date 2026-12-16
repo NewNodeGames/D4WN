@@ -621,7 +621,13 @@ static Array<PluginDescription> pick (te::Engine& e, bool swtd, bool instruments
 
 Array<PluginDescription> Session::swtdInstruments() const  { return pick (engine, true, true); }
 Array<PluginDescription> Session::otherInstruments() const { return pick (engine, false, true); }
-Array<PluginDescription> Session::swtdEffects() const      { return pick (engine, true, false); }
+Array<PluginDescription> Session::swtdEffects() const
+{
+    /* V0LN4 lives in the MIX room (VISUAL button), not in the effect list */
+    auto out = pick (engine, true, false);
+    out.removeIf ([] (const PluginDescription& d) { return d.name.containsIgnoreCase ("V0LN4") || d.name.containsIgnoreCase ("VOLNA"); });
+    return out;
+}
 Array<PluginDescription> Session::otherEffects() const     { return pick (engine, false, false); }
 
 void Session::addEffect (te::Track& t, const PluginDescription& d)
@@ -1170,8 +1176,13 @@ te::AudioTrack* Session::returnTrack (int bus, bool create)
         if (auto* ar = dynamic_cast<te::AuxReturnPlugin*> (r.get())) ar->busNumber = bus;
         t->pluginList.insertPlugin (r, 0, nullptr);
     }
-    if (auto fx = edit->getPluginCache().createNewPlugin (bus == busReverb ? te::ReverbPlugin::xmlTypeName : te::DelayPlugin::xmlTypeName, {}))
-        t->pluginList.insertPlugin (fx, 1, nullptr);
+    /* the reverb return gets TIMEZONE when it is installed; else (and for the delay, until our delay pedal is out) the built-in one */
+    te::Plugin::Ptr fx;
+    if (bus == busReverb)
+        for (auto& d : pick (engine, true, false))
+            if (d.name.containsIgnoreCase ("TIMEZONE")) { fx = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d); break; }
+    if (fx == nullptr) fx = edit->getPluginCache().createNewPlugin (bus == busReverb ? te::ReverbPlugin::xmlTypeName : te::DelayPlugin::xmlTypeName, {});
+    if (fx != nullptr) t->pluginList.insertPlugin (fx, 1, nullptr);
     ensureChannelStrip (t->pluginList);
     changed();
     return t.get();

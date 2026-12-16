@@ -6,6 +6,7 @@
   - The hologram's name is D4WN (bubble label, SETUP item). Meaning of the letters still open (Wochenplan 19.12., favourite "Designation 4: Wave Navigator").
   - Tour for the first start (src/ui/Tour.h/.cpp, steps in MainView::buildTour): dark overlay with one lit spot, clicks only into the spot (Tour::hitTest), steps wait for the real action, SETUP > Tour with D4WN, uiSetting tour.offered/tour.done, self-test arg `tour` (/tmp/tour/stepNN.png).
   - Synth tips (src/ui/SynthTips.h, Hologram::synthTip): which SWTD instrument for a track (4OSC track or name bass/pad/lead ...), LOAD IT swaps via Session::setInstrument, else "Free in P0RT4L". Lines researched per original. Self-test arg `synthtip`.
+- Sends: FX REVERB return uses TIMEZONE if installed (Session::returnTrack), FX DELAY still te's DelayPlugin. When the SWTD delay pedal (own chat) is out: pick it there by name, like TIMEZONE.
 - Waiting for Tom: test the tour clicks + LOAD IT on Windows; then release 1.0.4 (Actions > release).
 
 ## State (14.12.2026, end of day 1)
