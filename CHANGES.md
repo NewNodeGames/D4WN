@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.5
 - ROUTING in the inspector: IN (keyboards or the interface input), OUT (master or a group - new DRUMS, SYNTHS, BASS ... groups right from the menu), sends and ducking at a glance.
 - D4WN as her or him: the first start asks who you want in there with you, SETUP switches any time.
 - D4WN, the hologram, has a new look: hands behind her back, hair that catches the wind, the same strong cyan shimmer.
