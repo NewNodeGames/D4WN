@@ -34,7 +34,9 @@ public:
 private:
     void update();
     void timerCallback() override;
-    void think();                  /* once a second: does she have something to say? */
+    void think();
+    void glitchLine();            /* the next line of the error thread that runs through her */
+    int clicks = 0;                  /* once a second: does she have something to say? */
     String pick (const char* const* lines, int n, const String& bag);
     Rectangle<float> bubbleArea() const;
     Session& s;

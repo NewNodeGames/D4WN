@@ -3,7 +3,8 @@
 ## Unreleased
 - QUICK FX under NEXT STEP: DUCK TO KICK, DUCK TO BEAT, PUMP, SPACE, ECHO, DIRT and LOW CUT, one click each.
 - DUCK TO KICK: the track dips on every kick of the beat - and stays full in the breaks.
-- Click D4WN and she says something. Mostly about music.
+- Click D4WN and she says something: cheeky, dry, and now and then something that does not quite add up.
+- The hologram flickers like a real projection: wandering light bands, tear lines, dust in the beam.
 - UNDO and REDO next to the display: a take that was no good, a clip deleted by mistake.
 - REC while recording stops the recording and the song plays on (STOP stops it).
 - A clip deleted or muted while it plays no longer leaves its note hanging.

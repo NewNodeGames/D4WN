@@ -279,6 +279,7 @@ void Hologram::think()
                     if ((sub + low) / all < 0.12) { say (NOVA_PICK (tipThin)); return; }
                 }
             }
+            if (rnd.nextInt (7) == 0) { glitchLine(); return; }   /* the thread runs through her idle talk too */
             say (NOVA_PICK (tipGeneral));
             return;
         }
@@ -317,6 +318,18 @@ void Hologram::timerCallback()
     repaint();
 }
 
+/* small deterministic noise for the projector: the same time gives the same picture (shots, tests) */
+static float holoHash (float x, float seed)
+{
+    const float v = std::sin (x * 127.1f + seed * 311.7f) * 43758.5453f;
+    return v - std::floor (v);
+}
+static float holoNoise (float x, float seed)   /* smooth 0..1 */
+{
+    const float i = std::floor (x), f = x - i, u = f * f * (3.0f - 2.0f * f);
+    return holoHash (i, seed) + (holoHash (i + 1.0f, seed) - holoHash (i, seed)) * u;
+}
+
 void Hologram::paint (Graphics& g)
 {
     if ((! guide && ! enabled()) || ! img.isValid() || getHeight() < 160) return;
@@ -340,22 +353,69 @@ void Hologram::paint (Graphics& g)
         g.setOpacity (alpha * (0.55f + 0.2f * std::sin (t * MathConstants<float>::twoPi / 5.5f)));
         g.drawImage (glow, dest.expanded (w * 0.06f, h * 0.02f), RectanglePlacement::stretchToFit);
     }
-    /* a faint second image a hair to the side: the projection never quite lines up */
-    g.setOpacity (alpha * 0.22f);
-    g.drawImage (img, dest.translated (2.0f, 0.0f), RectanglePlacement::stretchToFit);
+    /* the projector is never steady: slow drift plus now and then a short dip, like a lamp that hiccups */
+    alpha *= 0.9f + 0.1f * holoNoise (t * 0.7f, 11.0f) + 0.06f * holoNoise (t * 5.3f, 12.0f);
+    {
+        const float k = std::fmod (t, 2.3f) / 2.3f;
+        if (holoHash (std::floor (t / 2.3f), 13.0f) > 0.8f && k < 0.06f) alpha *= 0.55f + 0.45f * (k / 0.06f);
+    }
+    /* ghost images that never quite line up, and drift apart now and then */
+    {
+        const float drift = 1.5f + 3.5f * std::pow (holoNoise (t * 0.4f, 14.0f), 3.0f);
+        g.setOpacity (alpha * 0.2f);
+        g.drawImage (img, dest.translated (drift, 0.0f), RectanglePlacement::stretchToFit);
+        g.setOpacity (alpha * 0.1f);
+        g.drawImage (img, dest.translated (-drift * 0.7f, 0.5f), RectanglePlacement::stretchToFit);
+    }
     g.setOpacity (alpha);
     drawFigure (g, img, dest, t, headEnd);
-    /* a band of light sweeps up through her every few seconds */
+    /* interference: soft bands of light wander through her at their own pace, up and down, wide and thin,
+       brighter and fainter - never the same twice. Each band is three stacked clips, so its edges are soft. */
+    auto band = [&] (float cy, float hgt, float bright)
     {
-        const float period = 7.0f, ph = std::fmod (t, period) / period;
-        if (ph < 0.45f)
+        for (int k = 0; k < 3; ++k)
         {
-            const float by = dest.getBottom() - dest.getHeight() * (ph / 0.45f);
+            const float hh = hgt * (1.0f - 0.3f * (float) k);
             Graphics::ScopedSaveState ss (g);
-            g.reduceClipRegion (Rectangle<float> (dest.getX(), by - dest.getHeight() * 0.05f, dest.getWidth(), dest.getHeight() * 0.1f).toNearestInt());
-            g.setOpacity (jmin (1.0f, alpha * 1.6f));
+            g.reduceClipRegion (Rectangle<float> (dest.getX(), cy - hh * 0.5f, dest.getWidth(), hh).toNearestInt());
+            g.setOpacity (jmin (1.0f, alpha * bright * 0.45f));
             drawFigure (g, img, dest, t, headEnd);
         }
+    };
+    {
+        const float H = dest.getHeight();
+        /* a slow wide one, drifting down */
+        band (dest.getY() + H * std::fmod (t * 0.045f + 0.3f, 1.25f) - H * 0.1f, H * 0.16f, 0.6f + 0.6f * holoNoise (t * 0.5f, 21.0f));
+        /* a thin quick one, upward, only some of the time */
+        const float u = holoNoise (t * 0.23f, 22.0f);
+        if (u > 0.45f) band (dest.getBottom() - H * std::fmod (t * 0.21f, 1.2f), H * 0.025f, (u - 0.45f) * 3.0f);
+        /* now and then the whole projection rescans from the feet up, fast */
+        const float cyc = 23.0f, ph = std::fmod (t + 9.0f, cyc);
+        if (holoHash (std::floor ((t + 9.0f) / cyc), 23.0f) > 0.35f && ph < 1.1f)
+            band (dest.getBottom() - H * (ph / 1.1f), H * 0.07f, 1.6f);
+    }
+    /* thin tear lines: a single row of the picture flashes and shifts for a frame or two */
+    for (int i = 0; i < 3; ++i)
+    {
+        const float slot = std::floor (t * 6.0f + (float) i * 0.37f);
+        if (holoHash (slot, 31.0f + (float) i) < 0.88f) continue;
+        const float ly = dest.getY() + dest.getHeight() * holoHash (slot, 41.0f + (float) i);
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (Rectangle<float> (dest.getX(), ly, dest.getWidth(), 1.5f + 2.0f * holoHash (slot, 51.0f)).toNearestInt());
+        g.setOpacity (jmin (1.0f, alpha * 1.8f));
+        drawFigure (g, img, dest.translated ((holoHash (slot, 61.0f) - 0.5f) * 10.0f, 0), t, headEnd);
+    }
+    /* dust in the beam: specks that drift up through the light and twinkle */
+    for (int i = 0; i < 26; ++i)
+    {
+        const float fi = (float) i;
+        const float sp = 0.025f + 0.05f * holoHash (fi, 71.0f);
+        const float py = 1.0f - std::fmod (t * sp + holoHash (fi, 72.0f), 1.0f);
+        const float px = 0.3f + 0.4f * holoHash (fi, 73.0f) + 0.02f * std::sin (t * (0.5f + holoHash (fi, 74.0f)) + fi);
+        const float tw = std::pow (0.5f + 0.5f * std::sin (t * (1.0f + 2.0f * holoHash (fi, 75.0f)) + fi * 2.1f), 4.0f);
+        const float r = 0.6f + 1.0f * holoHash (fi, 76.0f);
+        g.setColour (theme::GLOW.withAlpha (jmin (1.0f, 0.55f * tw * alpha * 2.0f)));
+        g.fillEllipse (dest.getX() + dest.getWidth() * px - r, dest.getY() + dest.getHeight() * py - r, r * 2, r * 2);
     }
     if (glitch)
     {
@@ -377,8 +437,8 @@ void Hologram::paint (Graphics& g)
     g.fillRect (0, getHeight() - 60, getWidth(), 60);
     /* scanlines that run down slowly, only over the figure */
     g.setOpacity (1.0f);
-    const float off = std::fmod (t * 12.0f, 4.0f);
-    g.setColour (theme::dark (0xff0d0f12).withAlpha (0.35f));
+    const float off = std::fmod (t * (9.0f + 6.0f * holoNoise (t * 0.3f, 81.0f)), 4.0f);
+    g.setColour (theme::dark (0xff0d0f12).withAlpha (0.28f + 0.12f * holoNoise (t * 0.9f, 82.0f)));
     for (float yy = dest.getY() + off; yy < dest.getBottom(); yy += 4.0f)
         g.fillRect (dest.getX(), yy, dest.getWidth(), 1.0f);
 
@@ -426,5 +486,32 @@ void Hologram::paint (Graphics& g)
 void Hologram::mouseUp (const MouseEvent& e)
 {
     if (guide || questionIdx != -1 || e.mouseWasDraggedSinceMouseDown()) return;
+    ++clicks;
+    const int r = rnd.nextInt (100);
+    if (clicks > 3 && r < 14) { glitchLine(); return; }
+    if (r < 42) { say (pick (nova::snark, (int) std::size (nova::snark), "snark")); return; }
     say (pick (nova::clicked, (int) std::size (nova::clicked), "clicked"));
+}
+
+/* the glitch thread: the next line of it, in order, remembered across sessions; the projection stutters with it */
+static File glitchFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("hologram_trace.txt"); }
+void Hologram::glitchLine()
+{
+    const int n = (int) std::size (nova::glitch);
+    const int i = jmax (0, glitchFile().loadFileAsString().trim().getIntValue());
+    glitchFile().getParentDirectory().createDirectory();
+    glitchFile().replaceWithText (String ((i + 1) % (n + 8)));      /* after the last one: a quiet stretch, then it starts over */
+    if (i >= n) { say (pick (nova::snark, (int) std::size (nova::snark), "snark")); return; }
+    String text (nova::glitch[i]);
+    /* now and then a few letters come through broken */
+    if (rnd.nextInt (3) == 0)
+        for (int k = 0; k < 2 + rnd.nextInt (3); ++k)
+        {
+            const int at = rnd.nextInt (jmax (1, text.length()));
+            if (CharacterFunctions::isLetter (text[at])) text = text.replaceSection (at, 1, String::charToString ((juce_wchar) "#%&/\\_0"[rnd.nextInt (7)]));
+        }
+    const double now = clockMs();
+    glitchUntil = now + 260.0 + rnd.nextFloat() * 260.0;
+    glitchY = rnd.nextFloat() * 0.7f; glitchH = 0.05f + rnd.nextFloat() * 0.12f; glitchDx = (rnd.nextFloat() - 0.5f) * 30.0f;
+    say (text);
 }
