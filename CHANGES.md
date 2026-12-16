@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- MASTERING modules come alive: each has its own colour, glows the harder it works and shows what it does - EQ its curve, DYNAMICS the three bands holding back, GLUE a needle, EXCITER sparks, WIDTH the stereo picture, MAXIMIZER the flattened output and the dB it takes off.
 - NEXT STEP always offers QUICK FX - in TRACK, BEAT, LIVE and MIX, for the selected clip's, lane's or track's sound. Up to four buttons.
 - MASTERING: BYPASS next to LISTEN AND MASTER - hear before and after. The knobs sit in the middle of their modules.
 

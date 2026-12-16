@@ -541,6 +541,13 @@ private:
     OwnedArray<ArtKnob> knobs;
     Array<int> knobModule;
     StringArray knobLabel;
+    /* the live pictures of the six modules */
+    float maxHist[96] {}, grHist[96] {};
+    int histPos = 0;
+    float activity[6] {};
+    Rectangle<float> visArea (int module) const;
+    void paintVisual (Graphics&, int module, Rectangle<float>);
+    static Colour moduleColour (int m);
     OwnedArray<CapButton> powers, presets, targets;
     bool showSubTitle = true;
     CapButton bypassBtn { "BYPASS", 1709 };

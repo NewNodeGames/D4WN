@@ -47,6 +47,11 @@ struct MasterMeters
     std::atomic<float> loudness { -70.0f };  /* short-term, roughly LUFS (K-weighted, 3 s) */
     std::atomic<float> peakDb { -70.0f };
     std::atomic<float> gainReductionDb { 0.0f };
+    /* for the modules' live pictures */
+    std::atomic<float> bandGrDb[3] { 0.0f, 0.0f, 0.0f }, bandLvlDb[3] { -90.0f, -90.0f, -90.0f }, glueGrDb { 0.0f }, topLvlDb { -90.0f };
+    static constexpr int scopeN = 256;
+    std::array<std::atomic<float>, scopeN> scopeL {}, scopeR {};   /* the last output samples, every 4th: the stereo picture */
+    std::atomic<int> scopePos { 0 };
 };
 
 class MasterDsp
@@ -203,6 +208,14 @@ public:
         }
         m.peakDb = 20.0f * std::log10 (std::max (1e-6f, peak));
         m.gainReductionDb = grMax;
+        for (int b = 0; b < 3; ++b) { m.bandGrDb[b] = onDyn ? std::max (0.0f, bandGr[b]) : 0.0f; m.bandLvlDb[b] = 10.0f * std::log10 (std::max (1e-10f, bandEnv[b])); }
+        m.glueGrDb = onGlue ? std::max (0.0f, glueGr) : 0.0f;
+        m.topLvlDb = m.bandLvlDb[2].load();
+        {
+            int sp = m.scopePos.load();
+            for (int i = 0; i < n; i += 4) { m.scopeL[(size_t) sp] = L[i]; m.scopeR[(size_t) sp] = R[i]; sp = (sp + 1) % MasterMeters::scopeN; }
+            m.scopePos = sp;
+        }
     }
 
     /* measure the raw mix (runs on the audio thread only while the assistant listens) */
