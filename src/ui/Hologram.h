@@ -12,6 +12,10 @@ class Hologram : public Component, private Timer
 {
 public:
     explicit Hologram (Session&);
+    ~Hologram() override;
+    static bool male();            /* the figure: her (default) or him - D4WN either way */
+    static bool chosen();          /* asked on the first start already? */
+    static void setMale (bool);    /* switches every D4WN on screen at once */
     void paint (Graphics&) override;
     void visibilityChanged() override { update(); }
     void parentHierarchyChanged() override { update(); }
@@ -34,6 +38,9 @@ private:
     Rectangle<float> bubbleArea() const;
     Session& s;
     Image img, glow;
+    float headEnd = 0.175f;
+    void loadFigure();
+    static Array<Hologram*>& all();
     double t0 = Time::getMillisecondCounterHiRes();
     double glitchAt = 0, glitchUntil = 0;
     float glitchY = 0, glitchH = 0, glitchDx = 0;

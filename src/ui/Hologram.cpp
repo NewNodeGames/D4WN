@@ -17,15 +17,37 @@ void Hologram::setEnabled (bool on)
     holoFile().replaceWithText (on ? "1" : "0");
 }
 
+static File whoFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("hologram_who.txt"); }
+bool Hologram::male() { return whoFile().loadFileAsString().trim() == "m"; }
+bool Hologram::chosen() { return whoFile().existsAsFile(); }
+void Hologram::setMale (bool m)
+{
+    whoFile().getParentDirectory().createDirectory();
+    whoFile().replaceWithText (m ? "m" : "f");
+    for (auto* h : all()) { h->loadFigure(); h->repaint(); }
+}
+Array<Hologram*>& Hologram::all() { static Array<Hologram*> a; return a; }
+Hologram::~Hologram() { all().removeFirstMatchingValue (this); }
+
+void Hologram::loadFigure()
+{
+    /* her (the default) or him: the same D4WN, the same shimmer */
+    const bool m = male();
+    img = m ? ImageCache::getFromMemory (BinaryData::hologram_m_png, BinaryData::hologram_m_pngSize)
+            : ImageCache::getFromMemory (BinaryData::hologram_png, BinaryData::hologram_pngSize);
+    glow = m ? ImageCache::getFromMemory (BinaryData::hologram_m_glow_png, BinaryData::hologram_m_glow_pngSize)
+             : ImageCache::getFromMemory (BinaryData::hologram_glow_png, BinaryData::hologram_glow_pngSize);
+    headEnd = m ? 0.15f : 0.175f;   /* head and hair: top of the picture down to the neck */
+}
+
 double Hologram::clockOverride = -1.0;
 static double clockMs() { return Hologram::clockOverride >= 0.0 ? Hologram::clockOverride * 1000.0 : Time::getMillisecondCounterHiRes(); }
 
 /* her whole figure, with the slow life in it: the head bows a hair and rises again, the hair moves in a wind */
-static void drawFigure (Graphics& g, const Image& img, Rectangle<float> dest, float t)
+static void drawFigure (Graphics& g, const Image& img, Rectangle<float> dest, float t, float headEnd)
 {
     const float iw = (float) img.getWidth(), ih = (float) img.getHeight();
     const float sx = dest.getWidth() / iw, sy = dest.getHeight() / ih;
-    const float headEnd = 0.175f;                    /* head and hair: top of the picture down to the neck */
     const float faceL = 0.40f, faceR = 0.60f;       /* the face itself stays still in the wind */
     const float nod = 1.8f * (0.5f - 0.5f * std::cos (t * MathConstants<float>::twoPi / 9.0f));
     /* body: everything below the neck, as it is */
@@ -88,8 +110,8 @@ Hologram::Hologram (Session& session) : s (session)
     nextThink = t0 + 1000.0;
     nextGap = 150000.0 + rnd.nextFloat() * 150000.0;
     idleSince = t0;
-    img = ImageCache::getFromMemory (BinaryData::hologram_png, BinaryData::hologram_pngSize);
-    glow = ImageCache::getFromMemory (BinaryData::hologram_glow_png, BinaryData::hologram_glow_pngSize);
+    all().add (this);
+    loadFigure();
     glitchAt = t0 + 4000.0;
 }
 
@@ -299,7 +321,7 @@ void Hologram::paint (Graphics& g)
     const double now = clockMs();
     const float t = (float) ((now - t0) / 1000.0);
     /* big: the figure is wider than the inspector, her sides and (on small screens) her legs are cut off */
-    const float sc = (float) getWidth() * 1.55f / ((float) img.getWidth() * 0.84f);
+    const float sc = (float) getWidth() * (male() ? 1.45f : 1.55f) / ((float) img.getWidth() * 0.84f);
     const float w = img.getWidth() * sc, h = img.getHeight() * sc;
     const float breathe = 1.0f + 0.006f * std::sin (t * MathConstants<float>::twoPi / 5.5f);
     const float sway = 1.4f * std::sin (t * MathConstants<float>::twoPi / 9.0f);
@@ -320,7 +342,7 @@ void Hologram::paint (Graphics& g)
     g.setOpacity (alpha * 0.22f);
     g.drawImage (img, dest.translated (2.0f, 0.0f), RectanglePlacement::stretchToFit);
     g.setOpacity (alpha);
-    drawFigure (g, img, dest, t);
+    drawFigure (g, img, dest, t, headEnd);
     /* a band of light sweeps up through her every few seconds */
     {
         const float period = 7.0f, ph = std::fmod (t, period) / period;
@@ -330,7 +352,7 @@ void Hologram::paint (Graphics& g)
             Graphics::ScopedSaveState ss (g);
             g.reduceClipRegion (Rectangle<float> (dest.getX(), by - dest.getHeight() * 0.05f, dest.getWidth(), dest.getHeight() * 0.1f).toNearestInt());
             g.setOpacity (jmin (1.0f, alpha * 1.6f));
-            drawFigure (g, img, dest, t);
+            drawFigure (g, img, dest, t, headEnd);
         }
     }
     if (glitch)
@@ -342,7 +364,7 @@ void Hologram::paint (Graphics& g)
         g.setColour (theme::dark (0xff0d0f12));
         g.fillRect (band);
         g.setOpacity (alpha * 1.3f);
-        drawFigure (g, img, dest.translated (glitchDx, 0), t);
+        drawFigure (g, img, dest.translated (glitchDx, 0), t, headEnd);
     }
     /* she melts into the panel at the top and bottom edge */
     g.setOpacity (1.0f);

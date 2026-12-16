@@ -21,8 +21,12 @@ Tour::Tour (Session& se) : s (se), holo (se)
     holo.guide = true;
     addAndMakeVisible (holo);
     for (auto* b : { &nextB, &skipB }) { addAndMakeVisible (*b); b->textHeight = 11.0f; }
-    nextB.onClick = [this] { next(); };
-    skipB.onClick = [this] { finish (false); };
+    nextB.onClick = [this] { if (idx >= 0 && steps[(size_t) idx].choices.size() == 2) { steps[(size_t) idx].onChoice (1); } next(); };
+    skipB.onClick = [this]
+    {
+        if (idx >= 0 && steps[(size_t) idx].choices.size() == 2) { steps[(size_t) idx].onChoice (0); next(); return; }
+        finish (false);
+    };
     setVisible (false);
 }
 
@@ -69,12 +73,14 @@ void Tour::enter()
     praised = false;
     missing = 0;
     hole = st.target ? st.target() : Rectangle<int>();
-    const bool first = idx == 0, last = idx == (int) steps.size() - 1;
+    const bool last = idx == (int) steps.size() - 1;
     const bool waits = st.done != nullptr || st.clickInside;
-    nextB.text = first ? "START TOUR" : last ? "FINISH" : "NEXT";
-    nextB.setVisible (! waits);
-    skipB.text = first ? "LATER" : last ? "" : "SKIP TOUR";
-    skipB.setVisible (! last);
+    const bool choice = st.choices.size() == 2;
+    const bool startStep = idx == 0 || (idx == 1 && steps[0].choices.size() == 2);
+    nextB.text = choice ? st.choices[1] : startStep ? "START TOUR" : last ? "FINISH" : "NEXT";
+    nextB.setVisible (! waits || choice);
+    skipB.text = choice ? st.choices[0] : startStep ? "LATER" : last ? "" : "SKIP TOUR";
+    skipB.setVisible (! last || choice);
     holo.say (st.text);
     layoutGuide();
     repaint();

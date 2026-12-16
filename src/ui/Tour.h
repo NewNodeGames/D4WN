@@ -16,6 +16,8 @@ struct TourStep
     std::function<bool()> done;                 /* null: a NEXT button */
     bool clickInside = false;                   /* done once you clicked into the lit spot */
     std::function<void()> enter;                /* runs when the step starts (open the right view ...) */
+    StringArray choices;                        /* two buttons instead of NEXT (left, right) */
+    std::function<void (int)> onChoice;
 };
 
 class Tour : public Component, private Timer

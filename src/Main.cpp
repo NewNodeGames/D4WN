@@ -391,6 +391,18 @@ private:
                 v.session.edit->getTransport().stop (false, true);
                 std::printf ("clickall: %d clicks, %d tracks\n", clicks, v.session.tracks().size());
             }
+            if (args.contains ("male"))   /* D4WN as him: a picture of the inspector, then back to her */
+            {
+                Hologram::setMale (true);
+                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                PNGImageFormat png;
+                FileOutputStream os (File ("/tmp/holo_male.png"));
+                if (os.openedOk()) { os.setPosition (0); os.truncate(); png.writeImageToStream (img, os); }
+                expect (Hologram::male(), "hologram: switched to him");
+                Hologram::setMale (false);
+                expect (! Hologram::male(), "hologram: back to her");
+            }
             if (args.contains ("synthtip"))   /* D4WN knows which SWTD synth is for what */
             {
                 Hologram h (v.session);

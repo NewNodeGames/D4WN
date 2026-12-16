@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- D4WN as her or him: the first start asks who you want in there with you, SETUP switches any time.
 - D4WN, the hologram, has a new look: hands behind her back, hair that catches the wind, the same strong cyan shimmer.
 
 ## 1.0.4

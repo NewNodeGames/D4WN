@@ -106,7 +106,7 @@ TopBar::TopBar (Session& se) : s (se)
     };
     setupMenu.onClick = [this] {
         PopupMenu m;
-        m.addItem ("Tour with D4WN - she shows you around", [this] { if (onTour) onTour(); });
+        m.addItem ("Tour with D4WN - a walk through everything", [this] { if (onTour) onTour(); });
         m.addItem ("Audio and MIDI ...", [this] { if (onSettings) onSettings(); });
         m.addItem ("Find plugins ...", [this] { if (onPlugins) onPlugins(); });
         PopupMenu os;
@@ -136,6 +136,8 @@ TopBar::TopBar (Session& se) : s (se)
         m.addItem ("Plugins open inside D4WN (not in their own window)", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
         m.addItem ("Look: GRAPHITE - lighter, neutral grey (after a restart)", true, theme::graphite(), [this] { theme::setGraphite (! theme::graphite()); s.say (String ("Look: ") + (theme::graphite() ? "NIGHT" : "GRAPHITE") + " after a restart"); });
         m.addItem ("D4WN talks (the hologram: compliments, tips, questions)", true, Hologram::talks(), [] { Hologram::setTalks (! Hologram::talks()); });
+        m.addItem ("D4WN as her", true, ! Hologram::male(), [] { Hologram::setMale (false); });
+        m.addItem ("D4WN as him", true, Hologram::male(), [] { Hologram::setMale (true); });
         m.addItem ("Hologram in the inspector (needs a restart to switch)", true, Hologram::enabled(), [this] { Hologram::setEnabled (! Hologram::enabled()); s.say ("Hologram " + String (Hologram::enabled() ? "off" : "on") + " after a restart"); });
         m.addSeparator();
         PopupMenu ins;
