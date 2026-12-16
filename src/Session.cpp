@@ -785,6 +785,8 @@ void Session::toggleRecord()
             edit->clickTrackEnabled = true;
             edit->clickTrackRecordingOnly = false;   /* the count-in clicks before REC is really on */
             playStartedAt = ts.toTime (te::BeatPosition::fromBeats (countInTo));
+            clipsBefore.clear();
+            for (auto* t0 : tracks()) for (auto* cl : t0->getClips()) clipsBefore.add (cl->itemID.toString());
             tr.looping = false;   /* no jump into the loop while counting in */
             tr.setPosition (ts.toTime (te::BeatPosition::fromBeats (countInTo - pre)));
             tr.play (false);
@@ -1599,6 +1601,28 @@ int Session::countInBeatsLeft() const
 void Session::countInTick()
 {
     auto& tr = edit->getTransport();
+    if (snapTo >= 0 && ! countingIn())
+    {
+        /* after the count-in: wait for the take to end, then pull the early notes onto the 1 */
+        if (! tr.isRecording())
+        {
+            const double b = snapTo;
+            snapTo = -1;
+            countTimer->stopTimer();
+            Timer::callAfterDelay (400, [this, b] {
+                /* the engine can file a take that started in the count-in (before 0) a whole count-in too late:
+                   every new clip of this take goes back to where REC really punched in, a 16th before the 1 */
+                const auto punch = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b - 0.25));
+                for (auto* t0 : tracks())
+                    for (auto* cl : t0->getClips())
+                        if (! clipsBefore.contains (cl->itemID.toString()) && std::abs ((cl->getPosition().getStart() - punch).inSeconds()) > 0.02)
+                            cl->setStart (punch, false, true);
+                clipsBefore.clear();
+                snapTake (b);
+            });
+        }
+        return;
+    }
     if (! countingIn()) { countTimer->stopTimer(); return; }
     if (! tr.isPlaying())   /* stopped during the count-in */
     {
@@ -1607,16 +1631,39 @@ void Session::countInTick()
         return;
     }
     const double now = edit->tempoSequence.toBeats (tr.getPosition()).inBeats();
-    if (now >= countInTo - 0.06)   /* a hair before the 1: a note played right on it is in the take */
+    if (now >= countInTo - 0.25)   /* a 16th before the 1: a note played a little early still lands in the take */
     {
+        snapTo = countInTo;
         countInTo = -1;
-        countTimer->stopTimer();
         tr.looping = countInLoop;
         edit->clickTrackEnabled = countInClick;
         edit->clickTrackRecordingOnly = countInRecOnly;
         tr.record (false);
         changed();
     }
+}
+
+/* the take started a 16th early: notes played before the 1 move onto the 1, the clip starts on the 1 */
+void Session::snapTake (double beat)
+{
+    auto& ts = edit->tempoSequence;
+    auto* um = &edit->getUndoManager();
+    for (auto* t : tracks())
+        for (auto* cl : t->getClips())
+            if (auto* mc = dynamic_cast<te::MidiClip*> (cl))
+            {
+                const double cs = mc->getStartBeat().inBeats();
+                if (cs < beat - 0.4 || cs >= beat - 0.001) continue;
+                const double off = beat - cs + mc->getOffsetInBeats().inBeats();   /* the 1, in the clip's own beats */
+                for (auto* n : mc->getSequence().getNotes())
+                    if (n->getStartBeat().inBeats() < off)
+                    {
+                        const double end = n->getStartBeat().inBeats() + n->getLengthBeats().inBeats();
+                        n->setStartAndLength (te::BeatPosition::fromBeats (off), te::BeatDuration::fromBeats (jmax (0.05, end - off)), um);
+                    }
+                mc->setStart (ts.toTime (te::BeatPosition::fromBeats (beat)), true, false);
+            }
+    changed();
 }
 
 bool Session::isLinkMachine (const String& n)

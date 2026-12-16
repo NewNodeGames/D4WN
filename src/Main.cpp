@@ -967,6 +967,20 @@ private:
                 std::printf ("playtoggle: %d %d | after punch-out playing %d rec %d | then %d\n", p1, p2, p3, r3, p4);
                 expect (p1 && ! p2 && ! p4, "PLAY toggles play and stop, also after REC punched out");
             }
+            if (args.contains ("snaptake"))
+            {
+                /* a counted-in take that started a 16th early: the early note moves onto the 1, the clip starts there */
+                auto* tr0 = v.session.tracks()[1];
+                auto& ts = v.session.edit->tempoSequence;
+                auto clip = tr0->insertMIDIClip ({ ts.toTime (te::BeatPosition::fromBeats (15.75)), ts.toTime (te::BeatPosition::fromBeats (20.0)) }, nullptr);
+                clip->getSequence().addNote (36, te::BeatPosition::fromBeats (0.1), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+                clip->getSequence().addNote (38, te::BeatPosition::fromBeats (1.25), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+                v.session.snapTake (16.0);
+                double first = 1e9;
+                for (auto* n : clip->getSequence().getNotes()) first = jmin (first, clip->getStartBeat().inBeats() + n->getStartBeat().inBeats() - clip->getOffsetInBeats().inBeats());
+                std::printf ("snaptake: clip at %.3f, first note at %.3f\n", clip->getStartBeat().inBeats(), first);
+                expect (std::abs (clip->getStartBeat().inBeats() - 16.0) < 0.01 && std::abs (first - 16.0) < 0.01, "count-in take: an early note lands on the 1");
+            }
             if (args.contains ("autorec"))
             {
                 /* AUTO: the engine only records on tracks that write - AUTO must switch them, and back */

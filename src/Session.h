@@ -411,12 +411,15 @@ public:
     /* PRE: D4WN's own count-in - the song plays from N beats before, the click on, and REC punches in on the beat */
     double countInTo = -1;
     bool countInClick = false, countInLoop = false, countInRecOnly = false;
+    double snapTo = -1;
+    StringArray clipsBefore;   /* the clips that were there before the take: the new ones are the take */   /* the take's 1: notes played up to a 16th early are pulled onto it when the take ends */
     void countInTick();
     struct CountTimer : Timer { Session& s; explicit CountTimer (Session& x) : s (x) {} void timerCallback() override { s.countInTick(); } };
     std::unique_ptr<CountTimer> countTimer;
 public:
     bool countingIn() const { return countInTo >= 0; }
     int countInBeatsLeft() const;
+    void snapTake (double beat);   /* also for tests */
 private:
     struct LinkPoll : Timer { Session& s; explicit LinkPoll (Session& x) : s (x) {} void timerCallback() override { s.pollLink(); } };
     std::unique_ptr<LinkPoll> linkPoll;
