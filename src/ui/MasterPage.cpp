@@ -254,10 +254,16 @@ void MasterPage::resized()
         powers[m]->setBounds (a.getRight() - 34, a.getY() + 10, 24, 20);
         Array<ArtKnob*> mine;
         for (int i = 0; i < knobs.size(); ++i) if (knobModule[i] == m) mine.add (knobs[i]);
-        auto kArea = a.withTrimmedTop (70).withTrimmedBottom (20);
-        const int kh = kArea.getHeight() / jmax (1, mine.size());
+        /* the knobs side by side under the module's name, each with its name above it (never on the knob) */
+        auto kArea = a.withTrimmedTop (56).withTrimmedBottom (8).reduced (8, 0);
+        const int kw = kArea.getWidth() / jmax (1, mine.size());
         for (int i = 0; i < mine.size(); ++i)
-            mine[i]->setBounds (kArea.withY (kArea.getY() + i * kh).withHeight (kh).withSizeKeepingCentre (90, jmin (kh, 96)));
+        {
+            auto cell = kArea.withX (kArea.getX() + i * kw).withWidth (kw);
+            cell.removeFromTop (18);   /* the name */
+            const int sz = jlimit (40, 96, jmin (cell.getWidth() - 8, cell.getHeight()));
+            mine[i]->setBounds (cell.withHeight (sz).withSizeKeepingCentre (jmax (sz, 70), sz));
+        }
     }
 }
 
@@ -289,7 +295,7 @@ void MasterPage::paint (Graphics& g)
     for (int i = 0; i < knobs.size(); ++i)
     {
         auto kb = knobs[i]->getBounds().toFloat();
-        print (g, knobLabel[i], kb.withY (kb.getY() - 4).withHeight (14), Justification::centred, 10.5f, DIM);
+        print (g, knobLabel[i], kb.withY (kb.getY() - 17).withHeight (14).expanded (10, 0), Justification::centred, 10.5f, DIM);
     }
 
     /* meters: loudness against the target, peak, gain reduction */

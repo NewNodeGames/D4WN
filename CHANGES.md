@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- MASTERING sounds clean now: the limiter looks 5 ms ahead and moves its gain smoothly (no clicks, no crackle), DYNAMICS and GLUE work gently with a soft knee, the exciter is subtler, and LISTEN AND MASTER drives at most 8 dB.
+- MASTERING: the knob names sit above the knobs, EQ's two knobs side by side.
 - Count-in takes land where they belong: on the 1, not a bar later. Notes played up to a 16th early are pulled onto the 1.
 - SAMPLES (new tab at the bottom): your samples like on Splice - play button, waveform, name with tags (kick, snare, loop ...), format, key, BPM and a star for FAVOURITES. DOWN plays the next one at once, LEFT stops. Add your own folders (Splice, Downloads ...), drag a sample onto a track, a BEAT lane or the SAMPLER.
 - PRE: the count-in is D4WN's own now - REC with PRE lit plays 1 beat to 2 bars before with the click (COUNT 4 3 2 1 in the display) and records exactly from the 1. REC or STOP during the count-in cancels it.
