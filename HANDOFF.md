@@ -1,6 +1,7 @@
 # HANDOFF - D4WN
 
 ## Latest (16.12.2026)
+- Released 1.0.7 (P0RT4L shows v1.0.7, Discord post sent): KIT machines (src/KitMachines.h, lane editor MACHINE page, inspector shows the lane in BEAT), start screen (StartCard: templates, community, projects with EMPTY, save location/name, recent.txt via Session::noteRecent), automation (AUTO = te AutomationRecordManager writing, Arrange::watchAutomation opens the lane, pencil = Arrange::drawAuto; only LEARNed controller knobs are written), MIX at the bottom on start (lowerH2, share 0.36, mixer min 290), autosave fix.
 - Released 1.0.3 (6 assets, Discord post sent): the hologram talks (src/ui/NovaLines.h, ~130 lines + 8 questions, bubble + tap answers, SETUP switch), floats, nods, hair wind (Hologram.cpp drawFigure).
 - On main, not released yet (Unreleased in CHANGES.md):
   - The hologram's name is D4WN (bubble label, SETUP item). Meaning of the letters still open (Wochenplan 19.12., favourite "Designation 4: Wave Navigator").
