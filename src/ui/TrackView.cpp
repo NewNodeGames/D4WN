@@ -684,6 +684,7 @@ void Arrange::paint (Graphics& g)
         g.setColour (WARN); g.drawRoundedRectangle (nr, 5, 1);
         print (g, note, nr.reduced (10, 0), Justification::centredLeft, 11.5f, TEXT);
     }
+    paintLive (g);
     /* the playhead */
     const float px = beatToX (s.beatsNow());
     if (px >= headerW)
@@ -692,6 +693,43 @@ void Arrange::paint (Graphics& g)
         g.fillRect (px - 1.5f, 0.0f, 3.0f, (float) getHeight());
         g.setColour (GLOW.interpolatedWith (Colours::white, 0.4f));
         g.drawVerticalLine ((int) px, 0, (float) getHeight());
+    }
+}
+
+/* REC: the take grows on its track while it is played - a red box from where REC started, the notes inside */
+void Arrange::paintLive (Graphics& g)
+{
+    if (recFrom < 0) return;
+    const double now = s.beatsNow();
+    auto ts = s.tracks();
+    Graphics::ScopedSaveState ss (g);
+    g.reduceClipRegion (lanes());
+    for (int i = 0; i < ts.size(); ++i)
+    {
+        auto* t = ts[i];
+        int lo = 128, hi = -1;
+        for (auto& l : live) if (l.t == t) { lo = jmin (lo, l.note); hi = jmax (hi, l.note); }
+        if (hi < 0 && ! s.isArmed (*t)) continue;
+        auto row = rowOf (i).toFloat().reduced (0, 3);
+        if (row.getHeight() < 6) continue;
+        const float x0 = beatToX (recFrom), x1 = beatToX (now);
+        if (x1 <= x0) continue;
+        auto box = Rectangle<float> (x0, row.getY(), x1 - x0, row.getHeight());
+        g.setColour (Colour (0xffe0483e).withAlpha (0.16f));
+        g.fillRoundedRectangle (box, 4);
+        g.setColour (Colour (0xffe0483e).withAlpha (0.7f));
+        g.drawRoundedRectangle (box.reduced (0.5f), 4, 1);
+        if (hi < 0) continue;
+        lo = jmin (lo, hi - 11); hi = jmax (hi, lo + 11);   /* at least an octave tall, so single notes don't fill the row */
+        const float nh = jmax (2.0f, (row.getHeight() - 8) / (float) (hi - lo + 1));
+        g.setColour (Colour (0xffff8a80));
+        for (auto& l : live)
+            if (l.t == t)
+            {
+                const float a = beatToX (l.from), b = beatToX (l.to < 0 ? now : l.to);
+                const float y = row.getBottom() - 4 - (float) (l.note - lo + 1) * nh;
+                g.fillRect (a, y, jmax (2.0f, b - a), jmax (1.5f, nh - 1));
+            }
     }
 }
 

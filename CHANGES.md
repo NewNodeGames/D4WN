@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- MIDI recording shows the notes live on the track while you play, not only after STOP.
 - QUICK FX under NEXT STEP: DUCK TO KICK, DUCK TO BEAT, PUMP, SPACE, ECHO, DIRT and LOW CUT, one click each.
 - DUCK TO KICK: the track dips on every kick of the beat - and stays full in the breaks.
 - Click D4WN and she says something: cheeky, dry, and now and then something that does not quite add up.

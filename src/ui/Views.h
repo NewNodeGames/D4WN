@@ -279,9 +279,33 @@ private:
     void paintClip (Graphics&, te::Clip&, Rectangle<float>, bool selected);
     double shownBeat = -1;
     /* repaint only while something moves: no GUI load when nothing plays */
+    /* what is being played in while REC runs: drawn live on its track, before the take becomes a clip */
+    struct LiveNote { te::AudioTrack* t; int note; double from, to; };
+    std::vector<LiveNote> live;
+    double recFrom = -1;
+    void liveKeys (te::AudioTrack* t, const Array<int>& on, const Array<int>& off)
+    {
+        if (t == nullptr || ! s.edit->getTransport().isRecording()) return;
+        const double b = s.beatsNow();
+        for (auto n : off) for (auto& l : live) if (l.t == t && l.note == n && l.to < 0) l.to = b;
+        for (auto n : on) if (live.size() < 4000) live.push_back ({ t, n, b, -1 });
+        repaint();
+    }
+    struct KeyWatch : te::MidiInputDevice::MidiKeyChangeDispatcher::Listener
+    {
+        Arrange& a;
+        SharedResourcePointer<te::MidiInputDevice::MidiKeyChangeDispatcher> d;
+        explicit KeyWatch (Arrange& x) : a (x) { d->listeners.add (this); }
+        ~KeyWatch() override { d->listeners.remove (this); }
+        void midiKeyStateChanged (te::AudioTrack* t, const Array<int>& on, const Array<int>&, const Array<int>& off) override { a.liveKeys (t, on, off); }
+    } keyWatch { *this };
+    void paintLive (Graphics&);
     void timerCallback() override
     {
         auto b = s.beatsNow();
+        const bool rec = s.edit->getTransport().isRecording();
+        if (rec && (recFrom < 0 || b < recFrom - 0.01)) { recFrom = b; live.clear(); }   /* new take, or the loop came round */
+        if (! rec && recFrom >= 0) { recFrom = -1; live.clear(); repaint(); }
         if (noteUntil != 0 && Time::getMillisecondCounter() > noteUntil) { noteUntil = 0; repaint(); }
         watchAutomation();
         if (b == shownBeat) return;
