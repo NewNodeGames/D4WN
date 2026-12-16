@@ -18,7 +18,7 @@ public:
 private:
     void update();
     void timerCallback() override;
-    Image img;
+    Image img, glow;
     double t0 = Time::getMillisecondCounterHiRes();
     double glitchAt = 0, glitchUntil = 0;
     float glitchY = 0, glitchH = 0, glitchDx = 0;

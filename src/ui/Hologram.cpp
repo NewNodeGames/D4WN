@@ -15,6 +15,7 @@ Hologram::Hologram()
 {
     setInterceptsMouseClicks (false, false);
     img = ImageCache::getFromMemory (BinaryData::hologram_png, BinaryData::hologram_pngSize);
+    glow = ImageCache::getFromMemory (BinaryData::hologram_glow_png, BinaryData::hologram_glow_pngSize);
     glitchAt = t0 + 4000.0;
 }
 
@@ -46,7 +47,7 @@ void Hologram::paint (Graphics& g)
     const double now = Time::getMillisecondCounterHiRes();
     const float t = (float) ((now - t0) / 1000.0);
     /* fit by height, standing on the bottom edge */
-    const float sc = jmin ((float) getHeight() / (float) img.getHeight(), (float) getWidth() / (float) img.getWidth());
+    const float sc = jmin ((float) getHeight() / (float) img.getHeight(), (float) (getWidth() - 24) / (float) img.getWidth());
     const float w = img.getWidth() * sc, h = img.getHeight() * sc;
     const float breathe = 1.0f + 0.006f * std::sin (t * MathConstants<float>::twoPi / 5.5f);
     const float sway = 1.4f * std::sin (t * MathConstants<float>::twoPi / 9.0f);
@@ -55,8 +56,30 @@ void Hologram::paint (Graphics& g)
     if (glitch) alpha *= 0.55f + 0.45f * rnd.nextFloat();
     const float x = (getWidth() - w) * 0.5f + sway, y = getHeight() - h * breathe;
     auto dest = Rectangle<float> (x, y, w, h * breathe);
+    alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
+    /* the bloom: a soft halo that breathes with her */
+    if (glow.isValid())
+    {
+        g.setOpacity (alpha * (0.55f + 0.2f * std::sin (t * MathConstants<float>::twoPi / 5.5f)));
+        g.drawImage (glow, dest.expanded (w * 0.06f, h * 0.02f), RectanglePlacement::stretchToFit);
+    }
+    /* a faint second image a hair to the side: the projection never quite lines up */
+    g.setOpacity (alpha * 0.22f);
+    g.drawImage (img, dest.translated (2.0f, 0.0f), RectanglePlacement::stretchToFit);
     g.setOpacity (alpha);
     g.drawImage (img, dest, RectanglePlacement::stretchToFit);
+    /* a band of light sweeps up through her every few seconds */
+    {
+        const float period = 7.0f, ph = std::fmod (t, period) / period;
+        if (ph < 0.45f)
+        {
+            const float by = dest.getBottom() - dest.getHeight() * (ph / 0.45f);
+            Graphics::ScopedSaveState ss (g);
+            g.reduceClipRegion (Rectangle<float> (dest.getX(), by - dest.getHeight() * 0.05f, dest.getWidth(), dest.getHeight() * 0.1f).toNearestInt());
+            g.setOpacity (jmin (1.0f, alpha * 1.6f));
+            g.drawImage (img, dest, RectanglePlacement::stretchToFit);
+        }
+    }
     if (glitch)
     {
         /* a band of the projection slips sideways for a moment */

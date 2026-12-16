@@ -52,6 +52,7 @@ juce_add_binary_data(D4wnData SOURCES
     fonts/ChakraPetch-Bold.ttf
     res/swtdr34mz-tag.png
     res/hologram.png
+    res/hologram_glow.png
     res/devices.json)
 
 target_sources(SwtdDaw PRIVATE
