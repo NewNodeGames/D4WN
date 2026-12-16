@@ -21,10 +21,13 @@
 
 namespace kit
 {
-enum Machine { M_SAMPLE, M_KICK, M_SNARE, M_METAL, M_PERC, M_TONE, M_CHORD, M_CLAP, NMACHINE };
+enum Machine { M_SAMPLE, M_KICK, M_SNARE, M_METAL, M_PERC, M_TONE, M_CHORD, M_CLAP,
+               M_EDRUM, M_ESNARE, M_ECYMBAL, M_EHAT,     /* ERROR KIT: the LXR-02 engine (ErrorKit.h) */
+               NMACHINE };
+inline bool isError (int m) { return m >= M_EDRUM && m <= M_EHAT; }
 inline const char* machineName (int m)
 {
-    static const char* n[NMACHINE] = { "SAMPLE", "KICK", "SNARE", "METAL", "PERC", "TONE", "CHORD", "CLAP" };
+    static const char* n[NMACHINE] = { "SAMPLE", "KICK", "SNARE", "METAL", "PERC", "TONE", "CHORD", "CLAP", "DRUM", "SN/CLP", "CYMBAL", "HIHAT" };
     return n[std::clamp (m, 0, NMACHINE - 1)];
 }
 

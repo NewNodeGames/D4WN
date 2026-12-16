@@ -136,13 +136,18 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         m.addItem ("D4WN kit (built-in)", [this] { s.setBeatInstrument (nullptr); lockPage = 0; resized(); repaint(); });
         if (auto* kp = s.kit(); kp != nullptr && s.beatInstrument() == nullptr)
         {
-            /* the D4WN KIT's sound: five FM starting points for the first eight lanes */
-            PopupMenu st;
-            for (int i = 0; i < 5; ++i)
-                st.addItem (Session::kitStyleName (i), [this, i] {
-                    if (auto* k2 = s.kit()) { Session::applyKitStyle (*k2, i); s.say (String ("D4WN KIT: ") + Session::kitStyleName (i) + " - every lane is a starting point, turn the knobs"); s.changed(); }
+            /* the D4WN KIT's sound for the first eight lanes: the ERROR KIT (LXR engine) or the FM KIT */
+            PopupMenu er, st;
+            for (int i = 0; i < Session::numErrorKits(); ++i)
+                er.addItem (Session::errorKitName (i), [this, i] {
+                    if (auto* k2 = s.kit()) { Session::applyErrorKit (*k2, i); s.say (String (Session::errorKitName (i)) + " - every lane is a starting point, more knobs on SHAPE"); s.changed(); }
                 });
-            m.addSubMenu ("D4WN KIT sound", st);
+            for (int i = 0; i < 5; ++i)
+                st.addItem (String ("FM ") + Session::kitStyleName (i), [this, i] {
+                    if (auto* k2 = s.kit()) { Session::applyKitStyle (*k2, i); s.say (String ("FM KIT: ") + Session::kitStyleName (i) + " - every lane is a starting point, turn the knobs"); s.changed(); }
+                });
+            m.addSubMenu ("ERROR KIT", er);
+            m.addSubMenu ("FM KIT", st);
         }
         auto swtd = s.swtdInstruments();
         if (! swtd.isEmpty()) m.addSectionHeader ("SWTD DRUM MACHINES AND SYNTHS");
@@ -403,8 +408,13 @@ String ChannelRack::barName (int ch, int i) const
     if (i == 0) return "VEL";
     static const char* sn[6] = { "TUN", "DEC", "CUT", "RES", "DRV", "LEV" };
     static const char* mn[6] = { "PIT", "DEC", "COL", "SHP", "SWP", "LEV" };
+    static const char* ed[6] = { "PIT", "DEC", "FM", "FMP", "SWP", "LEV" };    /* ERROR KIT: BD/TOM, SN/CLAP, CYMBAL+HIHAT */
+    static const char* es[6] = { "PIT", "DEC", "NOI", "MIX", "SWP", "LEV" };
+    static const char* em[6] = { "PIT", "DEC", "M1P", "M1A", "M2P", "LEV" };
     auto* k = s.kit();
-    return k != nullptr && (int) k->flag (s.laneNote (ch), "machine", 0) != 0 ? mn[i - 1] : sn[i - 1];
+    const int m = k != nullptr ? (int) k->flag (s.laneNote (ch), "machine", 0) : 0;
+    if (kit::isError (m)) return (m == kit::M_EDRUM ? ed : m == kit::M_ESNARE ? es : em)[i - 1];
+    return m != 0 ? mn[i - 1] : sn[i - 1];
 }
 
 float ChannelRack::barValue (int ch, int i) const

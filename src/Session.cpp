@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Session.h"
+#include "ErrorKits.h"
 #include "ui/Theme.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
@@ -3431,7 +3432,7 @@ te::Plugin::Ptr Session::newKit (bool withDrums)
     {
         /* a new kit is a drum machine: every lane a synthesized voice with its own six knobs (SOUND switches a lane to a sample) */
         for (int i = 0; i < 8; ++i) k->setFlag (kitNotes[i], "name", String (kitNames[i]));
-        applyKitStyle (*k, 0);
+        applyErrorKit (*k, 0);
         k->setFlag (42, "choke", 1);   /* the closed hat cuts the open one, as on a real kit */
         k->setFlag (46, "choke", 1);
     }
@@ -3474,6 +3475,24 @@ void Session::applyKitStyle (KitPlugin& k, int style)
         k.setFlag (n, "machine", v.m);
         k.setKnob (n, kit::MPITCH, v.pitch); k.setKnob (n, kit::MDECAY, v.decay); k.setKnob (n, kit::MCOLOR, v.color);
         k.setKnob (n, kit::MSHAPE, v.shape); k.setKnob (n, kit::MSWEEP, v.sweep); k.setKnob (n, kit::MCONTOUR, v.contour);
+    }
+}
+
+/* ERROR KIT: the LXR engine's kits (ErrorKits.h) on the first eight lanes */
+int Session::numErrorKits() { int n = 0; kit::errorKits (n); return n; }
+const char* Session::errorKitName (int i) { int n = 0; auto* k = kit::errorKits (n); return k[jlimit (0, n - 1, i)].name; }
+
+void Session::applyErrorKit (KitPlugin& k, int which)
+{
+    int n = 0;
+    const auto* kits = kit::errorKits (n);
+    const auto& ek = kits[jlimit (0, n - 1, which)];
+    for (int i = 0; i < 8; ++i)
+    {
+        const int note = kitNotes[i];
+        k.setFlag (note, "machine", ek.lanes[i].machine);
+        k.setFlag (note, "filter", 0);
+        kit::applyErrorLane (ek.lanes[i], [&k, note] (int kn, float v) { k.setKnob (note, kn, v); });
     }
 }
 

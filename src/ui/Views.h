@@ -467,6 +467,7 @@ private:
     CapButton panelBtn { "PANEL", 50 }, playlistBtn { "PLAYLIST", 51 }, clearStep { "CLEAR STEP", 52 };
 public:
     void hidePlaylistButton() { playlistBtn.setVisible (false); }
+    void showLaneTab (int t) { if (t >= 0 && t < 4) tabBtn[t].onClick(); }   /* for the self-test pictures */
 private:
     ArtKnob stepVel { 52.0f, 61 }, stepChance { 52.0f, 62 }, stepLen { 52.0f, 63 };
     OwnedArray<ArtKnob> lockKnobs;                     /* 9 per page: the instrument's knobs, locked per step */

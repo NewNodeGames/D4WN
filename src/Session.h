@@ -162,6 +162,9 @@ public:
     KitPlugin* kit() const;
     static void applyKitStyle (KitPlugin&, int style);                /* D4WN KIT sounds: HOUSE, TECH HOUSE, FUTURE, BIG ROOM, AFRO */
     static const char* kitStyleName (int);
+    static void applyErrorKit (KitPlugin&, int which);                /* ERROR KIT (LXR engine): ERROR HOUSE, 808, TECHNO, ELECTRO, GLITCH */
+    static int numErrorKits();
+    static const char* errorKitName (int);
     te::AudioTrack* addBeatTrack();                                   /* a BEAT track with kit and pattern */
     void setUpBeatTrack (te::AudioTrack&);
     int beatLane = 0;

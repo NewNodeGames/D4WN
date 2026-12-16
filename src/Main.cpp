@@ -573,6 +573,20 @@ private:
                 }
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
             for (int i = 0; i < 9; ++i) if (args.contains ("tab" + String (i))) v.lowerZone (i);
+            if (args.contains ("errshape") || args.contains ("errsound"))   /* ERROR KIT: the lane panel of the kick, SHAPE or SOUND page */
+            {
+                std::function<ChannelRack* (Component*)> find = [&find] (Component* c) -> ChannelRack* {
+                    if (auto* r = dynamic_cast<ChannelRack*> (c)) return r;
+                    for (auto* ch : c->getChildren()) if (auto* r = find (ch)) return r;
+                    return nullptr;
+                };
+                if (auto* rack = find (&v)) rack->showLaneTab (args.contains ("errshape") ? 2 : 1);
+                std::function<void (Component*)> pages = [&pages, &args] (Component* c) {
+                    if (auto* lp = dynamic_cast<LanePanel*> (c)) { lp->page = args.contains ("errshape") ? 2 : 1; lp->update(); }
+                    for (auto* ch : c->getChildren()) pages (ch);
+                };
+                pages (&v);
+            }
             if (args.contains ("abmix"))
                 if (auto* t1 = v.session.tracks()[1])
                 {

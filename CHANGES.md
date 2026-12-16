@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- New ERROR KIT: the drum engine of the open-source LXR-02 firmware in D4WN KIT, the new default sound for the BEAT
+- ERROR KIT voices: DRUM (kick, tom, cowbell), SN/CLP (snare, clap), CYMBAL, HIHAT, each with its full set of knobs: FM, pitch sweep, click samples, 7 filter types, drive, distortion, sample rate reduction
+- ERROR KIT kits: ERROR HOUSE, ERROR 808, ERROR TECHNO, ERROR ELECTRO, ERROR GLITCH in the KIT menu of BEAT
+- The FM machines stay as FM KIT, with their five kits in the KIT menu
 - D4WN KIT machines rebuilt as real FM: four operators with feedback, COLOR/SHAPE/SWEEP/CONTOUR per machine like an FM groovebox
 - Ratio knobs have sweet spots: they settle on musical FM ratios, in between it gets wild
 - PITCH spans +-24 semitones on every machine, hats go much higher

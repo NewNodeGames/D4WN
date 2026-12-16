@@ -95,6 +95,18 @@ if(WIN32)
     target_include_directories(SwtdDaw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/asiosdk)
 endif()
 
+# ERROR KIT: the drum voices of the open-source LXR-02 firmware (GPL-3.0-only, see third_party/lxr/README.md)
+file(GLOB LXR_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lxr/src/*.c ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lxr/d4wn/*.c)
+add_library(D4wnLxr STATIC ${LXR_SOURCES})
+set_target_properties(D4wnLxr PROPERTIES C_STANDARD 11 POSITION_INDEPENDENT_CODE ON)
+target_include_directories(D4wnLxr PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lxr/shim ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lxr/inc
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lxr/d4wn)
+if(MSVC)
+    target_compile_options(D4wnLxr PRIVATE /W0)
+else()
+    target_compile_options(D4wnLxr PRIVATE -w -O2)
+endif()
+
 target_link_libraries(SwtdDaw PRIVATE
     tracktion::tracktion_core
     tracktion::tracktion_engine
@@ -104,7 +116,8 @@ target_link_libraries(SwtdDaw PRIVATE
     juce::juce_audio_utils
     juce::juce_opengl
     juce::juce_recommended_config_flags
-    D4wnData)
+    D4wnData
+    D4wnLxr)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
     target_compile_options(SwtdDaw PRIVATE -Wno-unknown-pragmas)
@@ -138,7 +151,7 @@ target_compile_features(SurfaceTest PRIVATE cxx_std_20)
 add_test(NAME surface COMMAND SurfaceTest)
 add_executable(KitTest tests/kit_test.cpp)
 target_compile_features(KitTest PRIVATE cxx_std_20)
-target_link_libraries(KitTest PRIVATE juce::juce_audio_basics)
+target_link_libraries(KitTest PRIVATE juce::juce_audio_basics D4wnLxr)
 target_compile_definitions(KitTest PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 add_test(NAME kit COMMAND KitTest)
 add_executable(LoudnessTest tests/loudness_test.cpp)
