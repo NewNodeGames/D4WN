@@ -679,6 +679,9 @@ void Session::stop()
     changed();
 }
 
+int Session::uiSetting (const String& key, int fallback) const { return playSettings().getIntValue ("ui." + key, fallback); }
+void Session::setUiSetting (const String& key, int value) { playSettings().setValue ("ui." + key, value); playSettings().saveIfNeeded(); }
+
 te::AudioTrack* Session::armForRecord()
 {
     for (auto* t : tracks()) if (isArmed (*t)) return t;

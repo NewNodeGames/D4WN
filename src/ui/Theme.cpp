@@ -159,8 +159,12 @@ void cap (Graphics& g, Rectangle<float> r, float on, uint32 seed, Colour light)
         g.setGradientFill (ColourGradient (l.interpolatedWith (Colours::white, 0.18f).withAlpha (on * 0.55f), r.getCentreX(), r.getCentreY(),
                                            l.withAlpha (0.0f), r.getX(), r.getY(), true));
         g.fillRect (r);
-        g.setColour (l.withAlpha (0.22f));
-        g.drawRect (r.expanded (1.0f), 1.0f);
+        /* the light spills onto the panel around it: three soft rings */
+        for (auto [e, a] : { std::pair { 1.0f, 0.32f }, { 2.5f, 0.16f }, { 4.5f, 0.08f } })
+        {
+            g.setColour (l.withAlpha (a * on));
+            g.drawRoundedRectangle (r.expanded (e), 1.5f + e, e > 1.0f ? 2.2f : 1.0f);
+        }
         g.setColour (Colours::black.withAlpha (0.12f));
         g.drawRect (r, 1.0f);
         dust (g, r.reduced (2.0f), seed, 0.5f);
@@ -281,6 +285,23 @@ void ArtKnob::paint (Graphics& g)
     const int n = jlimit (11, 25, roundToInt (size / 2.6f));
     const float len = jmax (3.0f, R * 0.26f), w = jmax (1.6f, R * 1.5f * MathConstants<float>::pi / (float) n * 0.55f);
     const float mid = 0.5f;
+    {
+        /* the glow: one soft arc behind the lit segments that fades outwards - not a halo per segment */
+        const float lo = bipolar ? (v >= mid ? a0 + (a1 - a0) * mid : av) : a0;
+        const float hi = bipolar ? (v >= mid ? av : a0 + (a1 - a0) * mid) : av;
+        if (hi - lo > 0.01f)
+        {
+            const Colour l = light.withMultipliedBrightness (0.92f + 0.1f * theme::breath());
+            const float rm = R - len * 0.5f;
+            for (auto [extra, a] : { std::pair { 0.55f, 0.05f }, { 0.35f, 0.07f }, { 0.18f, 0.09f } })
+            {
+                Path arc;
+                arc.addCentredArc (cx, cy, rm + len * extra * 0.5f, rm + len * extra * 0.5f, 0.0f, lo, hi, true);
+                g.setColour (l.withAlpha (a));
+                g.strokePath (arc, PathStrokeType (len * (1.0f + extra * 2.0f), PathStrokeType::curved, PathStrokeType::rounded));
+            }
+        }
+    }
     for (int i = 0; i < n; ++i)
     {
         const float t = (float) i / (float) (n - 1);
@@ -292,9 +313,11 @@ void ArtKnob::paint (Graphics& g)
         if (lit)
         {
             const Colour l = theme::lampTint (light, var, i);
-            g.setColour (l.withAlpha (0.16f));
-            g.drawLine (seg, w * 2.2f);
             g.setColour (l);
+            g.drawLine (seg, w);
+            g.setColour (l.interpolatedWith (Colours::white, 0.45f).withAlpha (0.6f));   /* the hot core of the lamp */
+            g.drawLine (seg, jmax (0.7f, w * 0.3f));
+            continue;
         }
         else g.setColour (theme::LINE_HI.withAlpha (0.85f));
         g.drawLine (seg, w);

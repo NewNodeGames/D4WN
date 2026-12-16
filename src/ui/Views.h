@@ -786,7 +786,7 @@ public:
     void setLower (int which);           /* -1 closed */
     int lowerTab() const { return lower; }
     void showTab (int which, bool big) { maxed = big; setLower (which); }
-    void openBig (int which) { showTab (which, true); }
+    void openBig (int which) { showTab (which, userLowerH <= 0); }   /* big only until you set the height yourself */
     void adopt (Component& drums, MixView& mix);   /* MainView's beat rack and its full mixer live down here */
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
     void closePlugin();

@@ -83,11 +83,19 @@ inline void draw (Graphics& g, const String& textIn, Rectangle<float> r, float p
                 const Colour lamp = c.withMultipliedBrightness (h < 14 ? 0.62f : 0.86f + 0.2f * (float) h / 255.0f);
                 if (glow && pitch >= 3.0f)
                 {
-                    g.setColour (lamp.withAlpha (0.18f));
-                    g.fillEllipse (cx - d, cy - d, d * 2.0f, d * 2.0f);
+                    /* a soft bloom around every lamp: wide and faint, then closer and brighter */
+                    g.setColour (lamp.withAlpha (0.07f));
+                    g.fillEllipse (cx - d * 1.35f, cy - d * 1.35f, d * 2.7f, d * 2.7f);
+                    g.setColour (lamp.withAlpha (0.17f));
+                    g.fillEllipse (cx - d * 0.9f, cy - d * 0.9f, d * 1.8f, d * 1.8f);
                 }
                 g.setColour (lamp);
                 g.fillEllipse (cx - d * 0.5f, cy - d * 0.5f, d, d);
+                if (glow && pitch >= 3.0f)
+                {
+                    g.setColour (lamp.interpolatedWith (Colours::white, 0.55f).withAlpha (0.7f));   /* the hot core */
+                    g.fillEllipse (cx - d * 0.22f, cy - d * 0.22f, d * 0.44f, d * 0.44f);
+                }
             }
     }
 }

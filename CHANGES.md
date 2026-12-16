@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- The lower zone keeps the height you dragged it to: also when BEAT opens it, and after a restart.
+- Glow: knobs light up with a soft arc that fades outwards, lit pads spill light onto the panel, the dot-matrix tiles bloom.
 
 ## 1.0.1
 - Controller knobs go to the plugin as MIDI by default, so a plugin's own right-click MIDI learn works. REMOTE > KNOBS TO PLUGIN off: D4WN puts the plugin's main knobs on them (as before); knobs taught with LEARN always stay with D4WN.

@@ -2519,7 +2519,8 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     layout.setItemLayout (0, 120, -1.0, -0.55);
     layout.setItemLayout (1, 6, 6, 6);
     /* dragging the bar sets one height for every tab (and leaves the big view) */
-    bar.onMoved = [this] { if (auto* lc = lowerComp (lower)) { maxed = false; userLowerH = lc->getHeight(); } };
+    userLowerH = s_.uiSetting ("lowerH", 0);   /* the height you dragged it to, also after a restart */
+    bar.onMoved = [this] { if (auto* lc = lowerComp (lower)) { maxed = false; userLowerH = lc->getHeight(); s_.setUiSetting ("lowerH", userLowerH); } };
     layout.setItemLayout (2, 120, -1.0, -0.45);
 }
 

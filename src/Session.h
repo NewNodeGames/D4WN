@@ -90,7 +90,9 @@ public:
     void togglePlay();
     void stop();
     void toggleRecord();
-    te::AudioTrack* armForRecord();   /* nothing armed: the selected track gets armed (its keyboard or input), like Cubase */
+    te::AudioTrack* armForRecord();
+    int uiSetting (const String& key, int fallback) const;   /* small UI things kept between starts (zone height ...) */
+    void setUiSetting (const String& key, int value);   /* nothing armed: the selected track gets armed (its keyboard or input), like Cubase */
     /* R3W1ND: D4WN always keeps the last minutes of every input; this turns them into clips */
     String catchLastMinutes();
     static constexpr double rewindSeconds = 120.0;
