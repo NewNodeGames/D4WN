@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.12
 - MASTERING: the values under the knobs stay inside their module, the modules' names and texts sit tighter.
 
 ## 1.0.11
