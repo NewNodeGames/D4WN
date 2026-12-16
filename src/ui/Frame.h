@@ -123,7 +123,7 @@ public:
         for (auto* kn : trackKnobs) if (kn->isVisible()) used = jmax (used, kn->getBottom() + 18);
         auto free = Rectangle<int> (0, used, getWidth() - 1, nextArea().getY() - 8 - used);
         holo.setBounds (free);
-        holo.setVisible (mode != Mode::lane && free.getHeight() > 220);
+        holo.setVisible (mode != Mode::lane && free.getHeight() > 160);
         holo.toBack();
     }
 

@@ -21,7 +21,7 @@ Hologram::Hologram()
 
 void Hologram::update()
 {
-    const bool run = enabled() && isShowing() && getHeight() > 220 && img.isValid();
+    const bool run = enabled() && isShowing() && getHeight() > 160 && img.isValid();
     if (run && ! isTimerRunning()) startTimerHz (24);
     if (! run && isTimerRunning()) stopTimer();
 }
@@ -43,18 +43,18 @@ void Hologram::timerCallback()
 
 void Hologram::paint (Graphics& g)
 {
-    if (! enabled() || ! img.isValid() || getHeight() < 220) return;
+    if (! enabled() || ! img.isValid() || getHeight() < 160) return;
     const double now = Time::getMillisecondCounterHiRes();
     const float t = (float) ((now - t0) / 1000.0);
-    /* fit by height, standing on the bottom edge */
-    const float sc = jmin ((float) getHeight() / (float) img.getHeight(), (float) (getWidth() - 24) / (float) img.getWidth());
+    /* big: the figure is wider than the inspector, her sides and (on small screens) her legs are cut off */
+    const float sc = (float) getWidth() * 1.55f / ((float) img.getWidth() * 0.84f);
     const float w = img.getWidth() * sc, h = img.getHeight() * sc;
     const float breathe = 1.0f + 0.006f * std::sin (t * MathConstants<float>::twoPi / 5.5f);
     const float sway = 1.4f * std::sin (t * MathConstants<float>::twoPi / 9.0f);
     const bool glitch = now < glitchUntil;
-    float alpha = 0.30f + 0.03f * std::sin (t * 1.7f);
+    float alpha = 0.42f + 0.03f * std::sin (t * 1.7f);
     if (glitch) alpha *= 0.55f + 0.45f * rnd.nextFloat();
-    const float x = (getWidth() - w) * 0.5f + sway, y = getHeight() - h * breathe;
+    const float x = (getWidth() - w) * 0.5f + sway, y = 18.0f - img.getHeight() * 0.02f * sc - h * (breathe - 1.0f);
     auto dest = Rectangle<float> (x, y, w, h * breathe);
     alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
     /* the bloom: a soft halo that breathes with her */
@@ -91,6 +91,13 @@ void Hologram::paint (Graphics& g)
         g.setOpacity (alpha * 1.3f);
         g.drawImage (img, dest.translated (glitchDx, 0), RectanglePlacement::stretchToFit);
     }
+    /* she melts into the panel at the top and bottom edge */
+    g.setOpacity (1.0f);
+    const Colour bgc (0xff0d0f12);
+    g.setGradientFill (ColourGradient (bgc, 0, 0, bgc.withAlpha (0.0f), 0, 34, false));
+    g.fillRect (0, 0, getWidth(), 34);
+    g.setGradientFill (ColourGradient (bgc.withAlpha (0.0f), 0, (float) getHeight() - 60, bgc, 0, (float) getHeight(), false));
+    g.fillRect (0, getHeight() - 60, getWidth(), 60);
     /* scanlines that run down slowly, only over the figure */
     g.setOpacity (1.0f);
     const float off = std::fmod (t * 12.0f, 4.0f);
