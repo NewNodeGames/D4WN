@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The hologram has her name: D4WN. Her speech bubble and the SETUP switch say so now.
 
 ## 1.0.3
 - N0VA, the hologram, talks now and then: compliments, mixing tips from what she hears (mud, harsh top, thin low end, clipping), and questions to get to know you. Never while recording; SETUP > N0VA talks switches her quiet.

@@ -289,7 +289,7 @@ void Hologram::paint (Graphics& g)
     for (float yy = dest.getY() + off; yy < dest.getBottom(); yy += 4.0f)
         g.fillRect (dest.getX(), yy, dest.getWidth(), 1.0f);
 
-    /* N0VA speaks: glass box, cyan edge, the text types itself, then fades */
+    /* D4WN speaks: glass box, cyan edge, the text types itself, then fades */
     if (line.isNotEmpty())
     {
         const double age = now - lineAt;
@@ -309,7 +309,7 @@ void Hologram::paint (Graphics& g)
         auto tx = b.reduced (12, 8);
         g.setColour (theme::GLOW.withAlpha (fade));
         g.setFont (theme::font (10.0f));
-        g.drawText ("//  N0VA", tx.removeFromTop (14), Justification::centredLeft);
+        g.drawText ("//  D4WN", tx.removeFromTop (14), Justification::centredLeft);
         const int shown = jmin (line.length(), (int) typed);
         AttributedString as;
         as.append (line.substring (0, shown), theme::font (13.0f, false), theme::TEXT.withAlpha (fade));

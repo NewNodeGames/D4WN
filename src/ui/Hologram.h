@@ -6,7 +6,7 @@
 class Session;
 
 /* The figure in the inspector's empty space: a hologram, barely there. It breathes, sways a hair,
-   scanlines run down it and now and then the projection glitches. N0VA: now and then she says something -
+   scanlines run down it and now and then the projection glitches. D4WN: now and then she says something -
    a compliment, a mixing tip, a question to get to know you. */
 class Hologram : public Component, private Timer
 {
