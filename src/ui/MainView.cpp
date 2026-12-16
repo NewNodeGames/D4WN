@@ -490,7 +490,16 @@ void MainView::offerRestore()
                                                         "D4WN did not close properly last time. There is an autosaved copy of \""
                                                         + f.getFileNameWithoutExtension() + "\" from " + f.getLastModificationTime().toString (true, true, false) + ".",
                                                         "Restore", "Throw away", this);
-    AlertWindow::showAsync (opts, [this, f] (int r) { if (r == 1) session.restoreAutosave (f); else f.deleteFile(); });
+    AlertWindow::showAsync (opts, [this, f] (int r)
+    {
+        if (r != 1) { f.deleteFile(); return; }
+        if (! session.restoreAutosave (f)) return;
+        /* the song is back: straight into it, no start card over it */
+        if (startCard != nullptr) { startCard->setVisible (false); MessageManager::callAsync ([sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr) sp->startCard.reset(); }); }
+        if (session.mode() == Session::Mode::unset) session.setMode (Session::Mode::pro);
+        applyMode();
+        setView (1);
+    });
 }
 
 void MainView::askMode()

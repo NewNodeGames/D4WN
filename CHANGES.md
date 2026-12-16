@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- No more "D4WN did not close properly" after a normal close (a song saved under a new name left its old autosave behind). Restoring a song after a real crash goes straight into the song, without the start card over it.
 - D4WN KIT is a drum machine now: every lane can be one of six synthesized machines - KICK, SNARE, METAL, PERC, TONE, CHORD - with six direct knobs (PITCH, DECAY, COLOR, SHAPE, SWEEP, CONTOUR), or a SAMPLE as before. A new kit starts with eight machine voices. Click a lane in BEAT: the inspector shows its MACHINE and knobs.
 - D4WN starts with the mixer at the bottom and the devices below it; the lower zone opens at a third of the height for every tab (a double-click on a tab still makes it big). Back from BEAT you land on MIX.
 - The pattern length (16, 32, 64, 128) is there in BEGINNER mode too.

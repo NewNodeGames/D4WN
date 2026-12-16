@@ -113,6 +113,7 @@ public:
     static File autosaveFolder() { return songsFolder().getChildFile ("Autosave"); }
     void autosave();
     void clearAutosave();
+    StringArray autosaved;   /* the autosave files written in this session */
     bool restoreAutosave (const File&);
     bool load (const File&);
     void newSong();

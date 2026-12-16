@@ -215,12 +215,17 @@ void Session::autosave()
         auto out = dir.getChildFile (file.getFileNameWithoutExtension() + ".d4wn");
         xml->setAttribute ("d4wnOriginal", file.getFullPathName());
         xml->writeTo (out);
+        autosaved.addIfNotAlreadyThere (out.getFullPathName());   /* also under an older name (before "save as") */
     }
 }
 
 void Session::clearAutosave()
 {
+    /* every copy this session wrote - a song saved under a new name left its old autosave behind,
+       and the next start asked to restore a song that was closed properly */
     autosaveFolder().getChildFile (file.getFileNameWithoutExtension() + ".d4wn").deleteFile();
+    for (auto& p : autosaved) File (p).deleteFile();
+    autosaved.clear();
 }
 
 /* opens the autosaved copy, but it belongs to the original file again (saving goes there) */
