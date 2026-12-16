@@ -7,7 +7,8 @@
   - Tour for the first start (src/ui/Tour.h/.cpp, steps in MainView::buildTour): dark overlay with one lit spot, clicks only into the spot (Tour::hitTest), steps wait for the real action, SETUP > Tour with D4WN, uiSetting tour.offered/tour.done, self-test arg `tour` (/tmp/tour/stepNN.png).
   - Synth tips (src/ui/SynthTips.h, Hologram::synthTip): which SWTD instrument for a track (4OSC track or name bass/pad/lead ...), LOAD IT swaps via Session::setInstrument, else "Free in P0RT4L". Lines researched per original. Self-test arg `synthtip`.
 - Sends: FX REVERB return uses TIMEZONE if installed (Session::returnTrack), FX DELAY still te's DelayPlugin. When the SWTD delay pedal (own chat) is out: pick it there by name, like TIMEZONE.
-- Waiting for Tom: test the tour clicks + LOAD IT on Windows; then release 1.0.4 (Actions > release).
+- Released 1.0.4, 1.0.5, 1.0.6 (16.12.), one Discord post for all three (announcements/2026-12-d4wn-1.0.6.md): name D4WN (Dark 4ngel. Wired. Neural.), new look, her/him (Hologram::setMale, hologram_who.txt), tour, synth tips, ROUTING block (Frame.h Inspector inMenu/outMenu), reverb send = TIMEZONE, new songs empty (Session::starterContent only for tests).
+- Open: Tom tests tour clicks + LOAD IT + routing on Windows. Delay send: plug in REPLIKANT (delay pedal from its own chat) in Session::returnTrack.
 
 ## State (14.12.2026, end of day 1)
 - Desktop app on Tracktion Engine 3.5 (GPL-3.0) + JUCE 8. CI green on Linux + Windows (Mac with label `mac`); CI runs the safety test, screenshots and an offline render test.
