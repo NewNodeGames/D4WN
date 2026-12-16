@@ -4,6 +4,7 @@
 #include "BinaryData.h"
 #include "Theme.h"
 #include "NovaLines.h"
+#include "SynthTips.h"
 #include "../Session.h"
 #include "../Monitor.h"
 
@@ -64,6 +65,20 @@ Hologram::Hologram (Session& session) : s (session)
         answer[i].textHeight = 10.5f;
         answer[i].onClick = [this, i]
         {
+            if (questionIdx == -2)
+            {
+                if (i == 0)
+                    for (auto* t : s.tracks())
+                        if (t->itemID.toString() == offerTrack)
+                        {
+                            const auto d = offerDesc;
+                            MessageManager::callAsync ([this, t, d] { s.setInstrument (*t, &d); });
+                            say ("Loaded. Play a few notes - tell me it's not better.");
+                            return;
+                        }
+                say (i == 0 ? "That track is gone - next time." : "Fair. It's there when you want it.");
+                return;
+            }
             if (questionIdx < 0) return;
             const auto& q = nova::questions[questionIdx];
             s.setUiSetting (String ("nova.") + q.key, i + 1);
@@ -83,14 +98,14 @@ void Hologram::resized()
     update();
     auto b = bubbleArea().toNearestInt();
     auto row = Rectangle<int> (b.getX() + 10, b.getBottom() - 34, b.getWidth() - 20, 24);
-    const int n = 3, w = (row.getWidth() - 8) / n;
+    const int n = questionIdx == -2 ? 2 : 3, w = (row.getWidth() - 4 * (n - 1)) / n;
     for (int i = 0; i < n; ++i) { answer[i].setBounds (row.removeFromLeft (w)); row.removeFromLeft (4); }
 }
 
 Rectangle<float> Hologram::bubbleArea() const
 {
     /* low on the figure, above NEXT STEP; taller when it asks */
-    const float h = guide ? 138.0f : questionIdx >= 0 ? 118.0f : 86.0f;
+    const float h = guide ? 138.0f : questionIdx != -1 ? 118.0f : 86.0f;
     return Rectangle<float> (12.0f, (float) getHeight() - h - 14.0f, (float) getWidth() - 24.0f, h);
 }
 
@@ -112,9 +127,43 @@ void Hologram::say (const String& text, int question)
     {
         answer[i].setVisible (false);
         if (question >= 0) answer[i].text = nova::questions[question].answers[i];
+        if (question == -2) answer[i].text = i == 0 ? "LOAD IT" : i == 1 ? "NOT NOW" : "";
     }
     resized();
     repaint();
+}
+
+bool Hologram::synthTip (const String& trackId, const String& role)
+{
+    /* the genre she was told: 1 techno, 2 hip-hop, 3 something weird */
+    const int g = s.uiSetting ("nova.genre", 0);
+    const String genre = g == 1 ? "techno" : g == 2 ? "hiphop" : g == 3 ? "weird" : "";
+    Array<PluginDescription> installed = s.swtdInstruments();
+    struct Cand { const synthtips::Tip* tip; const PluginDescription* desc; };
+    std::vector<Cand> have, missing;
+    for (auto& tip : synthtips::tips)
+    {
+        const String roles (tip.roles);
+        if (role.isNotEmpty() ? ! StringArray::fromTokens (roles, " ", "").contains (role) : roles.contains ("drums")) continue;
+        if (role.isEmpty() && genre.isNotEmpty() && ! String (tip.genres).contains (genre)) continue;
+        const PluginDescription* d = nullptr;
+        for (auto& p : installed) if (synthtips::squash (p.name).contains (tip.key)) { d = &p; break; }
+        (d != nullptr ? have : missing).push_back ({ &tip, d });
+    }
+    if (have.empty() && missing.empty()) return false;
+    lastSynthTip = clockMs();
+    if (! have.empty() && trackId.isNotEmpty())
+    {
+        const auto& c = have[(size_t) rnd.nextInt ((int) have.size())];
+        offerDesc = *c.desc;
+        offerTrack = trackId;
+        say (String::fromUTF8 (c.tip->line) + " Want it on this track?", -2);
+        return true;
+    }
+    const auto& pool = ! have.empty() ? have : missing;
+    const auto& c = pool[(size_t) rnd.nextInt ((int) pool.size())];
+    say (String::fromUTF8 (c.tip->line) + (c.desc == nullptr ? " Free in P0RT4L." : ""));
+    return true;
 }
 
 #define NOVA_PICK(arr) pick (nova::arr, (int) std::size (nova::arr), #arr)
@@ -134,6 +183,24 @@ void Hologram::think()
     /* things that just happened get an answer fast */
     if (wasRecording && ! recording) { wasRecording = false; say (NOVA_PICK (tookTake)); return; }
     wasRecording = recording;
+    /* a new track with the plain 4OSC, or a track named "bass", "pad" ...: which SWTD synth fits */
+    {
+        const bool firstLook = knownTracks.empty() && lastTracks < 0;
+        for (auto* t : s.tracks())
+        {
+            const auto id = t->itemID.toString();
+            const bool fresh = knownTracks.insert (id).second && ! firstLook;
+            if (busy || recording || now - lastSynthTip < 45000.0) continue;
+            if (s.isRack (*t)) continue;   /* the D4WN rack is a drum machine already */
+            const auto role = synthtips::roleOf (t->getName());
+            const bool plain = t->pluginList.getPluginsOfType<te::FourOscPlugin>().size() > 0;
+            if (plain && (fresh || (role.isNotEmpty() && tipped.count (id + role) == 0)))
+            {
+                tipped.insert (id + role);
+                if (synthTip (id, role)) { lastTracks = tracks; return; }
+            }
+        }
+    }
     if (lastTracks >= 0 && tracks > lastTracks && ! busy && now - lastSpoke > 30000.0) { lastTracks = tracks; say (NOVA_PICK (newTrack)); return; }
     lastTracks = tracks;
     if (busy) return;
@@ -191,6 +258,7 @@ void Hologram::think()
             say (NOVA_PICK (tipGeneral));
             return;
         }
+        if (rnd.nextInt (4) == 0 && synthTip ({}, {})) return;
         bool drums = false, bass = false;
         for (auto* t : s.tracks()) { drums = drums || s.isRack (*t); bass = bass || t->getName().containsIgnoreCase ("bass"); }
         const int r = rnd.nextInt (3);
@@ -295,7 +363,7 @@ void Hologram::paint (Graphics& g)
     {
         const double age = now - lineAt;
         const double typed = age / 1000.0 * 38.0;
-        const double hold = guide ? 1.0e12 : questionIdx >= 0 ? 30000.0 : (double) line.length() / 38.0 * 1000.0 + 8000.0;
+        const double hold = guide ? 1.0e12 : questionIdx != -1 ? 30000.0 : (double) line.length() / 38.0 * 1000.0 + 8000.0;
         if (age > hold + 900.0) { line = {}; questionIdx = -1; for (auto& a : answer) a.setVisible (false); resized(); return; }
         const float fade = age > hold ? (float) (1.0 - (age - hold) / 900.0) : 1.0f;
         auto b = bubbleArea();
@@ -326,7 +394,7 @@ void Hologram::paint (Graphics& g)
             g.setColour (theme::GLOW.withAlpha (fade));
             g.fillRect (cx, cy + 1.0f, 6.0f, 13.0f);
         }
-        if (questionIdx >= 0 && shown >= line.length())
-            for (auto& a : answer) if (! a.isVisible()) a.setVisible (true);
+        if (questionIdx != -1 && shown >= line.length())
+            for (auto& a : answer) if (! a.isVisible() && a.text.isNotEmpty()) a.setVisible (true);
     }
 }

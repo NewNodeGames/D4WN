@@ -391,6 +391,18 @@ private:
                 v.session.edit->getTransport().stop (false, true);
                 std::printf ("clickall: %d clicks, %d tracks\n", clicks, v.session.tracks().size());
             }
+            if (args.contains ("synthtip"))   /* D4WN knows which SWTD synth is for what */
+            {
+                Hologram h (v.session);
+                auto* t = v.session.addTrack (nullptr);
+                t->setName ("Bass");
+                expect (h.synthTip (t->itemID.toString(), "bass"), "synth tip: something for a bass");
+                const auto said = h.saying();
+                expect (said.contains ("Want it on this track?") || said.contains ("P0RT4L"), "synth tip: LOAD IT or P0RT4L");
+                expect (! said.contains ("HERZRASEN"), "synth tip: no drum machine for a bass");
+                expect (h.synthTip ({}, "drums") && ! h.saying().contains ("KONSEQUENT"), "synth tip: drums get a drum machine");
+                std::printf ("synthtip: %s\n", said.toRawUTF8());
+            }
             if (args.contains ("tour"))   /* the tour, step by step: every spot found, a picture of each in /tmp/tour */
             {
                 File ("/tmp/tour").createDirectory();

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- D4WN knows the SWTD instruments: a new track with the plain 4OSC, or one named bass, pad, lead, keys ..., and she suggests the synth that fits - with LOAD IT when it's installed, else where to get it (P0RT4L).
 - A tour for the first start: everything goes dark but one spot, D4WN stands next to it and explains it, you do the clicking (a new track, IDEA, PLAY, a beat, the mixer ...). SETUP > Tour with D4WN starts it again.
 - The hologram has her name: D4WN. Her speech bubble and the SETUP switch say so now.
 
