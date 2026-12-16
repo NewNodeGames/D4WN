@@ -1,5 +1,13 @@
 # HANDOFF - D4WN
 
+## Latest (16.12.2026)
+- Released 1.0.3 (6 assets, Discord post sent): the hologram talks (src/ui/NovaLines.h, ~130 lines + 8 questions, bubble + tap answers, SETUP switch), floats, nods, hair wind (Hologram.cpp drawFigure).
+- On main, not released yet (Unreleased in CHANGES.md):
+  - The hologram's name is D4WN (bubble label, SETUP item). Meaning of the letters still open (Wochenplan 19.12., favourite "Designation 4: Wave Navigator").
+  - Tour for the first start (src/ui/Tour.h/.cpp, steps in MainView::buildTour): dark overlay with one lit spot, clicks only into the spot (Tour::hitTest), steps wait for the real action, SETUP > Tour with D4WN, uiSetting tour.offered/tour.done, self-test arg `tour` (/tmp/tour/stepNN.png).
+  - Synth tips (src/ui/SynthTips.h, Hologram::synthTip): which SWTD instrument for a track (4OSC track or name bass/pad/lead ...), LOAD IT swaps via Session::setInstrument, else "Free in P0RT4L". Lines researched per original. Self-test arg `synthtip`.
+- Waiting for Tom: test the tour clicks + LOAD IT on Windows; then release 1.0.4 (Actions > release).
+
 ## State (14.12.2026, end of day 1)
 - Desktop app on Tracktion Engine 3.5 (GPL-3.0) + JUCE 8. CI green on Linux + Windows (Mac with label `mac`); CI runs the safety test, screenshots and an offline render test.
 - Start screen: WHAT DO YOU WANT TO MAKE (BEATS, SYNTHS, VOICE, GUITAR/BASS, HARDWARE) + BEGINNER/PRO -> Session::setupSong builds the tracks, top bar shows only those workspaces (Session::shows).
