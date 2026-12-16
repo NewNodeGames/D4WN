@@ -1014,12 +1014,12 @@ void MainView::buildTour()
     auto& st = tour->steps;
     if (! Hologram::chosen())
     {
-        TourStep who { "Hey, I'm D4WN. Before we start - who do you want in here with you? You can switch any time in SETUP." };
+        TourStep who { "Hey, I'm D4WN - Dark 4ngel. Wired. Neural. Before we start - who do you want in here with you? You can switch any time in SETUP." };
         who.choices = { "HER", "HIM" };
         who.onChoice = [] (int i) { Hologram::setMale (i == 1); };
         st.push_back (who);
     }
-    st.push_back ({ String (st.empty() ? "Hey, I'm D4WN. " : "Good choice. ") + "Give me two minutes and you'll know your way around in here. I light up one spot at a time - you do the clicking.", {}, {}, {}, false,
+    st.push_back ({ String (st.empty() ? "Hey, I'm D4WN - Dark 4ngel. Wired. Neural. " : "Good choice. ") + "Give me two minutes and you'll know your way around in here. I light up one spot at a time - you do the clicking.", {}, {}, {}, false,
                     [this] { setView (1); } });
     st.push_back ({ "Up here you switch rooms: BEAT for patterns, TRACK for your song, MIX for the mixer, RIG for your hardware, LIVE for jamming.", {},
                     [this] { Rectangle<int> r; for (auto* t : { "BEAT", "TRACK", "MIX", "RIG", "LIVE" }) { auto a = areaOf (*this, capIn (top, t)); if (! a.isEmpty()) r = r.isEmpty() ? a : r.getUnion (a); } return r; } });

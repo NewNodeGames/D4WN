@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- D·4·W·N - Dark 4ngel. Wired. Neural. She (or he) says so on the first start.
 
 ## 1.0.5
 - ROUTING in the inspector: IN (keyboards or the interface input), OUT (master or a group - new DRUMS, SYNTHS, BASS ... groups right from the menu), sends and ducking at a glance.
