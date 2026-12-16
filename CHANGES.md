@@ -1,7 +1,7 @@
 # Changes
 
 ## Unreleased
-- Automation: AUTO in the top bar writes every knob you turn while the song plays; when you stop, its lane opens under the track. The pencil draws curves freehand in a lane.
+- Automation: AUTO in the top bar writes every knob you turn while the song plays; when you stop, its lane opens under the track. While AUTO is lit, your controller's knobs (Launchkey and co.) turn the selected track's eight main knobs through D4WN, so they are written too. The pencil draws curves freehand in a lane.
 - A new start screen: templates on the left with COMMUNITY links (Discord, homepage, Ko-fi); PROJECTS on the right - EMPTY first, then your last five songs; where a new song is saved and what it is called; CLOSE D4WN.
 - No more "D4WN did not close properly" after a normal close (a song saved under a new name left its old autosave behind). Restoring a song after a real crash goes straight into the song, without the start card over it.
 - D4WN KIT is a drum machine now: every lane can be one of six synthesized machines - KICK, SNARE, METAL, PERC, TONE, CHORD - with six direct knobs (PITCH, DECAY, COLOR, SHAPE, SWEEP, CONTOUR), or a SAMPLE as before. A new kit starts with eight machine voices. Click a lane in BEAT: the inspector shows its MACHINE and knobs.

@@ -42,7 +42,8 @@ TopBar::TopBar (Session& se) : s (se)
     autoW.onClick = [this] {
         auto& arm = s.edit->getAutomationRecordManager();
         arm.setWritingAutomation (! arm.isWritingAutomation());
-        s.say (arm.isWritingAutomation() ? "AUTO on: play and turn a knob - it is written as automation (the lane opens under its track)"
+        surface::Shared::get().autoWrite = arm.isWritingAutomation();   /* the controller's knobs now go through D4WN */
+        s.say (arm.isWritingAutomation() ? "AUTO on: play and turn a knob - it is written as automation (the lane opens under its track). Your controller's knobs turn the selected track's first 8 knobs"
                                          : "AUTO off: the automation plays back, knobs don't write");
     };
     autoW.setTooltip ("AUTO: write automation - play, turn any knob, it is recorded. Stop: the lane shows under the track, edit it with the pencil");

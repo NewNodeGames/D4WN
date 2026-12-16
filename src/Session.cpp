@@ -2601,6 +2601,7 @@ String Session::midiDeviceName (uint32 source) const
 
 void Session::surfaceTick()
 {
+    surface::Shared::get().autoWrite = edit != nullptr && edit->getAutomationRecordManager().isWritingAutomation();
     if (const int lt = surface::Shared::get().learnedTransport.exchange (0); lt > 0)
     {
         auto& sf1 = surface::Shared::get();
@@ -2703,7 +2704,7 @@ void Session::surfaceTick()
         }
         StringArray names;
         for (auto* a : focusKnobs) names.add (a != nullptr ? a->getParameterName().toUpperCase().substring (0, 12) : String ("-"));
-        if (! names.isEmpty() && ! sf.passKnobs.load())
+        if (! names.isEmpty() && (! sf.passKnobs.load() || sf.autoWrite.load()))
             say ("KNOBS " + (inst != nullptr ? inst->getName() : String()) + (beat && linked() && isPositiveAndBelow (lp, (int) link.size()) ? " " + link[(size_t) lp].name : String())
                  + ": " + names.joinIntoString ("  "));
     }

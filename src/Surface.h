@@ -117,6 +117,7 @@ struct Shared
     std::atomic<bool> passKnobs { true };              /* the knobs go on to the plugin as MIDI CC (its own MIDI learn works) */
     std::array<std::atomic<bool>, 8> taught {};         /* this knob was taught with LEARN: D4WN drives it, not the plugin */
     std::atomic<bool> grabKnobs { false };             /* LEARN is running: D4WN needs the knob */
+    std::atomic<bool> autoWrite { false };             /* AUTO is lit: D4WN turns the plugin's knob itself, so it is written as automation */
     std::atomic<int> learnCC { -1 };                    /* an unknown CC that came in: the UI learns it */
     std::atomic<bool> learning { true };
 
@@ -148,7 +149,7 @@ struct Shared
         for (size_t i = 0; i < knobCC.size(); ++i)
             if (knobCC[i].load() == cc || knobCC2[i].load() == cc)
             {
-                if (passKnobs.load() && ! taught[i].load() && ! grabKnobs.load()) return false;   /* on to the plugin */
+                if (passKnobs.load() && ! taught[i].load() && ! grabKnobs.load() && ! autoWrite.load()) return false;   /* on to the plugin */
                 knobValue[i] = value;
                 return true;
             }
