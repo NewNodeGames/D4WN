@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.7
 - Automation: AUTO in the top bar writes every knob you turn while the song plays; when you stop, its lane opens under the track. Controller knobs you taught with LEARN are written too; nothing is mapped by itself. The pencil draws curves freehand in a lane.
 - A new start screen: templates on the left with COMMUNITY links (Discord, homepage, Ko-fi); PROJECTS on the right - EMPTY first, then your last five songs; where a new song is saved and what it is called; CLOSE D4WN.
 - No more "D4WN did not close properly" after a normal close (a song saved under a new name left its old autosave behind). Restoring a song after a real crash goes straight into the song, without the start card over it.
