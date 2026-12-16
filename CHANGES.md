@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Count-in: the first click is heard too - REC with 1 bar gives four clicks, then the take.
+
 
 ## 1.0.12
 - MASTERING: the values under the knobs stay inside their module, the modules' names and texts sit tighter.

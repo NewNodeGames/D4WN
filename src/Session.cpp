@@ -788,7 +788,7 @@ void Session::toggleRecord()
             clipsBefore.clear();
             for (auto* t0 : tracks()) for (auto* cl : t0->getClips()) clipsBefore.add (cl->itemID.toString());
             tr.looping = false;   /* no jump into the loop while counting in */
-            tr.setPosition (ts.toTime (te::BeatPosition::fromBeats (countInTo - pre)));
+            tr.setPosition (ts.toTime (te::BeatPosition::fromBeats (countInTo - pre - 0.12)));   /* a hair before the first count beat: the engine only clicks on a beat it passes, so the first one is heard too */
             tr.play (false);
             if (countTimer == nullptr) countTimer = std::make_unique<CountTimer> (*this);
             countTimer->startTimer (5);
@@ -1595,7 +1595,7 @@ void Session::syncAutomationMode()
 int Session::countInBeatsLeft() const
 {
     if (! countingIn()) return 0;
-    return jmax (0, (int) std::ceil (countInTo - edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats()));
+    return jlimit (0, jmax (1, edit->getNumCountInBeats()), (int) std::ceil (countInTo - edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats()));
 }
 
 void Session::countInTick()
