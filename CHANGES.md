@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.3
 - N0VA, the hologram, talks now and then: compliments, mixing tips from what she hears (mud, harsh top, thin low end, clipping), and questions to get to know you. Never while recording; SETUP > N0VA talks switches her quiet.
 - The hologram floats a hair, her head bows and rises, her hair moves in a wind.
 
