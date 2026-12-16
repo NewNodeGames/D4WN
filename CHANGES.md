@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A new song starts empty: no demo beat, no demo chords.
 - The reverb send runs through TIMEZONE when it is installed. V0LN4 is no longer in the effect list (it lives in the MIX room).
 - D·4·W·N - Dark 4ngel. Wired. Neural. She (or he) says so on the first start.
 

@@ -109,6 +109,7 @@ public:
             PNGImageFormat().writeImageToStream (img, out);
             quit(); return;
         }
+        if (args[0] == "--render" || args[0] == "--export") Session::starterContent = true;   /* tests: something to hear */
         if (args[0] == "--shot") { shot (args); return; }
         if (args[0] == "--render") { render (args); return; }
         if (args[0] == "--export")   /* the in-app export path: song + stems + bounce, on the render thread */
@@ -250,6 +251,7 @@ private:
         {
             MainView::bootOnOpen() = args.contains ("boot");
             MainView::noTour() = true;
+            Session::starterContent = true;
             MainView v (*engine);
             MainView::bootOnOpen() = false;
             v.setBounds (0, 0, w, h);

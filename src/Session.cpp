@@ -277,7 +277,8 @@ te::AudioTrack* Session::addSynthWithChords()
     t->setColour (theme::trackColour (0));
     if (auto p = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {}))
         t->pluginList.insertPlugin (p, 0, nullptr);
-    /* four bars of chords, so there is something to hear and to edit */
+    /* a new song starts empty; only the self-tests get four bars of chords to work on */
+    if (starterContent)
     if (auto* c = addClip (*t, te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (16)))
     {
         const int chords[4][3] = { { 57, 60, 64 }, { 53, 57, 60 }, { 55, 59, 62 }, { 52, 55, 59 } };
@@ -289,6 +290,8 @@ te::AudioTrack* Session::addSynthWithChords()
     selectTrack (t.get());
     return t.get();
 }
+
+bool Session::starterContent = false;
 
 int Session::focus() const { return (int) edit->state.getProperty (focusID, beats | synths); }
 
@@ -331,7 +334,8 @@ void Session::setUpBeatTrack (te::AudioTrack& t)
     }
     if (auto k = newKit (true)) t.pluginList.insertPlugin (k, 0, nullptr);
 
-    /* a starting groove: four on the floor, backbeat, offbeat hats */
+    /* the pattern starts empty; only the self-tests get a groove (four on the floor, backbeat, offbeat hats) */
+    if (! starterContent) return;
     auto p = clip->getPattern (0);
     for (int s = 0; s < 16; ++s)
     {
