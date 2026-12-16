@@ -293,6 +293,34 @@ public:
         start.onClick = [this] { go(); };
         addAndMakeVisible (openBtn);
         openBtn.textHeight = 12.0f;
+        /* where the new song goes and what it is called (like Cubase) */
+        addAndMakeVisible (locDefault); addAndMakeVisible (locOther); addAndMakeVisible (quitBtn);
+        for (auto* b : { &locDefault, &locOther, &quitBtn }) b->textHeight = 11.0f;
+        locDefault.isOn = [this] { return useDefault; };
+        locOther.isOn = [this] { return ! useDefault; };
+        locDefault.onClick = [this] { useDefault = true; repaint(); };
+        locOther.onClick = [this] {
+            chooser = std::make_unique<FileChooser> ("Where should the song go?", otherDir.isDirectory() ? otherDir : Session::songsFolder());
+            chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [this] (const FileChooser& f) {
+                if (f.getResult().isDirectory()) { otherDir = f.getResult(); useDefault = false; repaint(); } });
+        };
+        quitBtn.onClick = [] { JUCEApplication::getInstance()->systemRequestedQuit(); };
+        addAndMakeVisible (nameEd);
+        nameEd.setFont (theme::font (14.0f));
+        nameEd.setText ("Song " + Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M"), false);
+        nameEd.setColour (TextEditor::backgroundColourId, theme::dark (0xff0b0c0f));
+        nameEd.setColour (TextEditor::outlineColourId, theme::LINE_HI);
+        nameEd.setColour (TextEditor::textColourId, theme::TEXT);
+        nameEd.setJustification (Justification::centredLeft);
+        static const char* names[3] = { "DISCORD", "HOMEPAGE", "KO-FI" };
+        static const char* urls[3] = { "https://discord.gg/38wPnGZb7", "https://swtdr34mz-afk.github.io", "https://ko-fi.com/swtdr34mz" };
+        for (int i = 0; i < 3; ++i)
+        {
+            community[i].text = names[i];
+            community[i].textHeight = 11.0f;
+            addAndMakeVisible (community[i]);
+            community[i].onClick = [i] { URL (urls[i]).launchInDefaultBrowser(); };
+        }
         openBtn.onClick = [this] {
             chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn");
             chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& f) {
@@ -318,11 +346,23 @@ public:
         g.fillPath (chamfer (e, 10));
         g.setColour (eh ? GLOW : LINE_HI);
         g.strokePath (chamfer (e.reduced (0.5f), 10), PathStrokeType (eh ? 1.6f : 1.0f));
-        auto f = mono (22.0f); f.setExtraKerningFactor (0.08f);
+        auto f = mono (17.0f); f.setExtraKerningFactor (0.08f);
         g.setFont (f); g.setColour (TEXT);
-        g.drawText ("EMPTY", e.reduced (22, 0).withWidth (140), Justification::centredLeft);
-        print (g, "start from zero - no tracks, you build everything yourself", e.withTrimmedLeft (170).reduced (0, 4), Justification::centredLeft, 13.0f, DIM);
+        g.drawText ("EMPTY", e.reduced (14, 6).withHeight (24), Justification::centredLeft);
+        print (g, "start from zero - no tracks", e.reduced (14, 6).withTrimmedTop (24), Justification::centredLeft, 10.5f, DIM);
 
+        /* the header: the name, big, and what it stands for */
+        {
+            auto hd = inner().toFloat().withHeight (70);
+            auto big = mono (46.0f); big.setExtraKerningFactor (0.32f);
+            g.setFont (big);
+            g.setColour (GLOW.withAlpha (0.18f));
+            for (int k = 1; k <= 3; ++k) g.drawText ("D4WN", hd.translated (0, (float) k * 0.6f).expanded ((float) k, 0), Justification::centredLeft);
+            g.setColour (TEXT);
+            g.drawText ("D4WN", hd, Justification::centredLeft);
+            print (g, "DARK 4NGEL.  WIRED.  NEURAL.", hd.withTrimmedLeft (250).withTrimmedTop (16).withHeight (22), Justification::centredLeft, 13.0f, GLOW);
+            print (g, "your studio - pick a start, or open a song", hd.withTrimmedLeft (250).withTrimmedTop (38).withHeight (18), Justification::centredLeft, 11.5f, DIM);
+        }
         /* TEMPLATES */
         auto lt = leftArea().toFloat();
         print (g, "TEMPLATES", lt.withHeight (18), Justification::centredLeft, 11.0f, DIM);
@@ -337,14 +377,22 @@ public:
             print (g, i == 0 ? "BEGINNER" : "PRO", r.reduced (8, 0), Justification::centred, 12.5f, on ? theme::dark (0xff050607) : TEXT);
         }
         ignoreUnused (lv);
+        print (g, "COMMUNITY", communityRow().toFloat().translated (0, -20).withHeight (16), Justification::centredLeft, 11.0f, DIM);
+        print (g, "show your sounds, report bugs, buy me a coffee", communityRow().toFloat().translated (0, -20).withHeight (16).withTrimmedLeft (110), Justification::centredLeft, 11.0f, DIM.withAlpha (0.7f));
+        {
+            auto br = bottomRight().toFloat();
+            print (g, "SAVE NEW SONG IN", br.withHeight (16).translated (0, -20), Justification::centredLeft, 11.0f, DIM);
+            print (g, songDir().getFullPathName(), Rectangle<float> (br.getX(), br.getY() + 32, br.getWidth(), 18), Justification::centredLeft, 10.5f, TEXT.withAlpha (0.75f));
+            print (g, "PROJECT NAME", Rectangle<float> (br.getX(), (float) nameEd.getY(), 104, (float) nameEd.getHeight()), Justification::centredLeft, 11.0f, DIM);
+        }
 
         /* RECENT */
         auto rt = rightArea().toFloat();
         g.setColour (LINE);
         g.drawVerticalLine ((int) rt.getX() - 16, rt.getY(), rt.getBottom());
-        print (g, "RECENT PROJECTS", rt.withHeight (18), Justification::centredLeft, 11.0f, DIM);
+        print (g, "PROJECTS", rt.withHeight (18), Justification::centredLeft, 11.0f, DIM);
         if (recent.isEmpty())
-            print (g, "Nothing saved yet. Your last five songs will be here.", rt.withTrimmedTop (30).withHeight (40), Justification::topLeft, 12.5f, DIM, 2);
+            print (g, "Your last five songs will be here.", rt.withTrimmedTop (30 + 52).withHeight (40), Justification::topLeft, 12.5f, DIM, 2);
         for (int i = 0; i < recent.size(); ++i)
         {
             auto r = recentRow (i).toFloat();
@@ -354,9 +402,9 @@ public:
             g.setColour (h ? GLOW : LINE);
             g.strokePath (chamfer (r.reduced (0.5f), 8), PathStrokeType (1.0f));
             const auto& file = recent.getReference (i);
-            print (g, file.getFileNameWithoutExtension().toUpperCase(), r.reduced (14, 6).withHeight (20), Justification::centredLeft, 14.0f, TEXT);
+            print (g, file.getFileNameWithoutExtension().toUpperCase(), r.reduced (14, 4).withHeight (20), Justification::centredLeft, 13.5f, TEXT);
             print (g, file.getLastModificationTime().formatted ("%d.%m.%Y  %H:%M") + "   " + file.getParentDirectory().getFileName(),
-                   r.reduced (14, 6).withTrimmedTop (22), Justification::centredLeft, 10.5f, DIM);
+                   r.reduced (14, 4).withTrimmedTop (20), Justification::centredLeft, 10.0f, DIM);
         }
     }
 
@@ -364,8 +412,18 @@ public:
     {
         auto lv = levelRow();
         start.setBounds (lv.removeFromRight (200));
-        auto rt = rightArea();
-        openBtn.setBounds (rt.removeFromBottom (40).withWidth (jmin (220, rt.getWidth())));
+        auto cm = communityRow();
+        const int cw = (cm.getWidth() - 16) / 3;
+        for (auto& b : community) { b.setBounds (cm.removeFromLeft (cw)); cm.removeFromLeft (8); }
+        auto rt = bottomRight();
+        auto btns = rt.removeFromBottom (36);
+        const int bw = (btns.getWidth() - 8) / 2;
+        openBtn.setBounds (btns.removeFromLeft (bw)); btns.removeFromLeft (8); quitBtn.setBounds (btns);
+        rt.removeFromBottom (12);
+        nameEd.setBounds (rt.removeFromBottom (32).withTrimmedLeft (110));
+        rt.removeFromBottom (24);
+        auto loc = rt.removeFromBottom (30);
+        locDefault.setBounds (loc.removeFromLeft ((loc.getWidth() - 8) / 2)); loc.removeFromLeft (8); locOther.setBounds (loc);
     }
 
     void mouseMove (const MouseEvent& e) override
@@ -389,28 +447,46 @@ public:
 
 private:
     MainView& main;
-    CapButton start { "START", 510 }, openBtn { "OPEN ANOTHER SONG ...", 511 };
+    CapButton start { "START", 510 }, openBtn { "OPEN ANOTHER ...", 511 }, quitBtn { "CLOSE D4WN", 512 };
+    CapButton locDefault { "DEFAULT FOLDER", 513 }, locOther { "OTHER FOLDER ...", 514 };
+    CapButton community[3] { { "", 515 }, { "", 516 }, { "", 517 } };
+    TextEditor nameEd;
+    File otherDir;
+    bool useDefault = true;
+    Rectangle<int> communityRow() const { return leftArea().removeFromBottom (36); }
+    Rectangle<int> bottomRight() const { return rightArea().removeFromBottom (36 + 12 + 32 + 24 + 30); }
+    File songDir() const { return useDefault || ! otherDir.isDirectory() ? Session::songsFolder() : otherDir; }
+    /* a new song is saved right away in its own folder under the name given */
+    void place()
+    {
+        auto name = File::createLegalFileName (nameEd.getText().trim());
+        if (name.isEmpty()) name = "Song " + Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M");
+        auto dir = songDir().getChildFile (name);
+        dir.createDirectory();
+        main.session.saveTo (dir.getChildFile (name + ".d4wn"));
+    }
     std::unique_ptr<FileChooser> chooser;
     Array<File> recent;
     int chosen = 0, hover = -1;
     bool pro = false;
 
     static int flagOf (int i) { const int f[] = { Session::beats, Session::synths, Session::voice, Session::guitar, Session::hardware }; return f[i]; }
-    Rectangle<int> cardArea() const { return getLocalBounds().withSizeKeepingCentre (jmin (1180, getWidth() - 40), jmin (640, getHeight() - 40)); }
+    Rectangle<int> cardArea() const { return getLocalBounds().withSizeKeepingCentre (jmin (1180, getWidth() - 40), jmin (720, getHeight() - 40)); }
     Rectangle<int> inner() const { return cardArea().reduced (32, 26); }
-    Rectangle<int> emptyArea() const { return inner().withHeight (58); }
-    Rectangle<int> body() const { return inner().withTrimmedTop (58 + 26); }
+    Rectangle<int> emptyArea() const { return rightArea().withTrimmedTop (28).withHeight (46); }   /* EMPTY: the first entry under PROJECTS, like Cubase */
+    Rectangle<int> body() const { return inner().withTrimmedTop (90); }
     Rectangle<int> leftArea() const { auto b = body(); return b.withWidth ((int) (b.getWidth() * 0.58f)); }
     Rectangle<int> rightArea() const { auto b = body(); return b.withTrimmedLeft ((int) (b.getWidth() * 0.58f) + 32); }
     Rectangle<int> tileArea (int i) const
     {
-        auto a = leftArea().withTrimmedTop (28).withTrimmedBottom (40 + 18);
-        const int w = (a.getWidth() - 12) / 2, h = (a.getHeight() - 12) / 2;
+        auto a = leftArea().withTrimmedTop (28);
+        const int w = (a.getWidth() - 12) / 2, h = tileH();   /* compact tiles: room for COMMUNITY below */
         return { a.getX() + (i % 2) * (w + 12), a.getY() + (i / 2) * (h + 12), w, h };
     }
-    Rectangle<int> levelRow() const { return leftArea().removeFromBottom (40); }
+    int tileH() const { return jlimit (90, 150, (leftArea().getHeight() - 28 - 12 - 18 - 40 - 34 - 20 - 36) / 2); }
+    Rectangle<int> levelRow() const { return leftArea().withTrimmedTop (28 + 2 * tileH() + 12 + 18).withHeight (40); }
     Rectangle<int> levelBtn (int i) const { auto r = levelRow(); return { r.getX() + i * 128, r.getY(), 120, r.getHeight() }; }
-    Rectangle<int> recentRow (int i) const { return rightArea().withTrimmedTop (28 + i * 62).withHeight (54); }
+    Rectangle<int> recentRow (int i) const { return rightArea().withTrimmedTop (28 + (i + 1) * 52).withHeight (46); }
 
     void tile (Graphics& g, int i)
     {
@@ -428,10 +504,11 @@ private:
         g.fillPath (chamfer (r, 12));
         g.setColour (on ? col : LINE_HI);
         g.strokePath (chamfer (r.reduced (0.5f), 12), PathStrokeType (on ? 2.0f : 1.0f));
-        const float isz = jmin (r.getHeight() * 0.5f, 64.0f);
-        glyph (g, i, Rectangle<float> (r.getX() + 18, r.getY() + 18, isz, isz), on ? col : DIM);
-        print (g, titles[i], Rectangle<float> (r.getX() + 18, r.getY() + 24 + isz, r.getWidth() - 36, 22), Justification::centredLeft, 15.0f, on ? TEXT : TEXT.withAlpha (0.8f));
-        print (g, subs[i], Rectangle<float> (r.getX() + 18, r.getY() + 48 + isz, r.getWidth() - 36, r.getHeight() - 56 - isz), Justification::topLeft, 11.5f, DIM, 3);
+        const float isz = jmin (r.getHeight() - 36.0f, 52.0f);
+        glyph (g, i, Rectangle<float> (r.getX() + 16, r.getCentreY() - isz * 0.5f, isz, isz), on ? col : DIM);
+        auto txt = r.withTrimmedLeft (isz + 32).withTrimmedRight (10).withSizeKeepingCentre (r.getWidth() - isz - 42, 60.0f);
+        print (g, titles[i], txt.withHeight (22), Justification::centredLeft, 14.5f, on ? TEXT : TEXT.withAlpha (0.8f));
+        print (g, subs[i], txt.withTrimmedTop (24), Justification::topLeft, 11.0f, DIM, 3);
         if (on) { g.setColour (col); g.fillRect (r.getRight() - 32, r.getY() + 18, 14.0f, 3.0f); }
     }
 
@@ -485,6 +562,7 @@ private:
     {
         if (chosen == 0) return;
         main.session.setupSong (chosen, pro ? Session::Mode::pro : Session::Mode::beginner);
+        place();
         main.applyMode();
         main.setView ((chosen & Session::beats) ? 0 : (chosen & Session::hardware) ? 3 : 1);
         close();
@@ -493,6 +571,7 @@ private:
     void empty()
     {
         main.session.setupSong (Session::emptySong, pro ? Session::Mode::pro : Session::Mode::beginner);
+        place();
         main.applyMode();
         main.setView (1);
         close();

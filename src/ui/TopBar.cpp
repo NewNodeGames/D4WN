@@ -5,7 +5,7 @@
 
 TopBar::TopBar (Session& se) : s (se)
 {
-    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click, &autoW, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
         addAndMakeVisible (b);
 
     play.icon = CapButton::play; play.text = {};
@@ -35,6 +35,17 @@ TopBar::TopBar (Session& se) : s (se)
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (click));
     };
     click.setTooltip ("CLICK: the metronome (C). Right-click: count-in, only while recording, volume");
+    /* AUTO: while it is lit and the song plays, every knob you turn is written as automation */
+    autoW.textHeight = 10.0f;
+    autoW.light = Colour (0xffff5a4a);
+    autoW.isOn = [this] { return s.edit->getAutomationRecordManager().isWritingAutomation(); };
+    autoW.onClick = [this] {
+        auto& arm = s.edit->getAutomationRecordManager();
+        arm.setWritingAutomation (! arm.isWritingAutomation());
+        s.say (arm.isWritingAutomation() ? "AUTO on: play and turn a knob - it is written as automation (the lane opens under its track)"
+                                         : "AUTO off: the automation plays back, knobs don't write");
+    };
+    autoW.setTooltip ("AUTO: write automation - play, turn any knob, it is recorded. Stop: the lane shows under the track, edit it with the pencil");
     play.isOn = [this] { return s.edit->getTransport().isPlaying(); };
     play.onClick = [this] { s.togglePlay(); };
     stop.onClick = [this] { s.stop(); };
@@ -186,7 +197,7 @@ void TopBar::resized()
     r.removeFromLeft (compactLogo ? 52 : 160);
     r.removeFromLeft (8);
     const int tw = getWidth() < 1300 ? 42 : 50;
-    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click, &autoW })
     {
         if (! b->isVisible()) continue;
         b->setBounds (r.removeFromLeft (tw));

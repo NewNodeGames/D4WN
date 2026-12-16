@@ -60,7 +60,7 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
 private:
     Session& s;
-    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 };
+    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 };
     Array<double> taps;
 public:
     void tap();
@@ -182,6 +182,12 @@ private:
     te::AutomatableParameter* autoParam (te::AudioTrack&) const;
     void autoMenu (te::AudioTrack&);
     int autoRow = -1, autoPoint = -1;
+    int penRow = -1; double drawLast = 0;             /* the pencil drawing a curve in a lane */
+    void drawAuto (int row, Point<float> p, bool first);
+    /* after AUTO wrote while playing: the lane of what was written opens under its track */
+    bool autoWasPlaying = false;
+    std::map<te::AutomatableParameter*, int> autoBefore;
+    void watchAutomation();
     int autoAt (int row, Point<float>) const;
     Rectangle<int> addButton() const;
     float beatToX (double b) const { return (float) headerW + (float) (b - scrollBeats) * pxPerBeat; }
@@ -277,6 +283,7 @@ private:
     {
         auto b = s.beatsNow();
         if (noteUntil != 0 && Time::getMillisecondCounter() > noteUntil) { noteUntil = 0; repaint(); }
+        watchAutomation();
         if (b == shownBeat) return;
         shownBeat = b;
         /* FOLLOW (off unless switched on): the view turns the page when the playhead leaves it */

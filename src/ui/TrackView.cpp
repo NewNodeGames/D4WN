@@ -191,6 +191,65 @@ void Arrange::autoMenu (te::AudioTrack& t)
     m.showMenuAsync ({});
 }
 
+/* the pencil in a lane: a freehand curve - the points in the way are replaced by the stroke */
+void Arrange::drawAuto (int row, Point<float> p, bool first)
+{
+    auto* t = s.tracks()[row];
+    auto* a = t != nullptr ? autoParam (*t) : nullptr;
+    if (a == nullptr) return;
+    auto* um = &s.edit->getUndoManager();
+    auto& ts = s.edit->tempoSequence;
+    auto in = laneOf (row).toFloat().reduced (0, 5);
+    const double b = jmax (0.0, std::round (xToBeat (p.x) * 16.0) / 16.0);   /* a point every 64th at most */
+    const float v = a->valueRange.convertFrom0to1 (jlimit (0.0f, 1.0f, (in.getBottom() - p.y) / in.getHeight()));
+    auto& c = a->getCurve();
+    const double lo = first ? b : jmin (drawLast, b), hi = first ? b : jmax (drawLast, b);
+    for (int i = c.getNumPoints(); --i >= 0;)
+    {
+        const double pb = ts.toBeats (c.getPointTime (i)).inBeats();
+        if (pb >= lo - 1.0e-6 && pb <= hi + 1.0e-6) c.removePoint (i, um);
+    }
+    c.addPoint (ts.toTime (te::BeatPosition::fromBeats (b)), v, 0.0f, um);
+    drawLast = b;
+    s.say (a->getParameterName().toUpperCase() + "  " + a->valueToString (v));
+    repaint();
+}
+
+void Arrange::watchAutomation()
+{
+    auto& tr = s.edit->getTransport();
+    const bool writing = s.edit->getAutomationRecordManager().isWritingAutomation();
+    const bool playing = tr.isPlaying();
+    auto count = [this] {
+        std::map<te::AutomatableParameter*, int> m;
+        for (auto* t : s.tracks())
+            for (auto* p : t->pluginList.getPlugins())
+                for (auto* a : p->getAutomatableParameters()) m[a] = a->getCurve().getNumPoints();
+        return m;
+    };
+    if (playing && ! autoWasPlaying && writing) autoBefore = count();
+    if (! playing && autoWasPlaying && ! autoBefore.empty())
+    {
+        /* what was written: its lane opens under its track, showing that knob */
+        const auto now = count();
+        for (auto* t : s.tracks())
+            for (auto* p : t->pluginList.getPlugins())
+                for (auto* a : p->getAutomatableParameters())
+                {
+                    auto it = now.find (a); auto was = autoBefore.find (a);
+                    if (it != now.end() && it->second > (was != autoBefore.end() ? was->second : 0))
+                    {
+                        t->state.setProperty ("d4wnAuto", true, nullptr);
+                        t->state.setProperty ("d4wnAutoPlug", p->itemID.toString(), nullptr);
+                        t->state.setProperty ("d4wnAutoParam", a->paramID, nullptr);
+                    }
+                }
+        autoBefore.clear();
+        repaint();
+    }
+    autoWasPlaying = playing;
+}
+
 /* the automation point near the mouse in a lane, or -1 */
 int Arrange::autoAt (int row, Point<float> p) const
 {
@@ -741,7 +800,7 @@ void Arrange::mouseDown (const MouseEvent& e)
     grabClips.clear();
     if (compact && snapChip().contains (e.position)) { s.setSnap (! s.snapOn()); repaint(); return; }
     if (compact && gridChip().contains (e.position)) { gridMenu(); return; }
-    autoRow = autoPoint = -1;
+    autoRow = autoPoint = penRow = -1;
     if (row >= 0 && row < ts.size() && ! compact)
     {
         auto* t = ts[row];
@@ -751,6 +810,7 @@ void Arrange::mouseDown (const MouseEvent& e)
             if (e.x < headerW) { autoMenu (*t); return; }
             auto* a = autoParam (*t);
             if (a == nullptr) return;
+            if (tool == draw && ! e.mods.isPopupMenu() && ! e.mods.isAltDown()) { penRow = row; drawAuto (row, e.position, true); return; }   /* the pencil: draw a curve */
             const int pt = autoAt (row, e.position);
             auto* um = &s.edit->getUndoManager();
             if (e.mods.isPopupMenu() || e.mods.isAltDown()) { if (pt >= 0) a->getCurve().removePoint (pt, um); else if (e.mods.isPopupMenu()) autoMenu (*t); repaint(); return; }
@@ -1153,6 +1213,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
         }
         return;
     }
+    if (penRow >= 0) { drawAuto (penRow, e.position, false); return; }
     if (autoRow >= 0 && autoPoint >= 0)
     {
         if (auto* t = s.tracks()[autoRow])
@@ -1328,7 +1389,7 @@ void Arrange::mouseUp (const MouseEvent& e)
         setMouseCursor (MouseCursor::NormalCursor);
     }
     headerDrag = headerDropAt = -1;
-    autoRow = autoPoint = -1;
+    autoRow = autoPoint = penRow = -1;
     /* audio clips that now overlap crossfade by themselves (Cubase) */
     if (grab == Grab::clips)
         for (auto& [c, b] : dragStarts)
