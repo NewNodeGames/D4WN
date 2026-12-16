@@ -342,7 +342,7 @@ void ChannelRack::paint (Graphics& g)
         auto nr = nameRect (ch);
         cap (g, nr, hit ? 0.55f : 0.0f, (uint32) (300 + ch));
         print (g, chans[ch]->name.get().isNotEmpty() ? chans[ch]->name.get() : drumName (ch), nr.reduced (10, 0),
-               Justification::centredLeft, 12.5f, hit ? Colour (0xff0b1215) : TEXT);
+               Justification::centredLeft, 12.5f, hit ? theme::dark (0xff0b1215) : TEXT);
 
         for (int st = 0; st < nSteps; ++st)
         {
@@ -367,7 +367,7 @@ void ChannelRack::paint (Graphics& g)
                     const float chance = p.getProbability (ch, st);
                     if (chance < 0.995f)
                     {
-                        g.setColour (Colour (0xff050607));
+                        g.setColour (theme::dark (0xff050607));
                         g.setFont (mono (9.0f));
                         g.drawText (String ((int) std::round (chance * 100)), r.reduced (2, 1), Justification::topLeft);
                     }
@@ -396,7 +396,7 @@ void ChannelRack::paint (Graphics& g)
             else
             {
                 /* the lane: a bar per step, the value as its height */
-                g.setColour (Colour (0xff08090b));
+                g.setColour (theme::dark (0xff08090b));
                 g.fillPath (chamfer (r, 5));
                 g.setColour (LINE_HI);
                 g.strokePath (chamfer (r.reduced (0.5f), 5), PathStrokeType (1.0f));
@@ -436,7 +436,7 @@ void ChannelRack::paintPanel (Graphics& g)
     using namespace theme;
     auto a = panelArea();
     if (a.isEmpty()) return;
-    g.setColour (Colour (0xff0d0f12));
+    g.setColour (theme::dark (0xff0d0f12));
     g.fillRect (a);
     g.setColour (LINE);
     g.drawVerticalLine (a.getX(), 0, (float) getHeight());

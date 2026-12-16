@@ -118,7 +118,7 @@ public:
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat().reduced (3);
-        g.setColour (Colour (0xff121418));
+        g.setColour (theme::dark (0xff121418));
         g.fillRoundedRectangle (r, 8);
         g.setColour (Colour (0x22ffffff));
         g.drawRoundedRectangle (r, 8, 1);
@@ -126,7 +126,7 @@ public:
         print (g, kindName (*m), head, Justification::centredLeft, 13.0f, TEXT);
         /* the live value: a bar that moves with the modulator */
         auto meter = head.removeFromRight (80).reduced (0, 10);
-        g.setColour (Colour (0xff050607)); g.fillRoundedRectangle (meter, 3);
+        g.setColour (theme::dark (0xff050607)); g.fillRoundedRectangle (meter, 3);
         g.setColour (GLOW); g.fillRoundedRectangle (meter.withWidth (meter.getWidth() * jlimit (0.0f, 1.0f, shown)), 3);
         for (int i = 0; i < names.size(); ++i)
             print (g, names[i], knobs[i]->getBounds().toFloat().translated (0, knobs[i]->getHeight() - 4.0f).withHeight (14), Justification::centred, 9.5f, DIM);
@@ -141,7 +141,7 @@ public:
             for (int i = 0; i < n; ++i)
             {
                 auto cell = Rectangle<float> (area.getX() + area.getWidth() * (float) i / (float) n, area.getY(), area.getWidth() / (float) n - 1, area.getHeight());
-                g.setColour (Colour (0xff050607)); g.fillRect (cell);
+                g.setColour (theme::dark (0xff050607)); g.fillRect (cell);
                 const float v = st->getStep (i);
                 g.setColour (GLOW.withAlpha (0.8f)); g.fillRect (cell.withTop (cell.getBottom() - cell.getHeight() * jlimit (0.0f, 1.0f, (v + 1.0f) * 0.5f)));
             }
@@ -292,7 +292,7 @@ void ModView::rebuild()
 
 void ModView::paint (Graphics& g)
 {
-    g.fillAll (Colour (0xff0b0c0f));
+    g.fillAll (theme::dark (0xff0b0c0f));
     auto* t = s.selectedTrack();
     print (g, "MOD  -  " + (t != nullptr ? t->getName().toUpperCase() : String ("pick a track")), getLocalBounds().toFloat().reduced (12, 0).withHeight (34),
            Justification::centredLeft, 12.0f, TEXT);

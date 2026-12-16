@@ -8,15 +8,19 @@
 
 namespace theme
 {
-    const Colour BG       { 0xff05080c };   /* the room: night, never grey */
-    const Colour COAT     { 0xff0b1015 };   /* panels */
-    const Colour COAT_HI  { 0xff111820 };
-    const Colour WELL     { 0xff070a0e };   /* recessed: lanes, grids, displays */
-    const Colour WELL_HI  { 0xff0b1015 };
-    const Colour LINE     { 0xff18222b };   /* hairlines */
-    const Colour LINE_HI  { 0xff243039 };
+    /* GRAPHITE look (SETUP): every dark surface lifted to a neutral graphite, the lights stay. Read once at start. */
+    bool graphite();
+    void setGraphite (bool);
+    Colour dark (uint32 argb);
+    inline const Colour BG       { dark (0xff05080c) };   /* the room: night, never grey */
+    inline const Colour COAT     { dark (0xff0b1015) };   /* panels */
+    inline const Colour COAT_HI  { dark (0xff111820) };
+    inline const Colour WELL     { dark (0xff070a0e) };   /* recessed: lanes, grids, displays */
+    inline const Colour WELL_HI  { dark (0xff0b1015) };
+    inline const Colour LINE     { dark (0xff18222b) };   /* hairlines */
+    inline const Colour LINE_HI  { dark (0xff243039) };
     const Colour TEXT     { 0xffe9eef0 };
-    const Colour DIM      { 0xff6f7882 };
+    inline const Colour DIM { graphite() ? Colour (0xff8a9096) : Colour (0xff6f7882) };
     const Colour GLOW     { 0xff00d4ff };   /* the one light colour */
     const Colour REC      { 0xffff3b4e };
     const Colour WARN     { 0xffffb020 };

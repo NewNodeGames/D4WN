@@ -133,6 +133,7 @@ TopBar::TopBar (Session& se) : s (se)
         m.addItem ("LEARN: plugin knob to controller knob (L)", [this] { s.startKnobLearn(); });
         m.addItem ("Forget the learned knobs of this track", [this] { s.forgetLearnedKnobs(); });
         m.addItem ("Plugins open inside D4WN (not in their own window)", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
+        m.addItem ("Look: GRAPHITE - lighter, neutral grey (after a restart)", true, theme::graphite(), [this] { theme::setGraphite (! theme::graphite()); s.say (String ("Look: ") + (theme::graphite() ? "NIGHT" : "GRAPHITE") + " after a restart"); });
         m.addItem ("Hologram in the inspector (needs a restart to switch)", true, Hologram::enabled(), [this] { Hologram::setEnabled (! Hologram::enabled()); s.say ("Hologram " + String (Hologram::enabled() ? "off" : "on") + " after a restart"); });
         m.addSeparator();
         PopupMenu ins;
@@ -230,7 +231,7 @@ void TopBar::paint (Graphics& g)
 
     /* the display behind glass: position and tempo */
     theme::well (g, display.expanded (3));
-    g.setColour (Colour (0xff050708));
+    g.setColour (theme::dark (0xff050708));
     g.fillRoundedRectangle (display, 3);
     const double beats = s.beatsNow();
     const int bar = (int) std::floor (beats / 4) + 1, bt = (int) std::floor (std::fmod (beats, 4.0)) + 1;

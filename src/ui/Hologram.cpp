@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Hologram.h"
 #include "BinaryData.h"
+#include "Theme.h"
 
 static File holoFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("hologram.txt"); }
 bool Hologram::enabled() { static int on = holoFile().loadFileAsString().trim() == "0" ? 0 : 1; return on != 0; }
@@ -86,14 +87,14 @@ void Hologram::paint (Graphics& g)
         Graphics::ScopedSaveState ss (g);
         auto band = dest.withY (dest.getY() + dest.getHeight() * glitchY).withHeight (dest.getHeight() * glitchH);
         g.reduceClipRegion (band.toNearestInt());
-        g.setColour (Colour (0xff0d0f12));
+        g.setColour (theme::dark (0xff0d0f12));
         g.fillRect (band);
         g.setOpacity (alpha * 1.3f);
         g.drawImage (img, dest.translated (glitchDx, 0), RectanglePlacement::stretchToFit);
     }
     /* she melts into the panel at the top and bottom edge */
     g.setOpacity (1.0f);
-    const Colour bgc (0xff0d0f12);
+    const Colour bgc = theme::dark (0xff0d0f12);
     g.setGradientFill (ColourGradient (bgc, 0, 0, bgc.withAlpha (0.0f), 0, 34, false));
     g.fillRect (0, 0, getWidth(), 34);
     g.setGradientFill (ColourGradient (bgc.withAlpha (0.0f), 0, (float) getHeight() - 60, bgc, 0, (float) getHeight(), false));
@@ -101,7 +102,7 @@ void Hologram::paint (Graphics& g)
     /* scanlines that run down slowly, only over the figure */
     g.setOpacity (1.0f);
     const float off = std::fmod (t * 12.0f, 4.0f);
-    g.setColour (Colour (0xff0d0f12).withAlpha (0.35f));
+    g.setColour (theme::dark (0xff0d0f12).withAlpha (0.35f));
     for (float yy = dest.getY() + off; yy < dest.getBottom(); yy += 4.0f)
         g.fillRect (dest.getX(), yy, dest.getWidth(), 1.0f);
 }

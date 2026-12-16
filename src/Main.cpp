@@ -80,7 +80,7 @@ public:
             {
                 Graphics g (img);
                 auto r = Rectangle<float> (0, 0, (float) n, (float) n).reduced (n * 0.06f);
-                g.setGradientFill (ColourGradient (Colour (0xff1c2026), r.getX(), r.getY(), Colour (0xff07080a), r.getX(), r.getBottom(), false));
+                g.setGradientFill (ColourGradient (theme::dark (0xff1c2026), r.getX(), r.getY(), theme::dark (0xff07080a), r.getX(), r.getBottom(), false));
                 g.fillRoundedRectangle (r, n * 0.2f);
                 g.setColour (Colour (0x22ffffff));
                 g.drawRoundedRectangle (r.reduced (2), n * 0.2f, 4.0f);
@@ -99,7 +99,7 @@ public:
                                 "SUPERLOVA", "PIPAPO", "HERRIN", "BA-55", "SUEDPOL 1A", "HOLZWEG", "U-BOOT", "SAUNA", "DROHNE", "4OSC" };
             Image img (Image::RGB, 5 * 150 + 10, 4 * 128 + 10, true);
             Graphics g (img);
-            g.fillAll (Colour (0xff0c0d10));
+            g.fillAll (theme::dark (0xff0c0d10));
             for (int i = 0; i < names.size(); ++i)
                 icons::draw (g, Rectangle<float> (10.0f + (float) (i % 5) * 150, 10.0f + (float) (i / 5) * 128, 140, 118), names[i], i < 6, i == 2);
             File (args[1]).deleteFile();

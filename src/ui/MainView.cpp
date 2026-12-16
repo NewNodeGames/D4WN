@@ -32,7 +32,7 @@ struct BootCurtain : Component, Timer
     {
         const double t = Time::getMillisecondCounterHiRes() - start;
         const float fade = (float) jlimit (0.0, 1.0, 1.0 - (t - 1000.0) / 650.0);
-        g.fillAll (Colour (0xff030405).withAlpha (fade));
+        g.fillAll (theme::dark (0xff030405).withAlpha (fade));
         if (fade <= 0.0f) return;
         auto r = getLocalBounds().toFloat().withSizeKeepingCentre (560.0f, 240.0f);
         g.setFont (theme::mono (17.0f));
@@ -316,7 +316,7 @@ public:
             auto r = levelBtn (i).toFloat();
             const bool on = (i == 1) == pro;
             cap (g, r, on ? 0.85f : 0.0f, (uint32) (520 + i));
-            print (g, i == 0 ? "BEGINNER  -  just the essentials" : "PRO  -  everything", r.reduced (10, 0), Justification::centred, 13.0f, on ? Colour (0xff050607) : TEXT);
+            print (g, i == 0 ? "BEGINNER  -  just the essentials" : "PRO  -  everything", r.reduced (10, 0), Justification::centred, 13.0f, on ? theme::dark (0xff050607) : TEXT);
         }
     }
 
@@ -363,7 +363,7 @@ private:
         auto r = tileArea (i).toFloat();
         const bool on = (chosen & flagOf (i)) != 0;
         const Colour col = trackColour (i == 0 ? 1 : i == 1 ? 0 : i + 1);
-        g.setColour (on ? col.withAlpha (0.14f) : Colour (0xff0b0c0f));
+        g.setColour (on ? col.withAlpha (0.14f) : theme::dark (0xff0b0c0f));
         g.fillPath (chamfer (r, 12));
         g.setColour (on ? col : LINE_HI);
         g.strokePath (chamfer (r.reduced (0.5f), 12), PathStrokeType (on ? 2.0f : 1.0f));
@@ -936,7 +936,7 @@ void MainView::HelpLine::timerCallback()
 
 void MainView::HelpLine::paint (Graphics& g)
 {
-    g.fillAll (Colour (0xff0b0c0f));
+    g.fillAll (theme::dark (0xff0b0c0f));
     g.setColour (theme::LINE);
     g.drawHorizontalLine (0, 0, (float) getWidth());
     g.setColour (theme::GLOW);

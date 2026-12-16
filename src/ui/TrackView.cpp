@@ -360,7 +360,7 @@ void Arrange::paint (Graphics& g)
         {
             if (laneH (i) == 0) continue;
             auto lr = laneOf (i).withTrimmedLeft (headerW);
-            g.setColour (Colour (0xff0a0b0d));
+            g.setColour (theme::dark (0xff0a0b0d));
             g.fillRect (lr);
             g.setColour (Colour (0x30000000));
             g.drawHorizontalLine (lr.getBottom() - 1, (float) headerW, (float) getWidth());
@@ -401,7 +401,7 @@ void Arrange::paint (Graphics& g)
         {
             auto a = takeArea (i);
             if (a.isEmpty()) continue;
-            g.setColour (Colour (0xff08090b)); g.fillRect (a);
+            g.setColour (theme::dark (0xff08090b)); g.fillRect (a);
             const Colour tc = s.colourOf (*ts[i]);
             auto lanes = takeLanes (i);
             for (size_t l = 0; l < lanes.size(); ++l)
@@ -411,9 +411,9 @@ void Arrange::paint (Graphics& g)
                     const float x0 = beatToX (beatOf (*s.edit, range.getStart())), x1 = beatToX (beatOf (*s.edit, range.getEnd()));
                     auto r = Rectangle<float> (x0, (float) a.getY() + 2.0f + (float) l * takeRowH, jmax (3.0f, x1 - x0), (float) takeRowH - 4.0f);
                     const bool plays = ! c->isMuted();
-                    g.setColour (plays ? tc.withAlpha (0.85f) : Colour (0xff2a2d33)); g.fillRect (r);
+                    g.setColour (plays ? tc.withAlpha (0.85f) : theme::dark (0xff2a2d33)); g.fillRect (r);
                     g.setColour (plays ? Colours::white : tc.withAlpha (0.35f)); g.drawRect (r, 1.0f);
-                    print (g, c->getName(), r.reduced (4, 0), Justification::centredLeft, 10.0f, plays ? Colour (0xff050607) : DIM);
+                    print (g, c->getName(), r.reduced (4, 0), Justification::centredLeft, 10.0f, plays ? theme::dark (0xff050607) : DIM);
                 }
             if (lanes.size() <= 1)
                 print (g, "TAKES: record over this part again (or overlap clips) - each take gets a lane here, click one to use it", a.toFloat().reduced (10, 0), Justification::centredLeft, 10.5f, DIM);
@@ -422,7 +422,7 @@ void Arrange::paint (Graphics& g)
 
     /* the ruler */
     auto ruler = getLocalBounds().withTrimmedLeft (headerW).withHeight (timeH);
-    coat (g, ruler, window, 17, Colour (0xff1d2025));
+    coat (g, ruler, window, 17, theme::dark (0xff1d2025));
     auto& tr = s.edit->getTransport();
     /* the loop: a bar in the ruler with handles (bright when on, dim when off), and a tint over the lanes */
     {
@@ -462,7 +462,7 @@ void Arrange::paint (Graphics& g)
     /* the arranger lane: the song's sections */
     {
         auto lane = getLocalBounds().withTrimmedLeft (headerW).withTop (timeH).withHeight (arrH);
-        g.setColour (Colour (0xff0b0c0f));
+        g.setColour (theme::dark (0xff0b0c0f));
         g.fillRect (lane);
         Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (lane);
@@ -473,7 +473,7 @@ void Arrange::paint (Graphics& g)
             g.fillRoundedRectangle (r, 3);
             g.setColour (Colour (0x55000000));   /* grips: the edges can be dragged */
             g.fillRect (r.withWidth (3.0f).reduced (0, 4)); g.fillRect (r.withLeft (r.getRight() - 3.0f).reduced (0, 4));
-            print (g, sec->getName(), r.reduced (6, 0), Justification::centredLeft, 10.5f, Colour (0xff050607));
+            print (g, sec->getName(), r.reduced (6, 0), Justification::centredLeft, 10.5f, theme::dark (0xff050607));
         }
         if (s.sections().isEmpty())
             print (g, "double-click: add a section (INTRO, VERSE, DROP ...)  |  drag it: move, its edges: length", lane.toFloat().reduced (8, 0), Justification::centredLeft, 10.5f, DIM);
@@ -482,14 +482,14 @@ void Arrange::paint (Graphics& g)
     /* the chord lane */
     {
         auto lane = getLocalBounds().withTrimmedLeft (headerW).withTop (chordY).withHeight (rulerH - chordY);
-        g.setColour (Colour (0xff090a0c));
+        g.setColour (theme::dark (0xff090a0c));
         g.fillRect (lane);
         Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (lane);
         for (auto& c : s.chords())
         {
             auto r = chordRect (c).reduced (1, 2);
-            g.setColour (Colour (0xff1a1d22));
+            g.setColour (theme::dark (0xff1a1d22));
             g.fillRoundedRectangle (r, 3);
             g.setColour (GLOW.withAlpha (0.5f));
             g.fillRect (r.withWidth (2.0f));
@@ -547,7 +547,7 @@ void Arrange::paint (Graphics& g)
                 auto br = groupButton (*gr, b);
                 const bool on = b == 1 ? gr->isMuted (false) : gr->isSolo (false);
                 cap (g, br, on ? 1.0f : 0.0f, 0, b == 1 ? WARN : GLOW);
-                print (g, b == 1 ? "M" : "S", br, Justification::centred, 11.0f, on ? Colour (0xff050607) : (b == 1 ? WARN : GLOW));
+                print (g, b == 1 ? "M" : "S", br, Justification::centred, 11.0f, on ? theme::dark (0xff050607) : (b == 1 ? WARN : GLOW));
             }
             g.setColour (Colour (0x50000000)); g.drawHorizontalLine ((int) rr.getBottom() - 1, 0, (float) headerW);
         }
@@ -568,7 +568,7 @@ void Arrange::paint (Graphics& g)
             if (auto ta = takeArea (i); ! ta.isEmpty())
             {
                 auto hl = Rectangle<float> (12.0f, (float) ta.getY(), (float) headerW - 24.0f, (float) ta.getHeight());
-                g.setColour (Colour (0xff0b0c0f)); g.fillRect (hl.withX (0).withWidth ((float) headerW));
+                g.setColour (theme::dark (0xff0b0c0f)); g.fillRect (hl.withX (0).withWidth ((float) headerW));
                 for (int l = 0; l < (int) takeLanes (i).size(); ++l)
                     print (g, "TAKE " + String (l + 1), hl.withY ((float) ta.getY() + 2.0f + (float) l * takeRowH).withHeight ((float) takeRowH - 4.0f), Justification::centredLeft, 10.5f, DIM);
             }
@@ -588,12 +588,12 @@ void Arrange::paint (Graphics& g)
                 auto ac = autoChip (i);
                 const bool on = autoShown (*t);
                 cap (g, ac, on ? 0.85f : 0.0f, (uint32) (i * 7 + 5), tc);
-                print (g, "A", ac, Justification::centred, 11.0f, on ? Colour (0xff0b1215) : TEXT);
+                print (g, "A", ac, Justification::centred, 11.0f, on ? theme::dark (0xff0b1215) : TEXT);
                 if (on)
                     if (auto* a = autoParam (*t))
                     {
                         auto lh = laneOf (i).withWidth (headerW).toFloat();
-                        g.setColour (Colour (0xff101215)); g.fillRect (lh);
+                        g.setColour (theme::dark (0xff101215)); g.fillRect (lh);
                         g.setColour (tc.withAlpha (0.6f)); g.fillRect (lh.withWidth (3.0f));
                         print (g, "AUTOMATION", lh.withTrimmedLeft (12).withHeight (22).withY (lh.getY() + 6), Justification::centredLeft, 9.5f, DIM);
                         auto chip = lh.withTrimmedLeft (12).withTrimmedRight (12).withHeight (22).withY (lh.getY() + 28);
@@ -607,7 +607,7 @@ void Arrange::paint (Graphics& g)
             {
                 auto br = headerButton (i, b);
                 cap (g, br, states[b] ? 0.85f : 0.0f, (uint32) (i * 7 + b), b == 2 ? REC : b == 0 ? WARN : GLOW);
-                print (g, names[b], br, Justification::centred, 11.0f, states[b] ? Colour (0xff0b1215) : TEXT);
+                print (g, names[b], br, Justification::centred, 11.0f, states[b] ? theme::dark (0xff0b1215) : TEXT);
             }
         }
         auto add = addButton().toFloat();
@@ -657,7 +657,7 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
     g.fillRect (strip);
     g.setColour (selected ? Colours::white.withAlpha (0.9f) : col.withAlpha (0.75f));
     g.strokePath (shape, PathStrokeType (selected ? 1.5f : 1.0f));
-    print (g, c.getName(), r.withHeight (14).reduced (5, 0), Justification::centredLeft, 10.5f, Colour (0xff050607));
+    print (g, c.getName(), r.withHeight (14).reduced (5, 0), Justification::centredLeft, 10.5f, theme::dark (0xff050607));
     if (r.getWidth() > 30) dust (g, r.withTrimmedTop (15).reduced (2), seed, 0.6f);
 
     auto body = r.withTrimmedTop (15).reduced (3, 2);
@@ -1719,7 +1719,7 @@ void PianoRoll::paint (Graphics& g)
     auto a = area();
     auto* c = s.selectedClip();
 
-    coat (g, getLocalBounds().withHeight (headH), window, 27, Colour (0xff1d2025));
+    coat (g, getLocalBounds().withHeight (headH), window, 27, theme::dark (0xff1d2025));
     g.setColour (WELL);
     g.fillRect (a);
 
@@ -1742,7 +1742,7 @@ void PianoRoll::paint (Graphics& g)
             if (! shown (n)) continue;
             const int pc = ((n % 12) + 12) % 12;
             const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
-            g.setColour (black ? Colour (0xff121418) : WELL_HI);
+            g.setColour (black ? theme::dark (0xff121418) : WELL_HI);
             g.fillRect ((float) a.getX(), noteToY (n), (float) a.getWidth(), noteH);
             /* the scale's notes lit a little, the root a little more (FL Studio / Ableton style) */
             bool root = false;
@@ -1822,7 +1822,7 @@ void PianoRoll::paint (Graphics& g)
     /* the velocity lane: one bar per note, drag across to draw (FL Studio / Cubase) */
     {
         auto vl = velLane();
-        g.setColour (Colour (0xff0d0e11));
+        g.setColour (theme::dark (0xff0d0e11));
         g.fillRect (vl);
         g.setColour (Colour (0x22ffffff));
         g.drawHorizontalLine (vl.getY(), (float) vl.getX(), (float) vl.getRight());
@@ -1853,7 +1853,7 @@ void PianoRoll::paint (Graphics& g)
         const float y = noteToY (n);
         if (black)
         {
-            g.setColour (Colour (0xff1b1c1f));
+            g.setColour (theme::dark (0xff1b1c1f));
             g.fillRoundedRectangle (0.0f, y + 1, (float) keyW * 0.62f, noteH - 2, 2.0f);
         }
         else
@@ -2445,7 +2445,7 @@ struct RemoteTab : Component, private Timer
         for (int i = 0; i < 8; ++i)
         {
             auto cell = Rectangle<int> (r.getX() + (i % 4) * cw, r.getY() + (i / 4) * 48, cw - 8, 42).toFloat();
-            g.setColour (Colour (0xff15171b)); g.fillRoundedRectangle (cell, 5);
+            g.setColour (theme::dark (0xff15171b)); g.fillRoundedRectangle (cell, 5);
             const String learned = t != nullptr ? t->state.getProperty ("d4wnKnob" + String (i)).toString() : String();
             const int v = sf.knobValue[(size_t) i].load();
             g.setColour (GLOW.withAlpha (0.8f)); g.fillRect (cell.removeFromBottom (3).withWidth (cell.getWidth() * jlimit (0, 127, v) / 127.0f));
@@ -2637,7 +2637,7 @@ InstrumentZone::InstrumentZone (Session& se) : s (se)
     addAndMakeVisible (search);
     search.setTextToShowWhenEmpty ("Search", theme::DIM);
     search.setFont (theme::font (13.0f));
-    search.setColour (TextEditor::backgroundColourId, Colour (0xff0b0c0f));
+    search.setColour (TextEditor::backgroundColourId, theme::dark (0xff0b0c0f));
     search.setColour (TextEditor::outlineColourId, Colour (0x22ffffff));
     search.setColour (TextEditor::focusedOutlineColourId, theme::GLOW.withAlpha (0.6f));
     search.onTextChange = [this] { scrollY = 0; layoutTiles(); repaint(); };
@@ -2758,7 +2758,7 @@ void InstrumentZone::layoutTiles()
 
 void InstrumentZone::paint (Graphics& g)
 {
-    g.fillAll (Colour (0xff0c0d10));
+    g.fillAll (theme::dark (0xff0c0d10));
     g.setColour (Colour (0x14ffffff));
     g.drawVerticalLine (0, 0, (float) getHeight());
     static const char* tabNames[3] = { "INSTRUMENTS", "DRUM MACHINES", "EFFECTS" };
@@ -3208,20 +3208,20 @@ Rectangle<float> TrackView::Tools::item (int i) const
 void TrackView::Tools::paint (Graphics& g)
 {
     using namespace theme;
-    coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 19, Colour (0xff17191d));
+    coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 19, theme::dark (0xff17191d));
     g.setColour (Colour (0x40000000)); g.drawHorizontalLine (getHeight() - 1, 0, (float) getWidth());
     for (int t = 1; t <= 8; ++t)
     {
         auto r = toolRect (t);
         const bool on = arr.tool == t;
         cap (g, r, on ? 1.0f : 0.0f, 0, GLOW);
-        Arrange::toolIcon (g, t, r.reduced (8, 4).translated (-2, 0), on ? Colour (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
-        print (g, String (t), r.removeFromRight (10).removeFromBottom (12).translated (-2, 0), Justification::centred, 9.0f, on ? Colour (0xff050607) : DIM);
+        Arrange::toolIcon (g, t, r.reduced (8, 4).translated (-2, 0), on ? theme::dark (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
+        print (g, String (t), r.removeFromRight (10).removeFromBottom (12).translated (-2, 0), Justification::centred, 9.0f, on ? theme::dark (0xff050607) : DIM);
     }
     auto chip = [&] (Rectangle<float> r, const String& t, bool lit)
     {
         cap (g, r, lit ? 1.0f : 0.0f, 0, GLOW);
-        print (g, t, r, Justification::centred, 10.5f, lit ? Colour (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
+        print (g, t, r, Justification::centred, 10.5f, lit ? theme::dark (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
     };
     const bool on = s.snapOn();
     const double gb = s.gridBeats();

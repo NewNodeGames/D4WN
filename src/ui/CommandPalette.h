@@ -15,7 +15,7 @@ public:
         addAndMakeVisible (field);
         field.setFont (theme::font (17.0f));
         field.setTextToShowWhenEmpty ("Type: export, reverb, herzrasen, click, chords ...", theme::DIM);
-        field.setColour (TextEditor::backgroundColourId, Colour (0xff0b0c0f));
+        field.setColour (TextEditor::backgroundColourId, theme::dark (0xff0b0c0f));
         field.setColour (TextEditor::outlineColourId, theme::GLOW.withAlpha (0.5f));
         field.setColour (TextEditor::focusedOutlineColourId, theme::GLOW);
         field.addListener (this);
@@ -33,7 +33,7 @@ public:
     void paint (Graphics& g) override
     {
         g.fillAll (Colour (0x99000000));
-        g.setColour (Colour (0xff15171b));
+        g.setColour (theme::dark (0xff15171b));
         g.fillRoundedRectangle (box.toFloat(), 10.0f);
         g.setColour (theme::GLOW.withAlpha (0.35f));
         g.drawRoundedRectangle (box.toFloat().reduced (0.5f), 10.0f, 1.0f);

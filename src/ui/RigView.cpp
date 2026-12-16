@@ -107,7 +107,7 @@ void RigView::paint (Graphics& g)
     /* the library */
     auto left = getLocalBounds().removeFromLeft (libW);
     coat (g, left, window, 91);
-    g.setColour (Colour (0xff000000));
+    g.setColour (theme::dark (0xff000000));
     g.drawVerticalLine (libW - 1, 0, (float) getHeight());
     print (g, "LIBRARY  " + String (shownLib.size()), left.reduced (14, 12).removeFromTop (24).toFloat(), Justification::centredLeft, 13.0f, DIM);
     {
@@ -143,7 +143,7 @@ void RigView::paint (Graphics& g)
         auto c = clockChip (i);
         const bool on = s.isClockOut (outs[i]);
         cap (g, c, on ? 0.85f : 0.0f, (uint32) (700 + i));
-        print (g, outs[i], c.reduced (8, 0), Justification::centred, 11.0f, on ? Colour (0xff050607) : TEXT);
+        print (g, outs[i], c.reduced (8, 0), Justification::centred, 11.0f, on ? theme::dark (0xff050607) : TEXT);
     }
 
     /* the devices */
@@ -182,7 +182,7 @@ void RigView::paint (Graphics& g)
         for (int k = 0; k < 4; ++k)
         {
             auto r = field (i, k);
-            g.setColour (Colour (0xff06070a));
+            g.setColour (theme::dark (0xff06070a));
             g.fillRect (r);
             g.setColour (LINE);
             g.drawRect (r, 1.0f);

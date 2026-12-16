@@ -33,7 +33,7 @@ LiveView::LiveView (Session& se) : s (se)
     morph.setRange (0.0, 1.0);
     morph.setColour (Slider::thumbColourId, GLOW);
     morph.setColour (Slider::trackColourId, GLOW.withAlpha (0.4f));
-    morph.setColour (Slider::backgroundColourId, Colour (0xff15171b));
+    morph.setColour (Slider::backgroundColourId, theme::dark (0xff15171b));
     morph.onValueChange = [this] {
         auto a = sceneA >= 0 ? s.sceneMix (sceneA) : std::nullopt, b = sceneB >= 0 ? s.sceneMix (sceneB) : std::nullopt;
         if (a && b) s.applyMix (*a, *b, (float) morph.getValue());
@@ -180,7 +180,7 @@ void LiveView::paint (Graphics& g)
             auto* c = sl != nullptr ? sl->getClip() : nullptr;
             if (c == nullptr)
             {
-                g.setColour (Colour (0xff0b0c0f));
+                g.setColour (theme::dark (0xff0b0c0f));
                 g.fillPath (chamfer (r, 5));
                 g.setColour (LINE);
                 g.strokePath (chamfer (r.reduced (0.5f), 5), PathStrokeType (1.0f));
@@ -196,19 +196,19 @@ void LiveView::paint (Graphics& g)
             Path p;
             auto tri = r.withWidth (r.getHeight()).reduced (r.getHeight() * 0.3f);
             if (playing) p.addRectangle (tri.reduced (2)); else p.addTriangle (tri.getX(), tri.getY(), tri.getX(), tri.getBottom(), tri.getRight(), tri.getCentreY());
-            g.setColour (playing ? Colour (0xff050607) : TEXT);
+            g.setColour (playing ? theme::dark (0xff050607) : TEXT);
             g.fillPath (p);
-            print (g, c->getName(), r.withTrimmedLeft (r.getHeight()).reduced (2, 0), Justification::centredLeft, 11.5f, playing ? Colour (0xff050607) : TEXT);
+            print (g, c->getName(), r.withTrimmedLeft (r.getHeight()).reduced (2, 0), Justification::centredLeft, 11.5f, playing ? theme::dark (0xff050607) : TEXT);
             if (playing)
             {
                 const double len = jmax (0.001, c->getLengthInBeats().inBeats());
                 const double pos = std::fmod (s.beatsNow(), len);
-                g.setColour (Colour (0xff050607));
+                g.setColour (theme::dark (0xff050607));
                 g.fillRect (r.getX() + 4, r.getBottom() - 4, (float) jlimit (0.0, 1.0, pos / len) * (r.getWidth() - 8), 2.0f);
             }
         }
         auto st = stopCell (ti);
-        g.setColour (Colour (0xff0b0c0f));
+        g.setColour (theme::dark (0xff0b0c0f));
         g.fillPath (chamfer (st, 4));
         g.setColour (DIM);
         g.fillRect (Rectangle<float> (8, 8).withCentre (st.getCentre()));
@@ -257,7 +257,7 @@ void LiveView::paint (Graphics& g)
         {
             auto r = pad (i);
             const bool on = pf != nullptr && pf->fx.held[i].load();
-            g.setColour (on ? WARN.withAlpha (0.3f) : Colour (0xff121418));
+            g.setColour (on ? WARN.withAlpha (0.3f) : theme::dark (0xff121418));
             g.fillRoundedRectangle (r, 8);
             g.setColour (on ? WARN : Colour (0x22ffffff));
             g.drawRoundedRectangle (r.reduced (0.5f), 8, on ? 2.0f : 1.0f);

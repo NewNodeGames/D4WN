@@ -50,7 +50,7 @@ public:
                 g.drawVerticalLine ((int) x, r.getY(), r.getBottom());
                 auto hr = Rectangle<float> (jlimit (r.getX(), r.getRight() - 14.0f, x - 7), r.getY() + 2, 14, 14);
                 g.fillRoundedRectangle (hr, 3);
-                print (g, label, hr, Justification::centred, 9.0f, Colour (0xff050607));
+                print (g, label, hr, Justification::centred, 9.0f, theme::dark (0xff050607));
             }
             /* the fades as lines over the region */
             const float w = x1 - x0;
@@ -444,7 +444,7 @@ public:
         DialogWindow::LaunchOptions o;
         o.content.setOwned (new SliceDialog (s, f));
         o.dialogTitle = "SLICE " + f.getFileName().toUpperCase();
-        o.dialogBackgroundColour = Colour (0xff0d0f12);
+        o.dialogBackgroundColour = theme::dark (0xff0d0f12);
         o.escapeKeyTriggersCloseButton = true;
         o.useNativeTitleBar = true;
         o.resizable = true;
@@ -454,7 +454,7 @@ public:
     void paint (Graphics& g) override
     {
         using namespace theme;
-        g.fillAll (Colour (0xff0d0f12));
+        g.fillAll (theme::dark (0xff0d0f12));
         auto r = getLocalBounds().reduced (18).toFloat();
         print (g, "SLICER", r.withHeight (24), Justification::centredLeft, 18.0f);
         print (g, String ((int) wave.markers.size()) + " SLICES  |  " + String (seconds, 2) + " s  |  " + String (bars) + (bars == 1 ? " BAR" : " BARS"),

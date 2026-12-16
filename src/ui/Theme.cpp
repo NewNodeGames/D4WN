@@ -6,6 +6,19 @@
 
 namespace theme
 {
+static File lookFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("look.txt"); }
+bool graphite() { static const bool on = lookFile().loadFileAsString().trim() == "graphite"; return on; }
+void setGraphite (bool on) { lookFile().getParentDirectory().createDirectory(); lookFile().replaceWithText (on ? "graphite" : "night"); }
+Colour dark (uint32 argb)
+{
+    const Colour c (argb);
+    if (! graphite()) return c;
+    /* lift towards graphite #191919: take out the night blue, raise the floor, keep the steps between surfaces */
+    auto ch = [&] (uint8 v) { const float avg = (c.getRed() + c.getGreen() + c.getBlue()) / 3.0f;
+                              const float n = v + (avg - v) * 0.75f;
+                              return (uint8) jlimit (0, 255, roundToInt (22.0f + n * 0.75f)); };
+    return Colour (ch (c.getRed()), ch (c.getGreen()), ch (c.getBlue()), c.getAlpha());
+}
 namespace
 {
     struct Res
@@ -141,7 +154,7 @@ void cap (Graphics& g, Rectangle<float> r, float on, uint32 seed, Colour light)
     r = r.reduced (0.5f);
     if (on <= 0.0f)
     {
-        g.setColour (Colour (0xff0c0d10));
+        g.setColour (theme::dark (0xff0c0d10));
         g.fillRect (r);
         g.setColour (light.withAlpha (0.28f));
         g.drawRect (r, 1.0f);
@@ -221,20 +234,20 @@ void sun (Graphics& g, Rectangle<float> r)
 D4wnLook::D4wnLook()
 {
     using namespace theme;
-    setColour (PopupMenu::backgroundColourId, Colour (0xff1b1e22));
+    setColour (PopupMenu::backgroundColourId, theme::dark (0xff1b1e22));
     setColour (PopupMenu::textColourId, TEXT);
     setColour (PopupMenu::headerTextColourId, GLOW);
     setColour (PopupMenu::highlightedBackgroundColourId, GLOW.withAlpha (0.25f));
     setColour (PopupMenu::highlightedTextColourId, Colours::white);
     setColour (ResizableWindow::backgroundColourId, BG);
     setColour (DocumentWindow::backgroundColourId, BG);
-    setColour (TextButton::buttonColourId, Colour (0xff2b2f34));
+    setColour (TextButton::buttonColourId, theme::dark (0xff2b2f34));
     setColour (TextButton::textColourOffId, TEXT);
     setColour (TextEditor::backgroundColourId, WELL);
     setColour (TextEditor::textColourId, TEXT);
     setColour (TextEditor::outlineColourId, LINE);
     setColour (ScrollBar::thumbColourId, LINE_HI);
-    setColour (TooltipWindow::backgroundColourId, Colour (0xff1b1e22));
+    setColour (TooltipWindow::backgroundColourId, theme::dark (0xff1b1e22));
     setColour (TooltipWindow::textColourId, TEXT);
     setColour (ListBox::backgroundColourId, WELL);
     setColour (ListBox::textColourId, TEXT);
@@ -250,7 +263,7 @@ D4wnLook::D4wnLook()
 
 void D4wnLook::drawPopupMenuBackground (Graphics& g, int w, int h)
 {
-    g.fillAll (Colour (0xff101215));
+    g.fillAll (theme::dark (0xff101215));
     g.setColour (theme::LINE_HI);
     g.drawRect (0, 0, w, h);
     g.setColour (theme::GLOW);
@@ -266,7 +279,7 @@ void D4wnLook::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool
 void D4wnLook::drawButtonText (Graphics& g, TextButton& b, bool, bool)
 {
     theme::print (g, b.getButtonText(), b.getLocalBounds().toFloat().reduced (4, 0), Justification::centred,
-                  jmin (14.0f, (float) b.getHeight() * 0.48f), b.getToggleState() ? Colour (0xff0b1215) : theme::TEXT);
+                  jmin (14.0f, (float) b.getHeight() * 0.48f), b.getToggleState() ? theme::dark (0xff0b1215) : theme::TEXT);
 }
 
 /* ---------------------------------------------------------------------------------- knob --- */
@@ -324,7 +337,7 @@ void ArtKnob::paint (Graphics& g)
     }
     /* the pointer from the dot to the inside of the ring */
     const float dot = jmax (3.0f, R * 0.22f);
-    g.setColour (Colour (0xff0b0c0f));
+    g.setColour (theme::dark (0xff0b0c0f));
     g.fillEllipse (cx - dot - 1.0f, cy - dot - 1.0f, (dot + 1.0f) * 2.0f, (dot + 1.0f) * 2.0f);
     g.setColour (theme::TEXT);
     g.drawLine (cx, cy, cx + std::sin (av) * (R - len - 2.5f), cy - std::cos (av) * (R - len - 2.5f), jmax (2.0f, R * 0.12f));
@@ -369,7 +382,7 @@ void ArtFader::paint (Graphics& g)
     const float w = 3.0f;
     const Colour tone = light.withSaturation (light.getSaturation() * 0.72f).withMultipliedBrightness (0.92f);
     auto slot = Rectangle<float> (cx - 4.5f, t0 - 3.0f, 9.0f, t1 - t0 + 6.0f);
-    g.setColour (Colour (0xff040506));
+    g.setColour (theme::dark (0xff040506));
     g.fillRoundedRectangle (slot, 4.5f);
     g.setColour (Colour (0x0dffffff));
     g.drawRoundedRectangle (slot.reduced (0.25f), 4.5f, 0.5f);
@@ -432,8 +445,8 @@ void CapButton::paint (Graphics& g)
     auto r = getLocalBounds().toFloat().reduced (2.0f);
     theme::cap (g, r, on ? 0.85f : 0.0f, var, light);
     const Colour off = light.interpolatedWith (theme::TEXT, 0.35f);
-    const Colour ink = on ? Colour (0xff050607) : (icon == rec ? theme::REC : off);
-    if (icon == none) { theme::print (g, text, r.reduced (3, 0), Justification::centred, textHeight, on ? Colour (0xff050607) : off); return; }
+    const Colour ink = on ? theme::dark (0xff050607) : (icon == rec ? theme::REC : off);
+    if (icon == none) { theme::print (g, text, r.reduced (3, 0), Justification::centred, textHeight, on ? theme::dark (0xff050607) : off); return; }
     const float s = jmin (r.getHeight() * 0.24f, 9.0f);
     auto c = r.getCentre();
     Path p;

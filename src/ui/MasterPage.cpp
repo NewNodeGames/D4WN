@@ -319,7 +319,7 @@ void MasterPage::paintOverChildren (Graphics& g)
         g.setColour (Colour (0xcc050607));
         g.fillRect (moduleArea (0).getUnion (moduleArea (5)).toFloat().expanded (4));
         auto a = scanArea().toFloat();
-        g.setColour (Colour (0xff060809));
+        g.setColour (theme::dark (0xff060809));
         g.fillRoundedRectangle (a, 6);
         g.setColour (GLOW.withAlpha (0.25f));
         g.drawRoundedRectangle (a.reduced (0.5f), 6, 1.0f);

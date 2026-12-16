@@ -192,7 +192,7 @@ void ChordBar::fileMenu()
 
 void ChordBar::paint (Graphics& g)
 {
-    g.fillAll (Colour (0xff0b0c0f));
+    g.fillAll (theme::dark (0xff0b0c0f));
     g.setColour (GLOW.withAlpha (0.35f));
     g.drawHorizontalLine (0, 0, (float) getWidth());
     auto head = getLocalBounds().removeFromLeft (230).reduced (14, 8).toFloat();
@@ -234,7 +234,7 @@ void ChordBar::Pad::paint (Graphics& g)
     const auto& c = sh.set().chords[(size_t) slot];
     const bool lit = sh.current.load() == slot;
     auto r = getLocalBounds().toFloat().reduced (1);
-    g.setColour (lit ? GLOW.withAlpha (0.22f) : Colour (0xff15171b));
+    g.setColour (lit ? GLOW.withAlpha (0.22f) : theme::dark (0xff15171b));
     g.fillRoundedRectangle (r, 8);
     g.setColour (lit ? GLOW : Colour (0x22ffffff));
     g.drawRoundedRectangle (r, 8, lit ? 2.0f : 1.0f);

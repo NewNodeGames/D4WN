@@ -54,7 +54,7 @@ public:
     void paint (Graphics& g) override
     {
         using namespace theme;
-        g.fillAll (Colour (0xff0d0f12));
+        g.fillAll (theme::dark (0xff0d0f12));
         g.setColour (LINE);
         g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
         auto r = getLocalBounds().reduced (14, 10).toFloat();
@@ -552,7 +552,7 @@ public:
     void paint (Graphics& g) override
     {
         using namespace theme;
-        g.fillAll (Colour (0xff0f1114));
+        g.fillAll (theme::dark (0xff0f1114));
         g.setColour (LINE);
         g.drawHorizontalLine (0, 0, (float) getWidth());
         Graphics::ScopedSaveState ss (g);

@@ -22,7 +22,7 @@ public:
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (Colour (0xff050607));
+        g.setColour (theme::dark (0xff050607));
         g.fillPath (chamfer (r, 6));
         auto* eq = s.eqOf (t);
         const bool on = eq != nullptr && eq->isEnabled();
@@ -55,7 +55,7 @@ public:
                 g.fillEllipse (p.x - 3.0f, p.y - 3.0f, 6.0f, 6.0f);
             }
         }
-        g.setColour (on ? light : Colour (0xff2a2f36));
+        g.setColour (on ? light : theme::dark (0xff2a2f36));
         g.fillRect (5.0f, 5.0f, 5.0f, 5.0f);
         g.setColour (on ? TEXT : DIM);
         g.setFont (font (10.0f));
@@ -389,13 +389,13 @@ public:
     void drawSegment (Graphics& g, Rectangle<int> r, const String& name) const
     {
         if (r.isEmpty()) return;
-        g.setColour (Colour (0xff0a0b0d));
+        g.setColour (theme::dark (0xff0a0b0d));
         g.fillRect (r);
         auto h = r.removeFromTop (headH);
-        g.setColour (Colour (0xff16181c));
+        g.setColour (theme::dark (0xff16181c));
         g.fillRect (h);
         print (g, name, h.toFloat().reduced (5, 0), Justification::centredLeft, 9.0f, DIM);
-        g.setColour (Colour (0xff000000));
+        g.setColour (theme::dark (0xff000000));
         g.drawHorizontalLine (r.getBottom(), (float) r.getX(), (float) r.getRight());
     }
 
@@ -407,7 +407,7 @@ public:
         const Colour col = t != nullptr ? s.colourOf (*t) : GLOW;
         g.setColour (col.withSaturation (col.getSaturation() * 0.75f).withMultipliedBrightness (0.85f));
         g.fillRect (b.removeFromTop (3));
-        g.setColour (Colour (0xff000000));
+        g.setColour (theme::dark (0xff000000));
         g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
 
         if (t == nullptr && ! compact && simple)
@@ -434,7 +434,7 @@ public:
                 drawSegment (g, segChan, "CHANNEL");
                 drawSegment (g, segSends, "SENDS");
                 auto ir = instSlot();
-                if (useInst) { g.setColour (Colour (0xff08090b)); g.fillRect (ir); }
+                if (useInst) { g.setColour (theme::dark (0xff08090b)); g.fillRect (ir); }
                 if (! useInst) {}
                 else if (t == nullptr)
                 {
@@ -453,7 +453,7 @@ public:
             for (int i = 0; i < slots(); ++i)
             {
                 auto r = slot (i);
-                g.setColour (Colour (0xff08090b));
+                g.setColour (theme::dark (0xff08090b));
                 g.fillRect (r);
                 g.setColour (LINE);
                 g.drawRect (r, 1.0f);
@@ -490,7 +490,7 @@ public:
         /* the meter: two slim bars that glow like phosphor behind smoked glass - a muted cyan, warm amber only near
            the top, red only when it really clips; what fell back still glows a moment (afterglow) */
         auto m = meterArea();
-        g.setColour (Colour (0xff040405));
+        g.setColour (theme::dark (0xff040405));
         g.fillRoundedRectangle (m, jmin (5.0f, m.getWidth() * 0.5f));
         const Colour cool = theme::lampTint (GLOW.withSaturation (GLOW.getSaturation() * 0.7f).withMultipliedBrightness (0.85f), (uint32) (500 + idx), 0);
         const Colour warm = theme::lampTint (Colour (0xffd9a441), (uint32) (500 + idx), 1);
@@ -535,7 +535,7 @@ public:
         auto ro = readouts();
         auto* v = vol();
         const float db = v != nullptr ? v->getVolumeDb() : 0.0f;
-        g.setColour (Colour (0xff040405));
+        g.setColour (theme::dark (0xff040405));
         g.fillRect (ro);
         g.setFont (mono (compact ? 10.0f : 11.5f));
         auto left = ro.withWidth (ro.getWidth() * 0.5f), right = ro.withTrimmedLeft (ro.getWidth() * 0.5f);
@@ -557,9 +557,9 @@ public:
             g.setColour (Colours::white.withAlpha (sel ? 0.35f : 0.18f));
             g.fillRect (nr.withHeight (1.0f));
         }
-        else { g.setColour (Colour (0xff1c2026)); g.fillRect (name.reduced (1, 1)); }
+        else { g.setColour (theme::dark (0xff1c2026)); g.fillRect (name.reduced (1, 1)); }
         const String label = t != nullptr ? t->getName() : String ("MASTER");
-        print (g, label, name.reduced (4, 0), Justification::centred, compact ? 10.5f : 12.0f, t != nullptr ? Colour (0xff050607) : TEXT);
+        print (g, label, name.reduced (4, 0), Justification::centred, compact ? 10.5f : 12.0f, t != nullptr ? theme::dark (0xff050607) : TEXT);
     }
 
     /* drag a track's name onto another track's compressor: the second one ducks under the first (sidechain) */
@@ -813,7 +813,7 @@ public:
         for (int i = 0; i < numSlots(); ++i)
         {
             auto sr = slot (i);
-            gr.setColour (Colour (0xff08090b)); gr.fillRect (sr);
+            gr.setColour (theme::dark (0xff08090b)); gr.fillRect (sr);
             gr.setColour (LINE); gr.drawRect (sr, 1.0f);
             if (i < fxs.size())
             {
@@ -824,7 +824,7 @@ public:
             else if (i == fxs.size()) { gr.setColour (DIM); gr.setFont (font (10.5f, false)); gr.drawText ("+ INSERT", sr, Justification::centred); }
         }
         auto m = meter();
-        gr.setColour (Colour (0xff040405)); gr.fillRect (m);
+        gr.setColour (theme::dark (0xff040405)); gr.fillRect (m);
         for (int c = 0; c < 2; ++c)
         {
             auto bar = m.reduced (1).withWidth ((m.getWidth() - 3) / 2).translated ((float) c * (m.getWidth() - 1) / 2, 0);
@@ -834,7 +834,7 @@ public:
         }
         auto nm = r.removeFromBottom (32.0f);
         gr.setColour (gc.withAlpha (0.9f)); gr.fillRect (nm);
-        print (gr, g->getName(), nm.reduced (4, 0), Justification::centred, 11.0f, Colour (0xff0b0c0e));
+        print (gr, g->getName(), nm.reduced (4, 0), Justification::centred, 11.0f, theme::dark (0xff0b0c0e));
         auto* v = g->getVolumePlugin();
         const float db = v != nullptr ? v->getVolumeDb() : 0.0f;
         print (gr, db <= -95.0f ? String ("-inf") : String (db, 1), r.removeFromBottom (24.0f), Justification::centred, 11.0f, GLOW);
@@ -917,7 +917,7 @@ public:
         auto nm = r.removeFromBottom (32.0f);
         g.setColour (Colour (0xffffb020).withAlpha (0.85f));
         g.fillRect (nm);
-        print (g, name.toUpperCase(), nm, Justification::centred, 11.0f, Colour (0xff0b0c0e));
+        print (g, name.toUpperCase(), nm, Justification::centred, 11.0f, theme::dark (0xff0b0c0e));
         print (g, String (s.vcaMembers (id)) + " TRACKS", r.removeFromTop (26.0f), Justification::centred, 10.0f, DIM);
         print (g, db <= -95.0f ? String ("-inf") : String (db, 1), r.removeFromBottom (24.0f), Justification::centred, 11.0f, GLOW);
     }
@@ -1161,7 +1161,7 @@ struct ChannelDetail : Component, private ChangeListener
 
     void paint (Graphics& g) override
     {
-        g.fillAll (Colour (0xff0c0d10));
+        g.fillAll (theme::dark (0xff0c0d10));
         g.setColour (Colour (0x14ffffff));
         g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
         auto r = getLocalBounds().reduced (14, 10);
@@ -1176,7 +1176,7 @@ struct ChannelDetail : Component, private ChangeListener
         for (int i = 0; i < fx.size() && row (i).getBottom() <= insertArea.getBottom(); ++i)
         {
             auto rr = row (i).toFloat();
-            g.setColour (Colour (0xff15171b)); g.fillRect (rr);
+            g.setColour (theme::dark (0xff15171b)); g.fillRect (rr);
             const bool on = fx[i]->isEnabled();
             g.setColour (on ? c : Colour (0x33ffffff)); g.fillEllipse (rr.getX() + 8, rr.getCentreY() - 4, 8, 8);
             print (g, fx[i]->getName(), rr.withTrimmedLeft (24), Justification::centredLeft, 11.0f, on ? TEXT : DIM);
@@ -1395,7 +1395,7 @@ struct ControlRoom : Component, private Timer
 
     void paint (Graphics& g) override
     {
-        g.fillAll (Colour (0xff0c0d10));
+        g.fillAll (theme::dark (0xff0c0d10));
         g.setColour (Colour (0x14ffffff));
         g.drawVerticalLine (0, 0, (float) getHeight());
         auto r = getLocalBounds().reduced (14, 10);
@@ -1423,7 +1423,7 @@ struct ControlRoom : Component, private Timer
         r.removeFromTop (18);
         auto num = [&] (const String& name, float v, Rectangle<float> cell, Colour c)
         {
-            g.setColour (Colour (0xff15171b)); g.fillRect (cell);
+            g.setColour (theme::dark (0xff15171b)); g.fillRect (cell);
             print (g, v <= -69.5f ? String ("--") : String (v, 1), cell.withTrimmedBottom (14), Justification::centred, 19.0f, c);
             print (g, name, cell.removeFromBottom (16), Justification::centred, 8.5f, DIM);
         };
@@ -1440,7 +1440,7 @@ struct ControlRoom : Component, private Timer
         /* correlation: -1 (cancels in mono) ... +1 (mono) */
         {
             auto cell = row2;
-            g.setColour (Colour (0xff15171b)); g.fillRect (cell);
+            g.setColour (theme::dark (0xff15171b)); g.fillRect (cell);
             print (g, "CORRELATION", cell.removeFromBottom (16), Justification::centred, 8.5f, DIM);
             auto bar = cell.reduced (10, 0).withSizeKeepingCentre (cell.getWidth() - 20, 8);
             g.setColour (Colour (0x22ffffff)); g.fillRect (bar);
@@ -1454,7 +1454,7 @@ struct ControlRoom : Component, private Timer
         if (showScope)
         {
             if (! scope.isValid()) if (auto* m = findMonitor (s)) updateScope (*m);   /* the first frame right away */
-            g.setColour (Colour (0xff050607)); g.fillRect (r);
+            g.setColour (theme::dark (0xff050607)); g.fillRect (r);
             if (scope.isValid()) g.drawImage (scope, r, RectanglePlacement::centred);
             print (g, "M", r.withHeight (14).reduced (6, 0), Justification::centred, 9.0f, DIM);
             print (g, "L", r.withTrimmedTop (r.getHeight() * 0.5f - 7).withHeight (14).reduced (8, 0), Justification::centredLeft, 9.0f, DIM);
@@ -1463,7 +1463,7 @@ struct ControlRoom : Component, private Timer
             return;
         }
         auto sp = r;
-        g.setColour (Colour (0xff050607)); g.fillRect (sp);
+        g.setColour (theme::dark (0xff050607)); g.fillRect (sp);
         for (float f : { 100.0f, 1000.0f, 10000.0f })
         {
             const float x = sp.getX() + sp.getWidth() * (float) (std::log (f / 20.0) / std::log (1000.0));
@@ -1534,7 +1534,7 @@ struct ControlRoom : Component, private Timer
         const float want = jlimit (1.0f, 30.0f, 0.7f / peak);           /* auto gain: quiet mixes still fill it */
         scopeGain += (want - scopeGain) * (want < scopeGain ? 0.5f : 0.05f);
         Graphics g (scope);
-        g.setColour (Colour (0xff050607).withAlpha (0.3f));
+        g.setColour (theme::dark (0xff050607).withAlpha (0.3f));
         g.fillAll();
         const float c = sz * 0.5f, k = sz * 0.36f * scopeGain;
         g.setColour (Colour (0x10ffffff));
@@ -1603,7 +1603,7 @@ struct SimpleRoom : Component, private Timer
     }
     void paint (Graphics& g) override
     {
-        g.fillAll (Colour (0xff0c0d10));
+        g.fillAll (theme::dark (0xff0c0d10));
         g.setColour (Colour (0x14ffffff));
         g.drawVerticalLine (0, 0, (float) getHeight());
         auto r = getLocalBounds().reduced (16, 12);
@@ -1620,9 +1620,9 @@ struct SimpleRoom : Component, private Timer
         for (int i = 0; i < 3; ++i)
         {
             auto c = l.removeFromLeft (l.getWidth() / (3 - i)).reduced (4, 0);
-            g.setColour (i == state ? cols[i].withAlpha (0.85f) : Colour (0xff15171b));
+            g.setColour (i == state ? cols[i].withAlpha (0.85f) : theme::dark (0xff15171b));
             g.fillRoundedRectangle (c, 6);
-            print (g, words[i], c, Justification::centred, 12.0f, i == state ? Colour (0xff050607) : DIM);
+            print (g, words[i], c, Justification::centred, 12.0f, i == state ? theme::dark (0xff050607) : DIM);
         }
         print (g, silent ? String ("nothing playing") : String (loud, 1) + " LUFS - the target is " + String ((int) targetLufs()),
                lightArea.translated (0, lightArea.getHeight() + 4).withHeight (16).toFloat(), Justification::centredLeft, 10.0f, DIM);
@@ -1701,7 +1701,7 @@ void MixRoom::paint (Graphics& g)
                                       f.getWidth() * (float) (pos.getLength().inSeconds() / end) - 3, f.getHeight());
         const bool here = now >= pos.getStart().inSeconds() && now < pos.getEnd().inSeconds();
         const Colour col = c->getColour().isTransparent() ? GLOW : c->getColour();
-        g.setColour (here ? col.withAlpha (0.35f) : Colour (0xff15171b)); g.fillRect (cell);
+        g.setColour (here ? col.withAlpha (0.35f) : theme::dark (0xff15171b)); g.fillRect (cell);
         g.setColour (col.withAlpha (here ? 1.0f : 0.5f)); g.fillRect (cell.withHeight (2));
         print (g, c->getName().toUpperCase(), cell.reduced (6, 0), Justification::centredLeft, 10.5f, here ? TEXT : DIM);
         parts.add ({ cell, c });
