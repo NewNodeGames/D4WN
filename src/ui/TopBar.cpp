@@ -1,3 +1,4 @@
+#include "Hologram.h"
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Views.h"
@@ -132,6 +133,7 @@ TopBar::TopBar (Session& se) : s (se)
         m.addItem ("LEARN: plugin knob to controller knob (L)", [this] { s.startKnobLearn(); });
         m.addItem ("Forget the learned knobs of this track", [this] { s.forgetLearnedKnobs(); });
         m.addItem ("Plugins open inside D4WN (not in their own window)", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
+        m.addItem ("Hologram in the inspector (needs a restart to switch)", true, Hologram::enabled(), [this] { Hologram::setEnabled (! Hologram::enabled()); s.say ("Hologram " + String (Hologram::enabled() ? "off" : "on") + " after a restart"); });
         m.addSeparator();
         PopupMenu ins;
         for (auto& d : s.engine.getDeviceManager().getMidiInDevices())

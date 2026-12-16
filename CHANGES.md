@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A hologram stands in the inspector's empty space: barely there, it breathes, scanlines run down it, now and then the projection glitches. SETUP switches it off.
 - The lower zone keeps the height you dragged it to: also when BEAT opens it, and after a restart.
 - Glow: knobs light up with a soft arc that fades outwards, lit pads spill light onto the panel, the dot-matrix tiles bloom.
 

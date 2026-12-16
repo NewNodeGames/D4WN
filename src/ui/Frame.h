@@ -7,6 +7,7 @@
 #pragma once
 #include "LaneEdit.h"
 #include "../Pump.h"
+#include "Hologram.h"
 
 void openPluginWindow (te::Plugin&);
 
@@ -46,6 +47,7 @@ public:
         }
         for (int i = 0; i < 3; ++i) { addChildComponent (clipBtn[i]); clipBtn[i].textHeight = 10.5f; }
         for (int i = 0; i < 2; ++i) { addChildComponent (nextBtn[i]); nextBtn[i].textHeight = 10.5f; nextBtn[i].light = theme::GLOW; }
+        addChildComponent (holo);
         startTimerHz (8);
     }
 
@@ -116,11 +118,19 @@ public:
         nextBtn[0].setBounds (nb.removeFromLeft (nw));
         nb.removeFromLeft (6);
         nextBtn[1].setBounds (nb);
+        /* the hologram stands in the empty space between the controls and NEXT STEP */
+        int used = top + factRows() * 46 + 40;
+        for (auto* kn : trackKnobs) if (kn->isVisible()) used = jmax (used, kn->getBottom() + 18);
+        auto free = Rectangle<int> (0, used, getWidth() - 1, nextArea().getY() - 8 - used);
+        holo.setBounds (free);
+        holo.setVisible (mode != Mode::lane && free.getHeight() > 220);
+        holo.toBack();
     }
 
 private:
     Session& s;
     LanePanel lanes;
+    Hologram holo;
     CapButton pageBtn[3] { { "", 811 }, { "", 812 }, { "", 813 } };
     OwnedArray<ArtKnob> trackKnobs;
     StringArray knobNames;
