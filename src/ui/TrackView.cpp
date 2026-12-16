@@ -979,6 +979,18 @@ void Arrange::mouseDown (const MouseEvent& e)
                 w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
                 w->enterModalState (true, ModalCallbackFunction::create ([this, t, w] (int r) { if (r == 1) { t->setName (w->getTextEditorContents ("n")); s.changed(); } }), true);
             });
+            {
+                /* the track's colour: its header, its clips (those without their own colour) and its mixer strip */
+                PopupMenu col;
+                for (int i = 0; i < 12; ++i)
+                {
+                    PopupMenu::Item it (String (CharPointer_UTF8 ("\xe2\x96\xa0  ")) + "Colour " + String (i + 1));
+                    it.setColour (theme::trackColour (i)).setTicked (t->getColour() == theme::trackColour (i))
+                      .setAction ([this, t, i] { t->setColour (theme::trackColour (i)); s.changed(); repaint(); });
+                    col.addItem (std::move (it));
+                }
+                m.addSubMenu ("Colour", col);
+            }
             m.addItem ("Duplicate track", t != s.beatTrack(), false, [this, t] {
                 if (auto nt = s.edit->copyTrack (t, Session::after (*t))) { nt->setName (t->getName() + " 2"); s.changed(); }
             });

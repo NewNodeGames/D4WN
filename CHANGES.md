@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+<<<<<<< HEAD
+=======
+- Right-click a track's name: Colour - twelve colours for the track, its clips and its mixer strip.
+- Count-in: the first click is heard too - REC with 1 bar gives four clicks, then the take.
+>>>>>>> 862d113 (Track header right-click: Colour)
 
 ## 1.0.13
 - Count-in: the first click is heard too - REC with 1 bar gives four clicks, then the take.
