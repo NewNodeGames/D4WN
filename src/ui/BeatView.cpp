@@ -383,6 +383,12 @@ static int kitBarKnob (KitPlugin* k, int note, int i)
 
 String ChannelRack::barName (int ch, int i) const
 {
+    if (stepMode (ch))
+    {
+        if (s.linked() && i > 0) { if (auto* ap = linkParam (ch, i - 1)) return ap->getParameterShortName (4).toUpperCase(); return {}; }
+        static const char* stepN[5] = { "VEL", "CHN", "LEN", "PAN", "PIT" };
+        return i < 5 ? String (stepN[i]) : String();
+    }
     if (s.linked() && i > 0) { if (auto* ap = linkParam (ch, i - 1)) return ap->getParameterShortName (4).toUpperCase(); return {}; }
     if (i == 0) return "VEL";
     static const char* sn[6] = { "TUN", "DEC", "CUT", "RES", "DRV", "LEV" };
@@ -395,6 +401,14 @@ float ChannelRack::barValue (int ch, int i) const
 {
     auto* c = s.stepClip();
     if (c == nullptr) return 0;
+    if (stepMode (ch))
+    {
+        if (i == 0 || ! s.linked()) return laneValue (ch, stepSelSt, i + 1);   /* VEL, CHANCE, LENGTH, PAN, PITCH of the step */
+        auto* ap = linkParam (ch, i - 1);
+        if (ap == nullptr) return 0;
+        if (auto v = s.lockAt (ch, stepSelSt, ap->paramID)) return *v;
+        return ap->getCurrentNormalisedValue();
+    }
     if (i == 0) { auto* chan = c->getChannels()[ch]; return chan != nullptr ? (float) chan->noteValue.get() / 127.0f : 0.0f; }
     if (s.linked()) { auto* ap = linkParam (ch, i - 1); return ap != nullptr ? ap->getCurrentNormalisedValue() : 0.0f; }
     auto* k = s.kit();
@@ -406,6 +420,12 @@ void ChannelRack::setBarValue (int ch, int i, float v)
     v = jlimit (0.0f, 1.0f, v);
     auto* c = s.stepClip();
     if (c == nullptr) return;
+    if (stepMode (ch))
+    {
+        if (i == 0 || ! s.linked()) { setLaneValue (ch, stepSelSt, i + 1, v); return; }
+        if (auto* ap = linkParam (ch, i - 1)) s.setLock (ch, stepSelSt, ap->paramID, v);   /* a sound lock on this step */
+        return;
+    }
     if (i == 0) { if (auto* chan = c->getChannels()[ch]) chan->noteValue = (int) std::round (v * 127); return; }
     if (s.linked()) { if (auto* ap = linkParam (ch, i - 1)) ap->setNormalisedParameter (v, sendNotification); return; }
     if (auto* k = s.kit()) k->setKnob (s.laneNote (ch), kitBarKnob (k, s.laneNote (ch), i), v);
@@ -490,8 +510,12 @@ void ChannelRack::paint (Graphics& g)
             const String nm = barName (ch, i);
             if (nm.isEmpty()) continue;
             const float v = barValue (ch, i);
+            const bool sm = stepMode (ch);
+            bool locked = false;
+            if (sm && s.linked() && i > 0) if (auto* ap = linkParam (ch, i - 1)) locked = s.lockAt (ch, stepSelSt, ap->paramID).has_value();
             g.setColour (Colour (0xff1d2026)); g.fillRoundedRectangle (br, 3);
-            g.setColour (GLOW.withAlpha (0.55f)); g.fillRoundedRectangle (br.withWidth (jmax (3.0f, br.getWidth() * v)), 3);
+            g.setColour ((sm ? (locked || i == 0 || ! s.linked() ? Colour (0xffffa53d) : Colour (0xff8a6a40)) : GLOW).withAlpha (0.6f));
+            g.fillRoundedRectangle (br.withWidth (jmax (3.0f, br.getWidth() * v)), 3);
             print (g, nm, br.reduced (4, 0), Justification::centredLeft, 9.0f, Colours::white);
             print (g, String (roundToInt (v * 127)), br.reduced (4, 0), Justification::centredRight, 9.5f, Colours::white.withAlpha (0.85f));
         }
@@ -545,6 +569,11 @@ void ChannelRack::paint (Graphics& g)
                                 g.fillEllipse (r.getRight() - 6.0f - (float) dots * 5.0f, r.getY() + 3.0f, 4.0f, 4.0f);
                                 ++dots;
                             }
+                }
+                if (stepMode (ch) && st == stepSelSt)
+                {
+                    g.setColour (Colour (0xffffa53d));
+                    g.drawRoundedRectangle (r.expanded (1.5f), 4.0f, 2.0f);
                 }
                 if (panelOpen && ch == selCh && st == selSt)
                 {
@@ -697,7 +726,12 @@ void ChannelRack::mouseDown (const MouseEvent& e)
             if (barRect (ch, i).contains (e.position) && barName (ch, i).isNotEmpty())
             {
                 selectLane (ch);
-                if (e.getNumberOfClicks() > 1) { setBarValue (ch, i, i == 0 ? (float) te::StepClip::defaultNoteValue / 127.0f : 0.5f); repaint(); return; }
+                if (e.getNumberOfClicks() > 1)
+                {
+                    if (stepMode (ch) && s.linked() && i > 0) { if (auto* ap = linkParam (ch, i - 1)) s.removeLock (ch, stepSelSt, ap->paramID); }
+                    else setBarValue (ch, i, i == 0 ? (float) te::StepClip::defaultNoteValue / 127.0f : stepMode (ch) && i == 2 ? 0.5f : stepMode (ch) && i == 1 ? 1.0f : 0.5f);
+                    repaint(); return;
+                }
                 dragBarCh = ch; dragBarI = i; dragBarStart = barValue (ch, i);
                 return;
             }
@@ -721,12 +755,21 @@ void ChannelRack::mouseDown (const MouseEvent& e)
                 }
                 if (e.mods.isPopupMenu())
                 {
-                    /* right-click: pick the step for the step panel */
+                    /* right-click (HERZRASEN style): the bars of this row now edit this step - its velocity, chance,
+                       length, pan, pitch, and on a linked machine its knobs as sound locks. Again: back to the voice. */
                     selCh = ch; selSt = st; s.beatLane = ch;
-                    if (! panelOpen) { panelOpen = true; resized(); }
+                    if (stepSelCh == ch && stepSelSt == st) { stepSelCh = stepSelSt = -1; }
+                    else
+                    {
+                        stepSelCh = ch; stepSelSt = st;
+                        if (! p.getNote (ch, st)) p.setNote (ch, st, true);
+                        s.say ("STEP " + String (st + 1) + " of " + c->getChannels()[ch]->name.get() + ": the bars set this step - right-click it again to go back");
+                    }
+                    if (panelOpen) lanePanel->update();
                     repaint();
                     return;
                 }
+                stepSelCh = stepSelSt = -1;
                 selCh = ch; selSt = st;
                 s.beatLane = ch;
                 if (tab > 0) lanePanel->update();

@@ -106,7 +106,7 @@ Array<File> Session::drumKit()
 /* --------------------------------------------------------------------------------- session --- */
 File Session::songsFolder()
 {
-    auto d = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN");
+    auto d = d4wnHome();
     d.createDirectory();
     return d;
 }
@@ -141,7 +141,7 @@ void Session::newSong()
     changed();
 }
 
-static File recentFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("recent.txt"); }
+static File recentFile() { return d4wnHome().getChildFile ("recent.txt"); }
 
 Array<File> Session::recentSongs()
 {
@@ -709,7 +709,7 @@ void Session::addEffect (te::Track& t, const PluginDescription& d)
 /* what STOP does with the playhead (SETUP): back to the start (or the loop's start), back to where PLAY began, or stay */
 static PropertiesFile& playSettings()
 {
-    static PropertiesFile f (File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("playback.txt"), {});
+    static PropertiesFile f (d4wnHome().getChildFile ("playback.txt"), {});
     return f;
 }
 int Session::onStopMode() const { return playSettings().getIntValue ("onStop", 0); }
@@ -734,7 +734,7 @@ void Session::stopPlay()
 void Session::togglePlay()
 {
     auto& tr = edit->getTransport();
-    if (tr.isPlaying()) stopPlay();
+    if (tr.isPlaying() || tr.isRecording()) stopPlay();   /* playing, recording or counting in: PLAY stops */
     else startPlay();
     changed();
 }
@@ -1556,6 +1556,16 @@ void Session::soloLane (int ch)
     bool soloed = ! laneMuted (ch);
     for (int i = 0; i < n; ++i) if (i != ch && ! laneMuted (i)) soloed = false;
     for (int i = 0; i < n; ++i) setLaneMuted (i, soloed ? false : i != ch);
+}
+
+/* AUTO lit: every track writes (latch - a moved knob keeps its new value until STOP); off: tracks only read.
+   The engine records nothing on a track in READ mode, so this is what makes AUTO work for a knob moved in a plugin. */
+void Session::syncAutomationMode()
+{
+    if (edit == nullptr) return;
+    const auto want = edit->getAutomationRecordManager().isWritingAutomation() ? te::AutomationMode::latch : te::AutomationMode::read;
+    for (auto* t : te::getAllTracks (*edit))
+        if (t->automationMode.get() != want) t->automationMode = want;
 }
 
 bool Session::isLinkMachine (const String& n)
@@ -2549,7 +2559,7 @@ void Session::bounceInPlace (te::AudioTrack& t)
 /* ---------------------------------------------------------------- controller (Surface.h) --- */
 static PropertiesFile& surfaceSettings()
 {
-    static PropertiesFile f (File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("controllers.txt"), {});
+    static PropertiesFile f (d4wnHome().getChildFile ("controllers.txt"), {});
     return f;
 }
 
@@ -2735,6 +2745,7 @@ String Session::midiDeviceName (uint32 source) const
 void Session::surfaceTick()
 {
     surface::Shared::get().autoWrite = edit != nullptr && edit->getAutomationRecordManager().isWritingAutomation();
+    syncAutomationMode();
     if (const int lt = surface::Shared::get().learnedTransport.exchange (0); lt > 0)
     {
         auto& sf1 = surface::Shared::get();
@@ -3582,7 +3593,7 @@ MonitorPlugin* Session::monitor()
 /* the speakers belong to this computer, not to the song */
 static PropertiesFile& roomSettings()
 {
-    static PropertiesFile f (File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/controlroom.settings"), {});
+    static PropertiesFile f (d4wnHome().getChildFile ("controlroom.settings"), {});
     return f;
 }
 

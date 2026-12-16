@@ -178,6 +178,7 @@ public:
     bool connectLink (bool importPattern);                            /* false: the instrument has no SWTD Link */
     void importLinkPattern();
     void pollLink();
+    void syncAutomationMode();                                        /* AUTO: tracks write, else they read */
     void previewLane (int ch);
     /* M / S per rack lane: a muted lane plays note 0 (nothing), its own note is kept on the channel */
     bool laneMuted (int ch) const;
@@ -391,7 +392,7 @@ public:
     bool follow() const { return edit != nullptr && (bool) edit->state.getProperty ("d4wnFollow", false); }
     void setFollow (bool on) { if (edit != nullptr) edit->state.setProperty ("d4wnFollow", on, nullptr); }
     /* TRACK PRESETS (Bitwig): a track's instrument, effects, mixer and colour, without its clips */
-    static File trackPresetFolder() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/Track Presets"); }
+    static File trackPresetFolder() { return d4wnHome().getChildFile ("Track Presets"); }
     bool saveTrackPreset (te::AudioTrack&, const String& name);
     te::AudioTrack* loadTrackPreset (const File&);
     /* SONG TIME MACHINE: the saved versions of this song, newest first; going back keeps the song's own file */

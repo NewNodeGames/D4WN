@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- AUTO works for knobs moved in a plugin's own window: with AUTO lit every track writes, and PLAY + moving a knob records it.
+- PLAY stops again while recording or counting in.
+- BEAT: right-click a step and the bars next to its row set that step - velocity, chance, length, pan, pitch, and on SWTD drum machines their knobs as sound locks (orange). Right-click it again to go back.
+- Mac: D4WN keeps its folder in Music instead of Documents, so macOS no longer asks for permission over and over.
 
 ## 1.0.9
 - BEAT's buttons in colour groups with symbols: length (blue), actions (orange), what the pads show (purple), view (teal).

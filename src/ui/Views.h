@@ -24,7 +24,7 @@ struct Host
 void openPluginWindow (te::Plugin&);
 te::Plugin* instrumentOf (te::AudioTrack&);
 /* plugins open inside D4WN (the lower zone) instead of a window of their own: the setting, and who docks them */
-inline File uiSettingsFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/ui.txt"); }
+inline File uiSettingsFile() { return d4wnHome().getChildFile ("ui.txt"); }
 inline bool& pluginsDocked() { static bool on = ! uiSettingsFile().loadFileAsString().contains ("docked=0"); return on; }
 inline void setPluginsDocked (bool on) { pluginsDocked() = on; uiSettingsFile().getParentDirectory().createDirectory(); uiSettingsFile().replaceWithText (on ? "docked=1\n" : "docked=0\n"); }
 void installPluginSpaceHook (std::function<void()>);   /* Windows: Space is PLAY even inside a plugin's panel */
@@ -481,6 +481,8 @@ private:
     int stepW = 30;
     /* HERZRASEN-style rows: code + name, M / S, 16 steps, the voice's knobs as value bars; they scroll */
     int firstRow = 0, dragBarCh = -1, dragBarI = -1;
+    int stepSelCh = -1, stepSelSt = -1;   /* right-click on a step: the bars of its row edit that step (locks) */
+    bool stepMode (int ch) const { return ch == stepSelCh && stepSelSt >= 0; }
     float dragBarStart = 0;
     int visRows() const;
     float rowY (int ch) const { return (float) (headH + (ch - firstRow) * rowH); }

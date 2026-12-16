@@ -64,6 +64,7 @@ TopBar::TopBar (Session& se) : s (se)
         auto& arm = s.edit->getAutomationRecordManager();
         arm.setWritingAutomation (! arm.isWritingAutomation());
         surface::Shared::get().autoWrite = arm.isWritingAutomation();   /* the controller's knobs now go through D4WN */
+        s.syncAutomationMode();
         s.say (arm.isWritingAutomation() ? "AUTO on: play and turn a knob - it is written as automation (the lane opens under its track). Controller knobs: only the ones you taught with LEARN (L) are written"
                                          : "AUTO off: the automation plays back, knobs don't write");
     };

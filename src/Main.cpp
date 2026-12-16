@@ -16,7 +16,7 @@
 std::string windowsCrashReport (void* exceptionPointers);   /* WinKeys.cpp */
 #endif
 
-File logFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("d4wn.log"); }
+File logFile() { return d4wnHome().getChildFile ("d4wn.log"); }
 
 /* D4WN --shot <file.png> <view 0|1|2> [w h]: renders a view to a PNG without a window (for checks and CI) */
 class D4wnApp : public JUCEApplication
@@ -949,6 +949,37 @@ private:
                     for (int i = 0; i < jmin (4, mc->getSequence().getNumNotes()); ++i) fake.add (mc->getSequence().getNotes()[i]);
                     v.session.noteSelection = &fake;
                 }
+            }
+            if (args.contains ("playtoggle"))
+            {
+                /* PLAY twice: plays, then stops - also after a recording was punched out */
+                auto& tr = v.session.edit->getTransport();
+                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                const bool p1 = tr.isPlaying();
+                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                const bool p2 = tr.isPlaying();
+                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (200);
+                v.session.toggleRecord(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                v.session.toggleRecord(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                const bool p3 = tr.isPlaying(), r3 = tr.isRecording();
+                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                const bool p4 = tr.isPlaying();
+                std::printf ("playtoggle: %d %d | after punch-out playing %d rec %d | then %d\n", p1, p2, p3, r3, p4);
+                expect (p1 && ! p2 && ! p4, "PLAY toggles play and stop, also after REC punched out");
+            }
+            if (args.contains ("autorec"))
+            {
+                /* AUTO: the engine only records on tracks that write - AUTO must switch them, and back */
+                auto& arm = v.session.edit->getAutomationRecordManager();
+                arm.setWritingAutomation (true);
+                v.session.surfaceTick();
+                bool allWrite = true;
+                for (auto* tr : te::getAllTracks (*v.session.edit)) allWrite = allWrite && tr->automationMode.get() == te::AutomationMode::latch;
+                arm.setWritingAutomation (false);
+                v.session.surfaceTick();
+                bool allRead = true;
+                for (auto* tr : te::getAllTracks (*v.session.edit)) allRead = allRead && tr->automationMode.get() == te::AutomationMode::read;
+                expect (allWrite && allRead, "AUTO: tracks write while AUTO is lit, read when it is off");
             }
             if (args.contains ("learn"))
             {
