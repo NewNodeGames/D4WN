@@ -124,3 +124,11 @@ cmake --build build -j
 - 16.12. 00:25: RELEASED 1.0.1 (Win setup+zip, Mac pkg+zip, Linux tar+deb), Discord post sent. New since 1.0.0: installers, REC arms the selected track, controller knobs pass to the plugin (REMOTE > KNOBS TO PLUGIN), 64/128 steps with pages, + BEAT button, IDEA onto own synth track, clips across tracks. CI: real start test on Win/Mac/Linux, clickall/delcheck tests; build.yml workflow_dispatch input release_tag rebuilds files into an existing release.
 - Open: Tom tests Launchkey MIDI learn + REC with real hardware in 1.0.1. Week plan: code signing (Windows/Mac warnings) to decide.
 - 16.12. 10:45: RELEASED 1.0.2 (GRAPHITE look in SETUP, hologram in the inspector = res/hologram*.png + src/ui/Hologram.*, glow rework, lower zone height kept). Discord posted. Week plan: D4WN KIT drum engine (Syntakt direction) on 22.12.
+
+## 16.12.2026 afternoon (after 1.0.7, not released yet)
+- Done: UNDO/REDO in the top bar; REC again = punch-out, song plays on; no hanging notes when a playing clip is deleted/muted;
+  QUICK FX under NEXT STEP (PUMP source TEMPO/KICK/BEAT, hits pushed by Session::pushKeys from the rack pattern);
+  hologram: wandering light bands, flicker, tear lines, dust; click lines (clicked / snark / glitch thread, progress in Documents/D4WN/hologram_trace.txt);
+  live MIDI take drawing (Arrange::paintLive, te MidiKeyChangeDispatcher).
+- Not checked on screen: the live take drawing (needs real MIDI input) and the QUICK FX menu.
+- Next: release 1.0.8 when the owner says so; REPLIKANT into the delay return.
