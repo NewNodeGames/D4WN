@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.2
 - SETUP > Look: GRAPHITE - a lighter, neutral grey look (#191919) instead of the night blue; the lights stay the same. Takes effect after a restart.
 - A hologram stands in the inspector's empty space: barely there, it breathes, scanlines run down it, now and then the projection glitches. SETUP switches it off.
 - The lower zone keeps the height you dragged it to: also when BEAT opens it, and after a restart.
