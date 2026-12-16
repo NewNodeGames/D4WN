@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.14
 - Right-click a track's name: Colour - twelve colours for the track, its clips and its mixer strip.
 
 ## 1.0.13
