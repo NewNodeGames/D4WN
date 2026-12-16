@@ -543,6 +543,7 @@ private:
     StringArray knobLabel;
     OwnedArray<CapButton> powers, presets, targets;
     bool showSubTitle = true;
+    CapButton bypassBtn { "BYPASS", 1709 };
     CapButton autoBtn { "AUTO LOUDNESS", 1700 }, back { "MIXER", 1701 }, assistant { "LISTEN AND MASTER", 1702 },
               refLoad { "REFERENCE ...", 1703 }, refAB { "A: MIX", 1704 }, phone { "PHONE", 1705 };
     std::unique_ptr<FileChooser> refChooser;

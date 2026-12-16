@@ -64,6 +64,20 @@ MasterPage::MasterPage (Session& se) : s (se)
     autoBtn.isOn = [this] { return autoLoud; };
     autoBtn.onClick = [this] { autoLoud = ! autoLoud; };
     autoBtn.setTooltip ("Play the loudest part of the song: D4WN turns DRIVE until the target loudness is reached");
+    /* BYPASS: before / after - the whole D4WN MASTER off and on, lit while you hear the mix without it */
+    addAndMakeVisible (bypassBtn);
+    bypassBtn.textHeight = 13.0f;
+    bypassBtn.light = WARN;
+    bypassBtn.isOn = [this] { auto* mp = s.masterPlugin(); return mp != nullptr && ! mp->isEnabled(); };
+    bypassBtn.onClick = [this] {
+        if (auto* mp = s.masterPlugin())
+        {
+            mp->setEnabled (! mp->isEnabled());
+            s.say (mp->isEnabled() ? "AFTER: the master is on" : "BEFORE: the mix without the master (BYPASS)");
+        }
+        repaint();
+    };
+    bypassBtn.setTooltip ("BYPASS: hear the mix before and after the mastering - click again to go back");
     addAndMakeVisible (assistant);
     assistant.textHeight = 14.0f;
     assistant.isOn = [this] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isListening(); };
@@ -237,6 +251,8 @@ void MasterPage::resized()
     /* three rows, so nothing runs under anything on a narrow screen: targets / CHARACTER / reference and listening */
     auto arow = getLocalBounds().reduced (16).withTrimmedTop (96).removeFromTop (34);
     assistant.setBounds (arow.removeFromRight (230));
+    arow.removeFromRight (8);
+    bypassBtn.setBounds (arow.removeFromRight (110));
     arow.removeFromRight (10);
     phone.setBounds (arow.removeFromRight (80));
     arow.removeFromRight (6);
@@ -260,9 +276,10 @@ void MasterPage::resized()
         for (int i = 0; i < mine.size(); ++i)
         {
             auto cell = kArea.withX (kArea.getX() + i * kw).withWidth (kw);
-            cell.removeFromTop (16);   /* the name */
-            const int sz = jlimit (30, 96, jmin (cell.getWidth() - 8, cell.getHeight()));
-            mine[i]->setBounds (cell.withHeight (sz).withSizeKeepingCentre (jmax (sz, 70), sz));
+            const int sz = jlimit (30, 96, jmin (cell.getWidth() - 8, cell.getHeight() - 16));
+            /* name + knob as one block, in the middle of the room under the module's header */
+            const int blockY = cell.getY() + jmax (0, (cell.getHeight() - (sz + 16)) / 2) + 16;
+            mine[i]->setBounds (cell.withY (blockY).withHeight (sz).withSizeKeepingCentre (jmax (sz, 70), sz));
         }
     }
 }

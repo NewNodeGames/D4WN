@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- NEXT STEP always offers QUICK FX - in TRACK, BEAT, LIVE and MIX, for the selected clip's, lane's or track's sound. Up to four buttons.
+- MASTERING: BYPASS next to LISTEN AND MASTER - hear before and after. The knobs sit in the middle of their modules.
 
 ## 1.0.14
 - Right-click a track's name: Colour - twelve colours for the track, its clips and its mixer strip.
