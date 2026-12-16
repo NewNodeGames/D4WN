@@ -91,6 +91,83 @@ int main()
     const double bpm = kit::guessBpm (2.0, &bars);
     CHECK (std::abs (bpm - 120) < 0.01 && bars == 1, "tempo of a 2 s loop: 1 bar at 120");
     CHECK (std::abs (kit::guessBpm (8.0) - 120) < 0.01, "tempo of an 8 s loop: 4 bars at 120");
+    /* the machines: every one sounds, stays finite and below clipping, and dies away; a longer DECAY rings longer */
+    for (int m = 1; m < kit::NMACHINE; ++m)
+    {
+        kit::Engine me;
+        me.prepare (sr);
+        me.numPads = 1;
+        me.pads[0].note = 36;
+        me.pads[0].machine = m;
+        float lastPeak = 0;
+        auto ring = [&] (float decay)
+        {
+            me.pads[0].k[kit::MDECAY] = decay;
+            me.noteOn (0, 1.0f);
+            std::vector<float> L (512), R (512);
+            float peak = 0; bool finite = true; int blocks = 0;
+            while (me.activeVoices() > 0 && blocks < 4000)
+            {
+                std::fill (L.begin(), L.end(), 0.0f); std::fill (R.begin(), R.end(), 0.0f);
+                me.render (L.data(), R.data(), 512, 120.0);
+                for (float x : L) { finite = finite && std::isfinite (x); peak = std::max (peak, std::abs (x)); }
+                ++blocks;
+            }
+            CHECK (finite, "machine: finite");
+            CHECK (peak > 0.05f && peak < 2.0f, "machine: audible, not exploding");
+            CHECK (blocks < 4000, "machine: dies away");
+            lastPeak = peak;
+            return blocks;
+        };
+        const int shortB = ring (0.1f), longB = ring (0.6f);
+        std::printf ("machine %s: %d / %d blocks, peak %.2f\n", kit::machineName (m), shortB, longB, lastPeak);
+        CHECK (longB > shortB, "machine: DECAY rings longer");
+    }
+    /* D4WN_KITDEMO=<file.wav>: two bars of the new kit's eight machines, to listen to */
+    if (const char* demo = std::getenv ("D4WN_KITDEMO"))
+    {
+        struct V { int m; float p, d, c, s, w, o; };
+        const V vs[8] = { { kit::M_KICK, .45f, .45f, .35f, .6f, .45f, .3f }, { kit::M_SNARE, .45f, .35f, .55f, .45f, .2f, .2f },
+                          { kit::M_SNARE, .6f, .28f, .95f, .35f, 0, .2f }, { kit::M_METAL, .6f, .12f, .8f, .5f, 0, .2f },
+                          { kit::M_METAL, .6f, .4f, .8f, .5f, 0, .2f }, { kit::M_PERC, .35f, .4f, .15f, .1f, .35f, .3f },
+                          { kit::M_PERC, .75f, .08f, .5f, .6f, .1f, .2f }, { kit::M_TONE, .65f, .5f, .5f, .2f, 0, .2f } };
+        kit::Engine e; e.prepare (sr); e.numPads = 8;
+        for (int i = 0; i < 8; ++i)
+        {
+            auto& p = e.pads[(size_t) i]; p.note = 36 + i; p.machine = vs[i].m;
+            p.k[kit::MPITCH] = vs[i].p; p.k[kit::MDECAY] = vs[i].d; p.k[kit::MCOLOR] = vs[i].c; p.k[kit::MSHAPE] = vs[i].s; p.k[kit::MSWEEP] = vs[i].w; p.k[kit::MCONTOUR] = vs[i].o;
+        }
+        e.pads[3].choke = e.pads[4].choke = 1;
+        const int step = (int) (sr * 60.0 / 120.0 / 4.0), steps = 64;
+        std::vector<float> outL ((size_t) (step * steps + sr)), outR (outL.size());
+        for (int st = 0; st < steps; ++st)
+        {
+            const int s16 = st % 16;
+            if (s16 % 4 == 0) e.noteOn (0, 1.0f);
+            if (s16 == 4 || s16 == 12) e.noteOn (1, 0.9f);
+            if (st >= 32 && (s16 == 4 || s16 == 12)) e.noteOn (2, 0.7f);
+            if (s16 % 2 == 0 && s16 != 14) e.noteOn (3, s16 % 4 == 2 ? 0.8f : 0.5f);
+            if (s16 == 14) e.noteOn (4, 0.7f);
+            if (st >= 48 && (s16 == 10 || s16 == 13 || s16 == 15)) e.noteOn (5, 0.8f);
+            if (s16 == 7 || s16 == 11) e.noteOn (6, 0.6f);
+            if (st % 32 == 0) e.noteOn (7, 0.5f);
+            e.render (outL.data() + st * step, outR.data() + st * step, step, 120.0);
+        }
+        e.render (outL.data() + steps * step, outR.data() + steps * step, (int) sr, 120.0);
+        /* a plain 16-bit stereo WAV */
+        if (FILE* fp = std::fopen (demo, "wb"))
+        {
+            const uint32_t frames = (uint32_t) outL.size(), rate = (uint32_t) sr, bytes = frames * 4;
+            auto u32 = [fp] (uint32_t v) { std::fwrite (&v, 4, 1, fp); };
+            auto u16 = [fp] (uint16_t v) { std::fwrite (&v, 2, 1, fp); };
+            std::fwrite ("RIFF", 1, 4, fp); u32 (36 + bytes); std::fwrite ("WAVEfmt ", 1, 8, fp);
+            u32 (16); u16 (1); u16 (2); u32 (rate); u32 (rate * 4); u16 (4); u16 (16);
+            std::fwrite ("data", 1, 4, fp); u32 (bytes);
+            for (uint32_t i = 0; i < frames; ++i)
+                for (float x : { outL[i], outR[i] }) u16 ((uint16_t) (int16_t) std::lround (std::clamp (x * 0.5f, -1.0f, 1.0f) * 32767.0f));
+            std::fclose (fp);
+        }
+    }
     std::printf (fails == 0 ? "kit: all good\n" : "kit: %d failed\n", fails);
     return fails == 0 ? 0 : 1;
 }

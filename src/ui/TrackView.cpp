@@ -2519,8 +2519,8 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     layout.setItemLayout (0, 120, -1.0, -0.55);
     layout.setItemLayout (1, 6, 6, 6);
     /* dragging the bar sets one height for every tab (and leaves the big view) */
-    userLowerH = s_.uiSetting ("lowerH", 0);   /* the height you dragged it to, also after a restart */
-    bar.onMoved = [this] { if (auto* lc = lowerComp (lower)) { maxed = false; userLowerH = lc->getHeight(); s_.setUiSetting ("lowerH", userLowerH); } };
+    userLowerH = s_.uiSetting ("lowerH2", 0);   /* lowerH2: older versions saved the big opening, start fresh */   /* the height you dragged it to, also after a restart */
+    bar.onMoved = [this] { if (auto* lc = lowerComp (lower)) { maxed = false; userLowerH = lc->getHeight(); s_.setUiSetting ("lowerH2", userLowerH); } };
     layout.setItemLayout (2, 120, -1.0, -0.45);
 }
 
@@ -2573,9 +2573,9 @@ void TrackView::setLower (int which)
     if (which < 0) maxed = false;
     /* the mixer needs height for its channel sections: it opens taller */
     const double avail = jmax (200.0, (double) getHeight() - 64.0);
-    const double share = maxed ? 0.88 : userLowerH > 0 ? jlimit (0.15, 0.88, userLowerH / avail) : which == mixT ? 0.66 : 0.45;
+    const double share = maxed ? 0.88 : userLowerH > 0 ? jlimit (0.15, 0.75, userLowerH / avail) : 0.36;   /* every tab opens at the bottom, a third of the height; only a double-click makes it big */
     layout.setItemLayout (0, maxed ? 70 : 100, -1.0, -(1.0 - share));
-    layout.setItemLayout (2, 120, -1.0, -share);
+    layout.setItemLayout (2, which == mixT ? 290 : 120, -1.0, -share);   /* the mixer needs its knob, M/S and fader */
     for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &plugTab }) b->repaint();
     resized();
 }

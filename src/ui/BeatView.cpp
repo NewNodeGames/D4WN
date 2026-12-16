@@ -177,7 +177,8 @@ ChannelRack::~ChannelRack() { s.removeChangeListener (this); }
 
 void ChannelRack::changeListenerCallback (ChangeBroadcaster*)
 {
-    for (auto* b : { &steps16, &steps32, &steps64, &steps128, &addCh }) b->setVisible (s.pro());
+    for (auto* b : { &steps16, &steps32, &steps64, &steps128 }) b->setVisible (true);   /* the pattern length: in BEGINNER too */
+    addCh.setVisible (s.pro());
     for (auto& b : laneBtn) b.setVisible (s.pro());
     if (! s.pro()) lane = 0;
     s.pushStepExtras();

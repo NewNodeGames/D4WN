@@ -171,6 +171,22 @@ public:
         knobFor (kit::RESO, 715, "Filter resonance");
         knobFor (kit::DRIVE, 716, "Drive: warm to dirty");
         knobFor (kit::SWING, 721, "Swing for this lane only: the off-beat 16ths come later");
+        knobFor (kit::MPITCH, 771, "PITCH: the machine's note");
+        knobFor (kit::MDECAY, 772, "DECAY: how long it rings");
+        knobFor (kit::MCOLOR, 773, "COLOR: click and drive (KICK), noise (SNARE), brightness (METAL), FM depth (PERC, TONE), chord type (CHORD)");
+        knobFor (kit::MSHAPE, 774, "SHAPE: punch (KICK), noise band (SNARE), spread (METAL), FM ratio (PERC), wave fold (TONE), voicing (CHORD)");
+        knobFor (kit::MSWEEP, 775, "SWEEP: how far the pitch falls at the hit");
+        knobFor (kit::MCONTOUR, 776, "CONTOUR: how fast the pitch falls");
+        for (int i = 0; i < (int) kit::NMACHINE; ++i)
+        {
+            auto& b = machineBtn[i];
+            b.text = kit::machineName (i);
+            addChildComponent (b);
+            b.textHeight = 10.0f;
+            b.setTooltip (i == 0 ? "SAMPLE: the lane plays a sample file" : "A synthesized drum: six knobs, no sample needed");
+            b.isOn = [this, i] { return (int) flag ("machine", 0) == i; };
+            b.onClick = [this, i] { setFlag ("machine", i); };
+        }
         auto btn = [this] (CapButton& b, const char* tip) { addChildComponent (b); b.textHeight = 11.0f; b.setTooltip (tip); };
         btn (loadBtn, "Load a sample onto this lane (or drop a file on the lane)");
         btn (revBtn, "Play it backwards");
@@ -235,14 +251,19 @@ public:
             wave.fadeOut = (float) (kit::fadeOutMs (k->knob (note(), kit::FADEOUT)) / 1000.0 / len);
             wave.reverse = (bool) flag ("reverse", false);
         }
-        wave.setVisible (ok && page == 1);
+        const bool synth = machine() != kit::M_SAMPLE;
+        wave.setVisible (ok && page == 1 && ! synth);
         for (int i = 0; i < knobs.size(); ++i)
         {
             const int w = knobWhich[i];
             const int pg = w == kit::SWING ? 3 : (w >= kit::ATTACK && w <= kit::DRIVE) ? 2 : 1;
-            knobs[i]->setVisible (ok && pg == page);
+            bool show = ok && pg == page;
+            if (pg == 1 && w >= kit::MPITCH) show = show && synth;                        /* the machine's six knobs */
+            else if (pg == 1 && w != kit::GAIN && w != kit::PAN) show = show && ! synth;   /* the sample's knobs */
+            knobs[i]->setVisible (show);
         }
-        for (auto* b : { &loadBtn, &revBtn, &normBtn, &sliceBtn, &fitBtn }) b->setVisible (ok && page == 1);
+        for (auto& b : machineBtn) b.setVisible (ok && page == 1);
+        for (auto* b : { &loadBtn, &revBtn, &normBtn, &sliceBtn, &fitBtn }) b->setVisible (ok && page == 1 && ! synth);
         for (auto& b : filterBtn) b.setVisible (ok && page == 2);
         for (auto& b : chokeBtn) b.setVisible (ok && page == 3);
         for (auto* b : { &gateBtn, &dupBtn, &ownBtn }) b->setVisible (ok && page == 3);
@@ -271,7 +292,29 @@ public:
             for (int k : which) cs.add (knobs[knobWhich.indexOf (k)]);
             split (x.withTrimmedTop (16), cs, 10, 76);
         };
-        if (page == 1 && wide)
+        if (page == 1)
+        {
+            /* MACHINE: SAMPLE or one of the six synthesized drums */
+            r.removeFromTop (6);
+            if (wide) split (row (26), { &machineBtn[0], &machineBtn[1], &machineBtn[2], &machineBtn[3], &machineBtn[4], &machineBtn[5], &machineBtn[6] }, 4, 84);
+            else
+            {
+                split (row (24), { &machineBtn[0], &machineBtn[1], &machineBtn[2], &machineBtn[3] }, 3);
+                split (row (24), { &machineBtn[4], &machineBtn[5], &machineBtn[6] }, 3);
+            }
+        }
+        if (page == 1 && machine() != kit::M_SAMPLE)
+        {
+            r.removeFromTop (6);
+            if (wide) knobRow ({ kit::MPITCH, kit::MDECAY, kit::MCOLOR, kit::MSHAPE, kit::MSWEEP, kit::MCONTOUR, kit::GAIN, kit::PAN });
+            else
+            {
+                knobRow ({ kit::MPITCH, kit::MDECAY, kit::MCOLOR });
+                knobRow ({ kit::MSHAPE, kit::MSWEEP, kit::MCONTOUR });
+                knobRow ({ kit::GAIN, kit::PAN });
+            }
+        }
+        else if (page == 1 && wide)
         {
             /* the waveform takes all the height that is left: a taller zone = a bigger wave */
             wave.setBounds (r.removeFromTop (jmax (104, r.getHeight() - 28 - 10 - 4 - 70 - 10)));
@@ -329,10 +372,12 @@ public:
         for (int i = 0; i < knobs.size(); ++i)
             if (knobs[i]->isVisible())
             {
-                static const char* names[kit::NKNOB] = { "START", "END", "FADE IN", "FADE OUT", "TUNE", "FINE", "LEVEL", "PAN", "ATTACK", "DECAY", "RELEASE", "CUTOFF", "RESO", "DRIVE", "SWING" };
+                static const char* names[kit::NKNOB] = { "START", "END", "FADE IN", "FADE OUT", "TUNE", "FINE", "LEVEL", "PAN", "ATTACK", "DECAY", "RELEASE", "CUTOFF", "RESO", "DRIVE", "SWING", "PITCH", "DECAY", "COLOR", "SHAPE", "SWEEP", "CONTOUR" };
                 auto kb = knobs[i]->getBounds().toFloat();
                 print (g, names[knobWhich[i]], kb.withY (kb.getY() - 15).withHeight (13), Justification::centred, 9.5f, DIM);
             }
+        if (page == 1 && machineBtn[0].isVisible())
+            print (g, "MACHINE", machineBtn[0].getBounds().toFloat().withY ((float) machineBtn[0].getY() - 15).withHeight (13).withWidth (80), Justification::centredLeft, 9.5f, DIM);
         if (page == 2 && filterBtn[0].isVisible())
             print (g, "FILTER", filterBtn[0].getBounds().toFloat().withY ((float) filterBtn[0].getY() - 16).withHeight (13).withWidth (80), Justification::centredLeft, 9.5f, DIM);
         if (page == 3 && chokeBtn[0].isVisible())
@@ -351,6 +396,8 @@ private:
     CapButton filterBtn[4] { { "OFF", 741 }, { "LP", 742 }, { "HP", 743 }, { "BP", 744 } };
     CapButton chokeBtn[5] { { "OFF", 751 }, { "1", 752 }, { "2", 753 }, { "3", 754 }, { "4", 755 } };
     CapButton gateBtn { "ONE SHOT", 761 }, dupBtn { "DUPLICATE", 762 }, ownBtn { "OWN TRACK", 763 };
+    CapButton machineBtn[kit::NMACHINE] { { "", 781 }, { "", 782 }, { "", 783 }, { "", 784 }, { "", 785 }, { "", 786 }, { "", 787 } };
+    int machine() const { return (int) flag ("machine", 0); }
 
     int note() const
     {

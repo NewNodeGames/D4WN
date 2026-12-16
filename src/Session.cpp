@@ -3110,8 +3110,26 @@ te::Plugin::Ptr Session::newKit (bool withDrums)
     auto p = edit->getPluginCache().createNewPlugin (KitPlugin::xmlTypeName, {});
     if (auto* k = dynamic_cast<KitPlugin*> (p.get()); k != nullptr && withDrums)
     {
-        auto files = drumKit();
-        for (int i = 0; i < 8 && i < files.size(); ++i) k->setPadFile (kitNotes[i], files[i], kitNames[i]);
+        /* a new kit is a drum machine: every lane a synthesized voice with its own six knobs (SOUND switches a lane to a sample) */
+        struct Voice { int machine; float pitch, decay, color, shape, sweep, contour; };
+        static const Voice voices[8] = {
+            { kit::M_KICK,  0.45f, 0.45f, 0.35f, 0.60f, 0.45f, 0.30f },   /* Kick */
+            { kit::M_SNARE, 0.45f, 0.35f, 0.55f, 0.45f, 0.20f, 0.20f },   /* Snare */
+            { kit::M_SNARE, 0.60f, 0.28f, 0.95f, 0.35f, 0.00f, 0.20f },   /* Clap */
+            { kit::M_METAL, 0.60f, 0.12f, 0.80f, 0.50f, 0.00f, 0.20f },   /* Closed Hat */
+            { kit::M_METAL, 0.60f, 0.40f, 0.80f, 0.50f, 0.00f, 0.20f },   /* Open Hat */
+            { kit::M_PERC,  0.35f, 0.40f, 0.15f, 0.10f, 0.35f, 0.30f },   /* Tom */
+            { kit::M_PERC,  0.75f, 0.08f, 0.50f, 0.60f, 0.10f, 0.20f },   /* Rim */
+            { kit::M_TONE,  0.65f, 0.50f, 0.50f, 0.20f, 0.00f, 0.20f } }; /* Bell */
+        for (int i = 0; i < 8; ++i)
+        {
+            const auto& v = voices[i];
+            const int n = kitNotes[i];
+            k->setFlag (n, "name", String (kitNames[i]));
+            k->setFlag (n, "machine", v.machine);
+            k->setKnob (n, kit::MPITCH, v.pitch); k->setKnob (n, kit::MDECAY, v.decay); k->setKnob (n, kit::MCOLOR, v.color);
+            k->setKnob (n, kit::MSHAPE, v.shape); k->setKnob (n, kit::MSWEEP, v.sweep); k->setKnob (n, kit::MCONTOUR, v.contour);
+        }
         k->setFlag (42, "choke", 1);   /* the closed hat cuts the open one, as on a real kit */
         k->setFlag (46, "choke", 1);
     }

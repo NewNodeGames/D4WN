@@ -64,7 +64,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     addChildComponent (chordBar);
     addAndMakeVisible (inspector);
     addAndMakeVisible (devices);
-    inspector.view = [this] { return top.view; };
+    inspector.view = [this] { return top.view == 1 && track.lowerTab() == TrackView::drumsT ? 0 : top.view; };   /* BEAT is the DRUMS tab: the inspector edits the lane */
     inspector.setView = [this] (int v) { setView (v); };
     inspector.openSlicer = [this] (const File& f) { SliceDialog::open (session, f); };
     auto addFx = [this] {
@@ -165,7 +165,8 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     hostKeys() = [this] (const KeyPress& k) { return keyPressed (k); };
     surfaceTimer = std::make_unique<SurfaceTimer> (session);
     setWantsKeyboardFocus (true);
-    setView (1);   /* the song first: TRACK */
+    setView (1);   /* the song first: TRACK, with the mixer at the bottom */
+    track.setLower (TrackView::mixT);
     applyMode();
     swtdScan = std::make_unique<SwtdScan> (engine);
     swtdScan->onDone = [this] (int n) { session.ensureMastering(); session.changed(); Logger::writeToLog ("SWTD plugins found: " + String (n)); };
@@ -521,7 +522,7 @@ void MainView::setView (int v)
     if (beatTab) { track.openBig (TrackView::drumsT); v = 1; }
     if (v == 2 && top.view != 2) mixRoom.hold (mix);                       /* the mixer moves into the MIX room ... */
     if (v != 2 && mix.getParentComponent() == &mixRoom) track.adopt (beat, mix);   /* ... and back down */
-    else if (v == 1 && ! beatTab && top.view == 1 && (track.lowerTab() == TrackView::drumsT || track.lowerTab() == TrackView::mixT)) track.showTab (TrackView::editT, false);
+    else if (v == 1 && ! beatTab && top.view == 1 && track.lowerTab() == TrackView::drumsT) track.showTab (TrackView::mixT, false);   /* back from BEAT: the mixer at the bottom */
     top.view = v;
     track.setVisible (v == 1);
     mixRoom.setVisible (v == 2);
@@ -541,7 +542,7 @@ void MainView::resized()
     chordBar.setVisible (chordBarShown);
     if (chordBarShown) chordBar.setBounds (r.removeFromBottom (112));
     /* the frame: devices along the bottom (not under the mixer, which has its own strips), inspector on the left */
-    const bool dev = devicesShown && top.view == 1 && track.lowerTab() != TrackView::mixT;
+    const bool dev = devicesShown && top.view == 1;   /* also under the mixer: the start view, mixer at the bottom and the devices below */
     devices.setVisible (dev);
     inspector.setVisible (inspectorShown && top.view != 3 && top.view != 2);
     if (inspector.isVisible()) inspector.setBounds (r.removeFromLeft (250));

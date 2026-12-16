@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include "KitMachines.h"
 
 namespace kit
 {
@@ -21,15 +22,16 @@ struct Sample
 using SampleRef = std::shared_ptr<const Sample>;
 
 /* the knobs, all 0..1 (what they mean: see the mapping functions below) */
-enum Knob { START, END, FADEIN, FADEOUT, TUNE, FINE, GAIN, PAN, ATTACK, DECAY, RELEASE, CUTOFF, RESO, DRIVE, SWING, NKNOB };
+enum Knob { START, END, FADEIN, FADEOUT, TUNE, FINE, GAIN, PAN, ATTACK, DECAY, RELEASE, CUTOFF, RESO, DRIVE, SWING,
+            MPITCH, MDECAY, MCOLOR, MSHAPE, MSWEEP, MCONTOUR, NKNOB };   /* M...: the machine's six knobs */
 inline const char* knobId (int k)
 {
-    static const char* ids[NKNOB] = { "start", "end", "fadeIn", "fadeOut", "tune", "fine", "gain", "pan", "attack", "decay", "release", "cutoff", "reso", "drive", "swing" };
+    static const char* ids[NKNOB] = { "start", "end", "fadeIn", "fadeOut", "tune", "fine", "gain", "pan", "attack", "decay", "release", "cutoff", "reso", "drive", "swing", "mPitch", "mDecay", "mColor", "mShape", "mSweep", "mContour" };
     return ids[k];
 }
 inline float knobDefault (int k)
 {
-    static const float d[NKNOB] = { 0, 1, 0, 0, 0.5f, 0.5f, 0.75f, 0.5f, 0, 1, 0.2f, 1, 0, 0, 0 };
+    static const float d[NKNOB] = { 0, 1, 0, 0, 0.5f, 0.5f, 0.75f, 0.5f, 0, 1, 0.2f, 1, 0, 0, 0, 0.5f, 0.4f, 0.4f, 0.5f, 0.3f, 0.4f };
     return d[k];
 }
 enum FilterMode { F_OFF, F_LP, F_HP, F_BP };
@@ -41,6 +43,8 @@ struct Pad
     float k[NKNOB];
     bool reverse = false, gate = false;
     int filter = F_OFF, choke = 0;
+    int machine = M_SAMPLE;        /* SAMPLE plays the file; the others are synthesized */
+    MachineKnobs mk() const { return { k[MPITCH], k[MDECAY], k[MCOLOR], k[MSHAPE], k[MSWEEP], k[MCONTOUR] }; }
     double loopBpm = 0;            /* > 0: FIT - played faster or slower to the song's tempo */
     Pad() { for (int i = 0; i < NKNOB; ++i) k[i] = knobDefault (i); }
 };
@@ -71,12 +75,25 @@ public:
     {
         if (! juce::isPositiveAndBelow (pad, numPads)) return;
         const auto& p = pads[(size_t) pad];
-        if (p.smp == nullptr || p.smp->buf.getNumSamples() < 2) return;
+        const bool synth = p.machine != M_SAMPLE;
+        if (! synth && (p.smp == nullptr || p.smp->buf.getNumSamples() < 2)) return;
         if (p.choke > 0)    /* the same group: the others fade out fast (open hat cut by the closed one) */
             for (auto& v : voices) if (v.active && v.choke == p.choke) v.choking = true;
         Voice* v = nullptr;
         for (auto& x : voices) if (! x.active) { v = &x; break; }
         if (v == nullptr) { v = &voices[0]; for (auto& x : voices) if (x.age > v->age) v = &x; }   /* the oldest goes */
+        v->synth = synth;
+        if (synth)
+        {
+            v->mv.start (p.machine, p.mk(), sr);
+            v->mv.tuneMul = std::pow (2.0f, (semis (p.k[TUNE]) + cents (p.k[FINE]) / 100.0f + tuneSemis) / 12.0f);
+            v->pad = pad; v->choke = p.choke; v->vel = juce::jlimit (0.0f, 1.0f, velocity);
+            v->tuneOff = tuneSemis; v->panOff = panShift; v->smp = nullptr;
+            v->env = 1; v->stage = 1; v->elapsed = 0; v->age = 0; v->choking = false; v->released = false;
+            v->ic1[0] = v->ic1[1] = v->ic2[0] = v->ic2[1] = 0;
+            v->active = true;
+            return;
+        }
         const int len = p.smp->buf.getNumSamples();
         v->s0 = juce::jlimit (0.0, (double) len - 1, (double) std::min (p.k[START], p.k[END]) * len);
         v->s1 = juce::jlimit (v->s0 + 1, (double) len, (double) std::max (p.k[START], p.k[END]) * len);
@@ -102,6 +119,7 @@ public:
         {
             if (! v.active) continue;
             const auto& p = pads[(size_t) v.pad];
+            if (v.synth) { renderMachine (v, p, L, R, n); ++v.age; continue; }
             const auto& b = v.smp->buf;
             const float* c0 = b.getReadPointer (0);
             const float* c1 = b.getReadPointer (b.getNumChannels() > 1 ? 1 : 0);
@@ -165,7 +183,8 @@ public:
 private:
     struct Voice
     {
-        bool active = false, choking = false, released = false;
+        bool active = false, choking = false, released = false, synth = false;
+        MachineVoice mv;
         float tuneOff = 0.0f, panOff = 0.0f;
         SampleRef smp;
         int pad = 0, choke = 0, dir = 1, stage = 0;
@@ -175,6 +194,41 @@ private:
     };
     std::array<Voice, maxVoices> voices;
     double sr = 48000.0;
+
+    /* a machine voice: its sound, then the lane's GAIN, PAN, DRIVE and FILTER like a sample */
+    void renderMachine (Voice& v, const Pad& p, float* L, float* R, int n)
+    {
+        const auto kn = p.mk();
+        const float g = juce::Decibels::decibelsToGain (gainDb (p.k[GAIN]), -80.0f) * v.vel * v.vel;
+        const float pan = juce::jlimit (0.0f, 1.0f, p.k[PAN] + v.panOff) * juce::MathConstants<float>::halfPi;
+        const float gl = g * std::cos (pan) * 1.41421356f, gr = g * std::sin (pan) * 1.41421356f;
+        const float chk = std::exp (-6.9f / (0.006f * (float) sr));
+        const float rel = std::exp (-6.9f / (releaseMs (p.k[RELEASE]) * 0.001f * (float) sr));
+        const bool filt = p.filter != F_OFF;
+        const float fc = std::min (cutoffHz (p.k[CUTOFF]), (float) sr * 0.45f);
+        const float gg = std::tan (juce::MathConstants<float>::pi * fc / (float) sr), kk = 2.0f - 1.9f * p.k[RESO];
+        const float a1 = 1.0f / (1.0f + gg * (gg + kk)), a2 = gg * a1, a3 = gg * a2;
+        const float drive = 1.0f + 9.0f * p.k[DRIVE], dnorm = 1.0f / std::tanh (drive);
+        for (int i = 0; i < n; ++i)
+        {
+            float y = 0;
+            const bool alive = v.mv.next (kn, y);
+            if (v.choking) v.env *= chk;
+            else if (v.released) v.env *= rel;
+            if (! alive || v.env < 0.0001f) { v.active = false; break; }
+            if (p.k[DRIVE] > 0.001f) y = std::tanh (y * drive) * dnorm;
+            if (filt)
+            {
+                const float v3 = y - v.ic2[0], v1 = a1 * v.ic1[0] + a2 * v3, v2 = v.ic2[0] + a2 * v.ic1[0] + a3 * v3;
+                v.ic1[0] = 2 * v1 - v.ic1[0]; v.ic2[0] = 2 * v2 - v.ic2[0];
+                y = p.filter == F_LP ? v2 : p.filter == F_BP ? v1 : y - kk * v1 - v2;
+            }
+            y *= v.env;
+            L[i] += y * gl;
+            R[i] += y * gr;
+            ++v.elapsed;
+        }
+    }
 };
 
 /* ---------------------------------------------------------------------------------- the slicer's ears --- */

@@ -30,7 +30,7 @@ public:
                 if (f.getResult().existsAsFile()) loadToLane (f.getResult()); });
         };
         lanes.onSlice = [this] (const File& f) { if (openSlicer) openSlicer (f); };
-        const char* names[3] = { "SAMPLE", "SHAPE", "PLAY" };
+        const char* names[3] = { "SOUND", "SHAPE", "PLAY" };
         for (int i = 0; i < 3; ++i)
         {
             auto& b = pageBtn[i];
@@ -240,7 +240,7 @@ private:
             if (lanes.page < 1) lanes.page = 1;
             lanes.update();
             auto* k = s.kit();
-            if (k != nullptr && ch != nullptr && ! k->padFile (ch->noteNumber.get()).existsAsFile())
+            if (k != nullptr && ch != nullptr && (int) k->flag (ch->noteNumber.get(), "machine", 0) == 0 && ! k->padFile (ch->noteNumber.get()).existsAsFile())
                 next ("This lane has no sound yet.", { { "LOAD SAMPLE", [this] { lanes.onLoad(); } } });
             else if (k != nullptr && ch != nullptr && (int) k->flag (ch->noteNumber.get(), "choke", 0) == 7)
                 next ("The loop is sliced into lanes. Flip it:", { { "VARY PATTERN", [this] { vary(); } }, { "MAKE A FILL", [this] { fill(); } } });

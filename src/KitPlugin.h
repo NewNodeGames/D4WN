@@ -154,6 +154,7 @@ public:
             p.gate = (bool) c.getProperty ("gate", false);
             p.filter = jlimit (0, 3, (int) c.getProperty ("filter", 0));
             p.choke = jlimit (0, 8, (int) c.getProperty ("choke", 0));
+            p.machine = jlimit (0, (int) kit::NMACHINE - 1, (int) c.getProperty ("machine", 0));
             p.loopBpm = (double) c.getProperty ("fitBpm", 0.0);
         }
         const ScopedLock sl (lock);
