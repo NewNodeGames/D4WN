@@ -184,6 +184,7 @@ bool Session::load (const File& f)
     edit->resetChangedStatus();
     focusSig = {}; focusKnobs.clear();
     noteRecent (f);
+    pushKeys();
     changed();
     return true;
 }
@@ -458,6 +459,7 @@ void Session::setStepExtra (int ch, int st, bool pitch, float v)
 
 void Session::pushStepExtras()
 {
+    pushKeys();
     /* every rack: its kit learns where the pattern sits and the pan / pitch of each step of each lane */
     for (auto* t : tracks())
     {
@@ -2317,6 +2319,7 @@ void Session::setGroupClosed (te::FolderTrack& g, bool closed) { g.state.setProp
 /* ------------------------------------------------------------------------------- export --- */
 te::Renderer::Parameters Session::renderParams (const File& f, bool master)
 {
+    pushStepExtras();   /* the kit's step extras and PUMP's kick hits are current in the file too */
     te::Renderer::Parameters p (*edit);
     static WavAudioFormat wav;
     p.audioFormat = &wav;
@@ -3112,6 +3115,46 @@ PumpPlugin* Session::ensurePump (te::AudioTrack& t)
     return nullptr;
 }
 
+void Session::pushKeys()
+{
+    auto* sc = stepClip();
+    for (auto* t : te::getAudioTracks (*edit))
+    {
+        auto* g = pumpOf (t);
+        if (g == nullptr || g->getSource() == PumpPlugin::tempo) continue;
+        Array<double> offs;
+        if (sc == nullptr) { g->setHits (0, 0, 0, offs); continue; }
+        auto p = sc->getPattern (0);
+        const double len = p.getNoteLength().inBeats();
+        const int steps = p.getNumNotes();
+        const auto& chans = sc->getChannels();
+        int kickCh = -1;
+        for (int c = 0; c < chans.size() && kickCh < 0; ++c) if (chans[c]->noteNumber.get() == 36) kickCh = c;
+        for (int c = 0; c < chans.size() && kickCh < 0; ++c) if (chans[c]->name.get().containsIgnoreCase ("kick")) kickCh = c;
+        if (kickCh < 0) kickCh = 0;
+        for (int st = 0; st < steps; ++st)
+            for (int c = 0; c < chans.size(); ++c)
+                if ((g->getSource() == PumpPlugin::beat || c == kickCh) && p.getNote (c, st)) { offs.add (st * len); break; }
+        const double start = edit->tempoSequence.toBeats (sc->getPosition().getStart()).inBeats();
+        const double end = edit->tempoSequence.toBeats (sc->getPosition().getEnd()).inBeats();
+        g->setHits (start, end, steps * len, offs);
+    }
+}
+
+void Session::duckTo (te::AudioTrack& t, int source)
+{
+    auto* g = ensurePump (t);
+    if (g == nullptr) return;
+    g->setSource (source);
+    g->setRate (source == PumpPlugin::beat ? 3 : 2);     /* KICK: a quarter long, BEAT: an eighth (hits come thicker) */
+    g->setEnabled (true);
+    pushKeys();
+    say (source == PumpPlugin::kick ? "DUCK TO KICK: this track dips on every kick of the beat"
+         : source == PumpPlugin::beat ? "DUCK TO BEAT: this track dips on every hit of the beat"
+         : "PUMP: this track dips on every beat, kick or no kick");
+    changed();
+}
+
 void Session::pumpAllLike (te::AudioTrack& from)
 {
     auto* src = ensurePump (from);
@@ -3122,8 +3165,9 @@ void Session::pumpAllLike (te::AudioTrack& from)
             if (auto* p = ensurePump (*t))
             {
                 p->depth->setParameter (src->depth->getCurrentValue(), sendNotification);
-                p->setRate (src->getRate()); p->setShape (src->getShape()); p->setEnabled (true);
+                p->setRate (src->getRate()); p->setShape (src->getShape()); p->setSource (src->getSource()); p->setEnabled (true);
             }
+    pushKeys();
     changed();
 }
 

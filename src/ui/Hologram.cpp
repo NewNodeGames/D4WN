@@ -4,6 +4,7 @@
 #include "BinaryData.h"
 #include "Theme.h"
 #include "NovaLines.h"
+#include "ClickLines.h"
 #include "SynthTips.h"
 #include "../Session.h"
 #include "../Monitor.h"
@@ -111,6 +112,7 @@ Hologram::Hologram (Session& session) : s (session)
     nextGap = 150000.0 + rnd.nextFloat() * 150000.0;
     idleSince = t0;
     all().add (this);
+    setMouseCursor (MouseCursor::PointingHandCursor);
     loadFigure();
     glitchAt = t0 + 4000.0;
 }
@@ -419,4 +421,10 @@ void Hologram::paint (Graphics& g)
         if (questionIdx != -1 && shown >= line.length())
             for (auto& a : answer) if (! a.isVisible() && a.text.isNotEmpty()) a.setVisible (true);
     }
+}
+
+void Hologram::mouseUp (const MouseEvent& e)
+{
+    if (guide || questionIdx != -1 || e.mouseWasDraggedSinceMouseDown()) return;
+    say (pick (nova::clicked, (int) std::size (nova::clicked), "clicked"));
 }

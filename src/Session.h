@@ -38,6 +38,8 @@ public:
     float stepExtra (int ch, int st, bool pitch) const;
     void setStepExtra (int ch, int st, bool pitch, float v);
     void pushStepExtras();
+    void pushKeys();                                   /* PUMP on KICK / BEAT learns the rack's hits */
+    void duckTo (te::AudioTrack&, int source);         /* QUICK FX: PUMP on, keyed to TEMPO / KICK / BEAT */
     /* IDEA (Ideas.cpp): "synthwave drums", "dnb bass", "house chords" -> a new rack or track with an editable part; returns its name */
     String makeIdea (const String& text, int variation);
     te::EditItemID ideaClip;   /* set when IDEA wrote onto the selected instrument track instead of a new one */                                     /* every lane its own named track, all in a group with the rack */

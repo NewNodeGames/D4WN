@@ -168,6 +168,7 @@ private:
     bool routing = false;
     Rectangle<int> routeArea;
     void inMenu();
+    void quickFx (te::AudioTrack&);
     void outMenu();
     enum class Mode { none, lane, clip, notes, track } mode = Mode::none;
     /* the key editor's selection, only notes that still belong to the selected clip */
@@ -330,7 +331,7 @@ private:
             auto* pump = s.pumpOf (t);
             Array<te::AutomatableParameter*> ps;
             if (vp != nullptr) { ps.add (vp->volParam.get()); ps.add (vp->panParam.get()); knobNames.add ("VOLUME"); knobNames.add ("PAN"); }
-            if (pump != nullptr) { ps.add (pump->depth.get()); knobNames.add ("PUMP"); }
+            if (pump != nullptr) { ps.add (pump->depth.get()); knobNames.add (pump->getSource() == PumpPlugin::tempo ? String ("PUMP") : "DUCK " + String (PumpPlugin::sourceName (pump->getSource()))); }
             for (int i = 0; i < ps.size(); ++i)
             {
                 auto* ap = ps[i];
@@ -352,8 +353,14 @@ private:
             sendText = "REVERB " + String (rev) + "%   DELAY " + String (dly) + "%";
             auto* sc = s.sidechainOf (*t);
             duckText = sc != nullptr ? "under " + sc->getName() : String ("-");
-            if (pump == nullptr && t != s.beatTrack() && s.beatTrack() != nullptr && inst != nullptr)
-                next ("Make room for the kick: duck this track in time.", { { "ADD PUMP", [this, t] { s.ensurePump (*t); sig = {}; } } });
+            const bool ducked = pump != nullptr && pump->isEnabled();
+            if (ducked && sc == nullptr) duckText = pump->getSource() == PumpPlugin::tempo ? String ("PUMP in tempo") : "to the " + String (PumpPlugin::sourceName (pump->getSource())).toLowerCase();
+            if (! ducked && t != s.beatTrack() && s.beatTrack() != nullptr && inst != nullptr)
+                next ("Make room for the kick: this track dips on every kick.", { { "DUCK TO KICK", [this, t] { s.duckTo (*t, PumpPlugin::kick); sig = {}; } },
+                                                                                  { "QUICK FX", [this, t] { quickFx (*t); } } });
+            else if (t != s.beatTrack())
+                next (fx == 0 ? "No effects yet - one click does the usual." : "One click: duck, space, echo, dirt, low cut.",
+                      { { "QUICK FX", [this, t] { quickFx (*t); } }, { "ADD EFFECT", [this] { if (onAddEffect) onAddEffect(); } } });
             else if (fx == 0)
                 next ("No effects on this track yet.", { { "ADD EFFECT", [this] { if (onAddEffect) onAddEffect(); } } });
         }
@@ -461,6 +468,35 @@ private:
         }
     }
 };
+
+/* QUICK FX: the usual moves in one click each */
+inline void Inspector::quickFx (te::AudioTrack& t)
+{
+    auto* pump = s.pumpOf (&t);
+    const int src = pump != nullptr && pump->isEnabled() ? pump->getSource() : -1;
+    const bool beat = s.stepClip() != nullptr;
+    PopupMenu m;
+    m.addSectionHeader ("DUCK - make room for the drums");
+    m.addItem ("DUCK TO KICK  - dips on every kick", beat, src == PumpPlugin::kick, [this, &t] { s.duckTo (t, PumpPlugin::kick); sig = {}; });
+    m.addItem ("DUCK TO BEAT  - dips on every hit", beat, src == PumpPlugin::beat, [this, &t] { s.duckTo (t, PumpPlugin::beat); sig = {}; });
+    m.addItem ("PUMP  - dips on every beat, no kick needed", true, src == PumpPlugin::tempo, [this, &t] { s.duckTo (t, PumpPlugin::tempo); sig = {}; });
+    if (src >= 0) m.addItem ("Duck off", [this, &t] { if (auto* p = s.pumpOf (&t)) p->setEnabled (false); s.say ("Duck off"); sig = {}; });
+    if (! beat) m.addItem ("(no beat yet - add a BEAT rack for KICK / BEAT)", false, false, [] {});
+    m.addSectionHeader ("SOUND");
+    m.addItem ("SPACE  - reverb send 30 %", [this, &t] { s.setSendLevel (t, 0, 0.3f); s.say ("SPACE: reverb send at 30 %"); sig = {}; });
+    m.addItem ("ECHO  - delay send 25 %", [this, &t] { s.setSendLevel (t, 1, 0.25f); s.say ("ECHO: delay send at 25 %"); sig = {}; });
+    PluginDescription dirt;
+    for (auto& d : s.swtdEffects()) if (d.name.containsIgnoreCase ("DRECKSCHLEUDER")) { dirt = d; break; }
+    if (dirt.name.isNotEmpty())
+        m.addItem ("DIRT  - DRECKSCHLEUDER after the synth", [this, &t, dirt] { s.addEffect (t, dirt); s.say ("DIRT: DRECKSCHLEUDER is on"); sig = {}; });
+    else
+        m.addItem ("DIRT  - needs DRECKSCHLEUDER (free in P0RT4L)", false, false, [] {});
+    if (auto* eq = s.eqOf (&t))
+        m.addItem ("LOW CUT  - clears the mud below 150 Hz", [this, eq] {
+            eq->loFreq->setParameter (150.0f, sendNotification); eq->loGain->setParameter (StripEqPlugin::minGain, sendNotification);
+            eq->setEnabled (true); s.say ("LOW CUT: the low end is free for the kick and the bass"); sig = {}; });
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (nextBtn[0]));
+}
 
 inline void Inspector::inMenu()
 {

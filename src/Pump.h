@@ -13,6 +13,7 @@ public:
         depthValue.referTo (state, "depth", getUndoManager(), 0.7f);
         rateValue.referTo (state, "rate", getUndoManager(), 2);
         shapeValue.referTo (state, "shape", getUndoManager(), 0);
+        srcValue.referTo (state, "src", getUndoManager(), 0);
         depth = addParam ("depth", "Pump depth", { 0.0f, 1.0f },
                           [] (float v) { return String (roundToInt (v * 100)) + " %"; }, [] (const String& s) { return s.getFloatValue() / 100.0f; });
         depth->attachToCurrentValue (depthValue);
@@ -35,6 +36,21 @@ public:
     int getShape() const { return jlimit (0, PumpDsp::numShapes - 1, shapeValue.get()); }
     void setRate (int r)  { rateValue = jlimit (0, PumpDsp::numRates - 1, r); }
     void setShape (int s) { shapeValue = jlimit (0, PumpDsp::numShapes - 1, s); }
+    /* what it ducks to: 0 TEMPO (every beat, no kick needed), 1 KICK, 2 BEAT (every hit of the rack) */
+    enum { tempo, kick, beat };
+    int getSource() const { return jlimit (0, 2, srcValue.get()); }
+    void setSource (int v) { srcValue = jlimit (0, 2, v); }
+    static const char* sourceName (int i) { static const char* n[3] = { "TEMPO", "KICK", "BEAT" }; return n[jlimit (0, 2, i)]; }
+    /* the hits of the rack's pattern (beats from the pattern start), set by the session whenever the beat changes */
+    void setHits (double start, double end, double period, const juce::Array<double>& offs)
+    {
+        const SpinLock::ScopedLockType l (hitLock);
+        hitStart = start; hitEnd = end; hitPeriod = period;
+        hitN = jmin (offs.size(), maxHits);
+        for (int i = 0; i < hitN; ++i) hits[(size_t) i] = offs[i];
+        std::sort (hits.begin(), hits.begin() + hitN);
+    }
+    int numHits() const { return hitN; }
 
     void applyToBuffer (const te::PluginRenderContext& fc) override
     {
@@ -49,13 +65,28 @@ public:
         freeBeat = beat + bpb * fc.bufferNumSamples;
         float* ch[2] = { fc.destBuffer->getWritePointer (0, fc.bufferStartSample),
                          fc.destBuffer->getWritePointer (jmin (1, fc.destBuffer->getNumChannels() - 1), fc.bufferStartSample) };
-        dsp.process (ch, jmin (2, fc.destBuffer->getNumChannels()), fc.bufferNumSamples, beat, bpb,
-                     depth->getCurrentValue(), getRate(), getShape());
+        const int nch = jmin (2, fc.destBuffer->getNumChannels());
+        if (getSource() == tempo)
+            dsp.process (ch, nch, fc.bufferNumSamples, beat, bpb, depth->getCurrentValue(), getRate(), getShape());
+        else
+        {
+            const SpinLock::ScopedTryLockType l (hitLock);
+            if (l.isLocked())
+                dsp.processHits (ch, nch, fc.bufferNumSamples, beat, bpb, depth->getCurrentValue(), getRate(), getShape(),
+                                 hits.data(), fc.isPlaying ? hitN : 0, hitStart, hitEnd, hitPeriod);
+            else
+                dsp.processHits (ch, nch, fc.bufferNumSamples, beat, bpb, depth->getCurrentValue(), getRate(), getShape(), nullptr, 0, 0, 0, 0);
+        }
     }
     te::AutomatableParameter::Ptr depth;
 private:
     CachedValue<float> depthValue;
-    CachedValue<int> rateValue, shapeValue;
+    CachedValue<int> rateValue, shapeValue, srcValue;
+    static constexpr int maxHits = 512;
+    std::array<double, (size_t) maxHits> hits {};
+    int hitN = 0;
+    double hitStart = 0, hitEnd = 0, hitPeriod = 0;
+    SpinLock hitLock;
     PumpDsp dsp;
     double freeBeat = 0;
 };

@@ -43,4 +43,31 @@ struct PumpDsp
             for (int c = 0; c < nch; ++c) ch[c][i] *= g;
         }
     }
+
+    /* KICK / BEAT: the duck starts on each hit of the pattern (offs: sorted, beats from start, repeating every period,
+       only between start and end) and lasts one rate step. No hit, or stopped: it breathes back to full. */
+    void processHits (float* const* ch, int nch, int n, double beat, double bpb, float depth, int rate, int shape,
+                      const double* offs, int nOffs, double start, double end, double period)
+    {
+        const double dur = rateBeats (rate);
+        const float smooth = 1.0f - std::exp (-1.0f / (0.0015f * sr));
+        depth = std::clamp (depth, 0.0f, 1.0f);
+        for (int i = 0; i < n; ++i)
+        {
+            float target = 1.0f;
+            const double b = beat + bpb * i;
+            if (nOffs > 0 && period > 0 && b >= start)
+            {
+                const double rel = std::fmod (b - start, period);
+                const double* it = std::upper_bound (offs, offs + nOffs, rel);
+                double since = -1;
+                if (it != offs) since = rel - *(it - 1);
+                else if (b - start >= period) since = rel + period - offs[nOffs - 1];
+                if (since >= 0 && b - since < end && since < dur)
+                    target = 1.0f - depth * duck ((float) (since / dur), shape);
+            }
+            g += (target - g) * smooth;
+            for (int c = 0; c < nch; ++c) ch[c][i] *= g;
+        }
+    }
 };

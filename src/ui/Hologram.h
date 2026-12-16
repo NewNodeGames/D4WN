@@ -20,6 +20,7 @@ public:
     void visibilityChanged() override { update(); }
     void parentHierarchyChanged() override { update(); }
     void resized() override;
+    void mouseUp (const MouseEvent&) override;   /* click her: a cheeky line */
     static bool enabled();
     static void setEnabled (bool);
     static bool talks();
