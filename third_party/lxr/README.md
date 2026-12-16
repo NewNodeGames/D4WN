@@ -9,7 +9,8 @@ What is here:
 - `src/`, `inc/`: the firmware's sound modules (oscillators and wavetables, state variable filter, envelopes,
   transient generator and its samples, distortion), unchanged except:
   - `src/Oscillator.c`: the noise oscillator detects its phase wrap by comparison instead of the ARM overflow flag;
-  - `src/random.c`: a xorshift generator instead of the STM32 hardware random generator.
+  - `src/random.c`: a xorshift generator instead of the STM32 hardware random generator;
+  - `src/distortion.c`: `setDistortionShape` is a plain function (MSVC drops a non-static `__inline` one).
 - `shim/`: stand-ins so the modules compile on a computer: the STM32 header with the ARM intrinsics written in C,
   `config.h` running the engine at exactly 44.1 kHz without the STM32 memory sections, and the two MIDI/sequencer
   items the oscillator needs.
