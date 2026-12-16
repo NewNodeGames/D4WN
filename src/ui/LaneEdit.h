@@ -403,7 +403,7 @@ private:
     {
         auto* c = s.stepClip();
         auto* ch = c != nullptr && lane ? c->getChannels()[lane()] : nullptr;
-        return ch != nullptr ? ch->noteNumber.get() : 36;
+        return ch != nullptr ? s.laneNote (lane()) : 36;   /* muted lanes too: their own note */
     }
     var flag (const char* id, var def) const { auto* k = s.kit(); return k != nullptr ? k->flag (note(), id, def) : def; }
     void setFlag (const char* id, var v) { if (auto* k = s.kit()) { k->setFlag (note(), id, v); update(); } }

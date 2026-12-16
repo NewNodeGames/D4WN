@@ -7,9 +7,6 @@ using namespace theme;
 /* =========================================================================== ChannelRack === */
 ChannelRack::ChannelRack (Session& se) : s (se)
 {
-    addChildComponent (trig);
-    trig.onSelectLane = [this] (int ch) { selectLane (ch); };
-    trig.onPreview = [this] (int ch) { preview (ch); };
     for (auto* b : { &steps16, &steps32, &clear, &random, &addCh }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
     auto numSteps = [this] { auto* c = s.stepClip(); return c != nullptr ? c->getPattern (0).getNumNotes() : 16; };
     steps16.isOn = [numSteps] { return numSteps() == 16; };
@@ -211,7 +208,7 @@ void ChannelRack::resized()
 {
     auto area = getLocalBounds();
     if (panelOpen) area.removeFromRight (panelW);
-    auto head = area.removeFromTop (headH).reduced (10, 8);
+    auto head = area.removeFromTop (44).reduced (10, 8);
     head.removeFromLeft (nameW + knobW + 10);
     for (auto* b : { &steps16, &steps32, &steps64, &steps128 }) { b->setBounds (head.removeFromLeft (b == &steps128 ? 44 : 38)); head.removeFromLeft (4); }
     head.removeFromLeft (10);
@@ -228,24 +225,21 @@ void ChannelRack::resized()
     head.removeFromRight (4);
     racksBtn.setBounds (head.removeFromRight (76));
 
-    rowH = 32;
-    for (int i = 0; i < knobs.size(); ++i)
-        knobs[i]->setBounds (nameW + 6, headH + i * rowH, knobW - 6, rowH);
+    rowH = 36;
+    for (auto* k : knobs) k->setVisible (false);   /* the channel velocity lives in the bars now (VEL) */
+    /* the steps fill the room between the names and the value bars, 16 per page, like the machine */
     {
+        const int x0 = nameW + 14, room = stepsRight() - x0;
+        stepW = jlimit (18, 64, (room - 3 * groupGap) / 16);
+    }
+    {
+        /* second header row: SEQ and the pages 1-16, 17-32 ... */
         const int np = numPages();
         viewPage = jlimit (0, np - 1, viewPage);
-        auto pr = Rectangle<int> (nameW + knobW + 14, headH + knobs.size() * rowH + 8, 40 * 8, 26);
-        for (int i = 0; i < 8; ++i) { pageBtn[i].setVisible (i < np && np > 1); pageBtn[i].setBounds (pr.removeFromLeft (36)); pr.removeFromLeft (4); }
+        auto pr = Rectangle<int> (nameW + 14, 46, 70 * 8, 28);
+        for (int i = 0; i < 8; ++i) { if (! pageBtn[i].text.contains ("-")) pageBtn[i].text = String (i * 16 + 1) + "-" + String (i * 16 + 16); pageBtn[i].setVisible (i < np && s.stepClip() != nullptr); pageBtn[i].setBounds (pr.removeFromLeft (66)); pr.removeFromLeft (4); }
     }
-
-    /* SEQ under the lanes, where there is room for it */
-    {
-        auto* sc = s.stepClip();
-        const int lanesBottom = headH + knobs.size() * rowH + (numPages() > 1 ? 42 : 12);
-        auto tr = Rectangle<int> (10, lanesBottom, getWidth() - (panelOpen ? panelW : 0) - 20, jmin (190, getHeight() - lanesBottom - 10));
-        trig.setVisible (sc != nullptr && tr.getHeight() >= 120);
-        trig.setBounds (tr.withWidth (jmin (tr.getWidth(), 1200)));
-    }
+    firstRow = jlimit (0, jmax (0, knobs.size() - visRows()), firstRow);
     auto p = panelArea().reduced (18, 0);
     {
         auto tr = p.withTop (10).withHeight (28);
@@ -293,13 +287,13 @@ void ChannelRack::resized()
 
 Rectangle<float> ChannelRack::nameRect (int ch) const
 {
-    return { 10.0f, (float) (headH + ch * rowH) + 3.0f, (float) nameW - 10.0f, (float) rowH - 6.0f };
+    if (! rowShown (ch)) return {};
+    return { 10.0f, rowY (ch) + 3.0f, (float) nameW - 66.0f, (float) rowH - 6.0f };
 }
 
 int ChannelRack::perPage() const
 {
-    const int room = getWidth() - panelArea().getWidth() - (nameW + knobW + 14) - 10;
-    return room >= 32 * stepW + 7 * groupGap ? 32 : 16;
+    return 16;
 }
 
 int ChannelRack::numPages() const
@@ -307,6 +301,86 @@ int ChannelRack::numPages() const
     auto* c = s.stepClip();
     const int n = c != nullptr ? c->getPattern (0).getNumNotes() : 16;
     return jlimit (1, 8, (n + perPage() - 1) / perPage());
+}
+
+int ChannelRack::visRows() const { return jmax (1, (getHeight() - headH - 8) / jmax (1, rowH)); }
+
+int ChannelRack::stepsRight() const
+{
+    const int right = getWidth() - (panelOpen ? panelW : 0) - 12;
+    return numBars() > 0 && ! panelOpen ? right - numBars() * 64 - 14 : right;
+}
+
+Rectangle<float> ChannelRack::muteRect (int ch, bool solo) const
+{
+    if (! rowShown (ch)) return {};
+    return { (float) nameW - 50.0f + (solo ? 24.0f : 0.0f), rowY (ch) + (float) rowH * 0.5f - 10.0f, 21.0f, 20.0f };
+}
+
+int ChannelRack::numBars() const { return s.stepClip() != nullptr ? 7 : 0; }
+
+Rectangle<float> ChannelRack::barRect (int ch, int i) const
+{
+    if (! rowShown (ch) || panelOpen || i >= numBars()) return {};
+    const float x0 = (float) stepsRight() + 14.0f;
+    return { x0 + (float) i * 64.0f, rowY (ch) + 5.0f, 60.0f, (float) rowH - 10.0f };
+}
+
+/* the bars: a linked machine's first knobs of the voice, else the D4WN KIT sound (machine or sample) */
+te::AutomatableParameter* ChannelRack::linkParam (int ch, int i) const
+{
+    if (! s.linked() || ! isPositiveAndBelow (ch, (int) s.linkVoices().size())) return nullptr;
+    auto& names = s.linkVoices()[(size_t) ch].params;
+    if (! isPositiveAndBelow (i, names.size()) || s.beatInstrument() == nullptr) return nullptr;
+    for (auto* ap : s.beatInstrument()->getAutomatableParameters()) if (ap->getParameterName() == names[i]) return ap;
+    return nullptr;
+}
+
+static int kitBarKnob (KitPlugin* k, int note, int i)
+{
+    const bool machine = k != nullptr && (int) k->flag (note, "machine", 0) != 0;
+    static const int sampleK[6] = { kit::TUNE, kit::DECAY, kit::CUTOFF, kit::RESO, kit::DRIVE, kit::GAIN };
+    static const int machineK[6] = { kit::MPITCH, kit::MDECAY, kit::MCOLOR, kit::MSHAPE, kit::MSWEEP, kit::GAIN };
+    return i == 0 ? -1 : (machine ? machineK : sampleK)[i - 1];   /* bar 0: the lane's velocity */
+}
+
+String ChannelRack::barName (int ch, int i) const
+{
+    if (s.linked() && i > 0) { if (auto* ap = linkParam (ch, i - 1)) return ap->getParameterShortName (4).toUpperCase(); return {}; }
+    if (i == 0) return "VEL";
+    static const char* sn[6] = { "TUN", "DEC", "CUT", "RES", "DRV", "LEV" };
+    static const char* mn[6] = { "PIT", "DEC", "COL", "SHP", "SWP", "LEV" };
+    auto* k = s.kit();
+    return k != nullptr && (int) k->flag (s.laneNote (ch), "machine", 0) != 0 ? mn[i - 1] : sn[i - 1];
+}
+
+float ChannelRack::barValue (int ch, int i) const
+{
+    auto* c = s.stepClip();
+    if (c == nullptr) return 0;
+    if (i == 0) { auto* chan = c->getChannels()[ch]; return chan != nullptr ? (float) chan->noteValue.get() / 127.0f : 0.0f; }
+    if (s.linked()) { auto* ap = linkParam (ch, i - 1); return ap != nullptr ? ap->getCurrentNormalisedValue() : 0.0f; }
+    auto* k = s.kit();
+    return k != nullptr ? k->knob (s.laneNote (ch), kitBarKnob (k, s.laneNote (ch), i)) : 0.0f;
+}
+
+void ChannelRack::setBarValue (int ch, int i, float v)
+{
+    v = jlimit (0.0f, 1.0f, v);
+    auto* c = s.stepClip();
+    if (c == nullptr) return;
+    if (i == 0) { if (auto* chan = c->getChannels()[ch]) chan->noteValue = (int) std::round (v * 127); return; }
+    if (s.linked()) { if (auto* ap = linkParam (ch, i - 1)) ap->setNormalisedParameter (v, sendNotification); return; }
+    if (auto* k = s.kit()) k->setKnob (s.laneNote (ch), kitBarKnob (k, s.laneNote (ch), i), v);
+}
+
+void ChannelRack::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
+{
+    auto* c = s.stepClip();
+    if (c == nullptr || c->getChannels().size() <= visRows()) { Component::mouseWheelMove (e, w); return; }
+    firstRow = jlimit (0, c->getChannels().size() - visRows(), firstRow + (w.deltaY < 0 ? 1 : -1));
+    resized();
+    repaint();
 }
 
 Rectangle<float> ChannelRack::padRect (int ch, int step, int numSteps) const
@@ -317,8 +391,9 @@ Rectangle<float> ChannelRack::padRect (int ch, int step, int numSteps) const
         if (step / pp != viewPage) return {};
         step -= viewPage * pp;
     }
-    const float x0 = (float) (nameW + knobW + 14);
-    return { x0 + (float) step * stepW + (float) (step / 4) * groupGap, (float) (headH + ch * rowH) + 3.0f, (float) stepW - 3.0f, (float) rowH - 6.0f };
+    if (! rowShown (ch)) return {};
+    const float x0 = (float) (nameW + 14);
+    return { x0 + (float) step * stepW + (float) (step / 4) * groupGap, rowY (ch) + 3.0f, (float) stepW - 4.0f, (float) rowH - 6.0f };
 }
 
 void ChannelRack::paint (Graphics& g)
@@ -326,7 +401,7 @@ void ChannelRack::paint (Graphics& g)
     using namespace theme;
     coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 37);
     auto* c = s.stepClip();
-    print (g, s.beatTrack() != nullptr ? s.beatTrack()->getName().toUpperCase() : String ("CHANNEL RACK"), getLocalBounds().removeFromTop (headH).toFloat().reduced (14, 0).withWidth ((float) nameW), Justification::centredLeft, 14.0f);
+    print (g, s.beatTrack() != nullptr ? s.beatTrack()->getName().toUpperCase() : String ("CHANNEL RACK"), getLocalBounds().removeFromTop (44).toFloat().reduced (14, 0).withWidth ((float) nameW), Justification::centredLeft, 14.0f);
     if (c == nullptr)
     {
         print (g, "No BEAT track in this song yet.\nClick + BEAT below (or drop a drum loop here) - D4WN makes one with a kit of 8 sounds.",
@@ -347,14 +422,42 @@ void ChannelRack::paint (Graphics& g)
         if (rel >= 0 && rel < c->getLengthInBeats().inBeats()) now = (int) std::floor (rel / nl) % jmax (1, nSteps);
     }
 
+    print (g, "SEQ", Rectangle<float> (14.0f, 46.0f, 60.0f, 28.0f), Justification::centredLeft, 13.0f, DIM);
+    if (chans.size() > visRows())
+        print (g, String (firstRow + 1) + "-" + String (jmin (chans.size(), firstRow + visRows())) + " of " + String (chans.size()) + "  (scroll)",
+               Rectangle<float> (60.0f, 46.0f, (float) nameW - 50.0f, 28.0f), Justification::centredLeft, 9.5f, DIM);
     for (int ch = 0; ch < chans.size(); ++ch)
     {
-        /* the name plate: a cap that lights when its channel plays */
-        bool hit = now >= 0 && p.getNote (ch, now);
+        if (! rowShown (ch)) continue;
+        /* the row: a band, the voice's code big and its name small (like the machine), M and S */
+        const bool hit = now >= 0 && p.getNote (ch, now), sel = ch == s.beatLane, muted = s.laneMuted (ch);
+        auto band = Rectangle<float> (6.0f, rowY (ch) + 1.0f, (float) (stepsRight() - 2), (float) rowH - 2.0f);
+        g.setColour (sel ? Colour (0xff1a1e25) : Colour (0xff121418)); g.fillRoundedRectangle (band, 4);
         auto nr = nameRect (ch);
-        cap (g, nr, hit ? 0.55f : 0.0f, (uint32) (300 + ch));
-        print (g, chans[ch]->name.get().isNotEmpty() ? chans[ch]->name.get() : drumName (ch), nr.reduced (10, 0),
-               Justification::centredLeft, 12.5f, hit ? theme::dark (0xff0b1215) : TEXT);
+        const String full = chans[ch]->name.get().isNotEmpty() ? chans[ch]->name.get() : drumName (ch);
+        print (g, TrigStrip::shortName (full), nr.withHeight (nr.getHeight() * 0.62f).withTrimmedLeft (6), Justification::bottomLeft, 15.0f,
+               muted ? DIM : hit ? Colours::white : sel ? GLOW : TEXT);
+        print (g, full.toUpperCase(), nr.withTrimmedTop (nr.getHeight() * 0.62f).withTrimmedLeft (6), Justification::topLeft, 8.5f, DIM);
+        for (int k = 0; k < 2; ++k)
+        {
+            auto mr = muteRect (ch, k == 1);
+            const bool lit = k == 0 ? muted : (! muted && [&] { for (int o = 0; o < chans.size(); ++o) if (o != ch && ! s.laneMuted (o)) return false; return chans.size() > 1; }());
+            g.setColour (lit ? (k == 0 ? WARN : GLOW).withAlpha (0.8f) : Colour (0xff24272e)); g.fillRoundedRectangle (mr, 3);
+            print (g, k == 0 ? "M" : "S", mr, Justification::centred, 10.0f, lit ? Colours::black : TEXT.withAlpha (0.6f));
+        }
+        /* the voice's knobs as value bars */
+        for (int i = 0; i < numBars(); ++i)
+        {
+            auto br = barRect (ch, i);
+            if (br.isEmpty()) continue;
+            const String nm = barName (ch, i);
+            if (nm.isEmpty()) continue;
+            const float v = barValue (ch, i);
+            g.setColour (Colour (0xff1d2026)); g.fillRoundedRectangle (br, 3);
+            g.setColour (GLOW.withAlpha (0.55f)); g.fillRoundedRectangle (br.withWidth (jmax (3.0f, br.getWidth() * v)), 3);
+            print (g, nm, br.reduced (4, 0), Justification::centredLeft, 9.0f, Colours::white);
+            print (g, String (roundToInt (v * 127)), br.reduced (4, 0), Justification::centredRight, 9.5f, Colours::white.withAlpha (0.85f));
+        }
 
         for (int st = 0; st < nSteps; ++st)
         {
@@ -366,7 +469,14 @@ void ChannelRack::paint (Graphics& g)
             const float vel = (float) p.getVelocity (ch, st) / 127.0f;
             if (lane == 0)
             {
-                cap (g, r, on ? (st == now ? 1.0f : 0.35f + 0.55f * (vel < 0 ? 1.0f : vel)) : 0.0f, (uint32) (ch * 64 + st + 7));
+                /* HERZRASEN cells: flat dark keys, lit ones glow in the track colour, brighter on the playhead */
+                g.setColour (Colour (0xff23262d)); g.fillRoundedRectangle (r, 4);
+                if (on)
+                {
+                    const float a = st == now ? 1.0f : 0.45f + 0.5f * (vel < 0 ? 1.0f : vel);
+                    g.setColour (GLOW.withAlpha (a * (s.laneMuted (ch) ? 0.35f : 1.0f))); g.fillRoundedRectangle (r.reduced (1.5f), 3.5f);
+                    if (st == now) { g.setColour (Colours::white.withAlpha (0.5f)); g.drawRoundedRectangle (r, 4, 1.2f); }
+                }
                 if (on)
                 {
                     /* what was changed on this step, readable at a glance: length as a bar, chance as a number */
@@ -530,9 +640,7 @@ void ChannelRack::timerCallback()
     if (now != lastStep)
     {
         lastStep = now;
-        trig.playing = now;
-        trig.repaint();
-        for (int i = 0; i < 8; ++i) { pageBtn[i].text = String (i + 1) + (n > perPage() && now >= 0 && now / perPage() == i ? String (" *") : String()); pageBtn[i].repaint(); }
+        for (int i = 0; i < 8; ++i) { pageBtn[i].text = String (i * 16 + 1) + "-" + String (i * 16 + 16) + (n > 16 && now >= 0 && now / 16 == i ? String (" *") : String()); pageBtn[i].repaint(); }
         repaint();
     }
 }
@@ -543,8 +651,19 @@ void ChannelRack::mouseDown (const MouseEvent& e)
     if (c == nullptr) return;
     auto p = c->getPattern (0);
     paintValue = -1;
+    dragBarCh = -1;
     for (int ch = 0; ch < c->getChannels().size(); ++ch)
     {
+        if (muteRect (ch, false).contains (e.position)) { s.setLaneMuted (ch, ! s.laneMuted (ch)); repaint(); return; }
+        if (muteRect (ch, true).contains (e.position)) { s.soloLane (ch); repaint(); return; }
+        for (int i = 0; i < numBars(); ++i)
+            if (barRect (ch, i).contains (e.position) && barName (ch, i).isNotEmpty())
+            {
+                selectLane (ch);
+                if (e.getNumberOfClicks() > 1) { setBarValue (ch, i, i == 0 ? (float) te::StepClip::defaultNoteValue / 127.0f : 0.5f); repaint(); return; }
+                dragBarCh = ch; dragBarI = i; dragBarStart = barValue (ch, i);
+                return;
+            }
         if (nameRect (ch).contains (e.position))
         {
             selectLane (ch);
@@ -586,6 +705,14 @@ void ChannelRack::mouseDown (const MouseEvent& e)
 
 void ChannelRack::mouseDrag (const MouseEvent& e)
 {
+    if (dragBarCh >= 0)
+    {
+        /* drag sideways (or up/down) on a bar: its value, fine with shift */
+        const float d = ((float) e.getDistanceFromDragStartX() - (float) e.getDistanceFromDragStartY()) / (e.mods.isShiftDown() ? 600.0f : 150.0f);
+        setBarValue (dragBarCh, dragBarI, dragBarStart + d);
+        repaint();
+        return;
+    }
     auto* c = s.stepClip();
     if (c == nullptr || paintValue < 0) return;
     auto p = c->getPattern (0);
@@ -595,7 +722,7 @@ void ChannelRack::mouseDrag (const MouseEvent& e)
             for (int st = 0; st < p.getNumNotes(); ++st)
             {
                 auto r = padRect (ch, st, p.getNumNotes());
-                if (e.position.x >= r.getX() && e.position.x < r.getRight() && ch == (int) ((e.mouseDownPosition.y - headH) / rowH) && p.getNote (ch, st))
+                if (e.position.x >= r.getX() && e.position.x < r.getRight() && ch == firstRow + (int) ((e.mouseDownPosition.y - headH) / rowH) && p.getNote (ch, st))
                     setLaneValue (ch, st, jlimit (0.0f, 1.0f, (r.getBottom() - e.position.y) / r.getHeight()));
             }
         repaint();
@@ -725,7 +852,7 @@ void ChannelRack::filesDropped (const StringArray& files, int x, int y)
     auto* c = s.stepClip();
     if (c == nullptr) return;
     int ch = -1;
-    for (int i = 0; i < c->getChannels().size(); ++i) if (y >= headH + i * rowH && y < headH + (i + 1) * rowH && x < getWidth() - (panelOpen ? panelW : 0)) ch = i;
+    for (int i = 0; i < c->getChannels().size(); ++i) if (rowShown (i) && y >= rowY (i) && y < rowY (i) + rowH && x < getWidth() - (panelOpen ? panelW : 0)) ch = i;
     /* a long sound is a loop: cut it; a short one is a hit for the lane under the mouse (or a new lane) */
     if (secs > 1.2) { SliceDialog::open (s, f); return; }
     if (ch < 0)

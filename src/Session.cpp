@@ -1523,6 +1523,41 @@ void Session::previewLane (int ch)
     }
 }
 
+bool Session::laneMuted (int ch) const
+{
+    auto* c = stepClip();
+    auto* chan = c != nullptr ? c->getChannels()[ch] : nullptr;
+    return chan != nullptr && chan->state.hasProperty ("d4wnMuteNote");
+}
+
+int Session::laneNote (int ch) const
+{
+    auto* c = stepClip();
+    auto* chan = c != nullptr ? c->getChannels()[ch] : nullptr;
+    if (chan == nullptr) return -1;
+    return chan->state.hasProperty ("d4wnMuteNote") ? (int) chan->state["d4wnMuteNote"] : chan->noteNumber.get();
+}
+
+void Session::setLaneMuted (int ch, bool m)
+{
+    auto* c = stepClip();
+    auto* chan = c != nullptr ? c->getChannels()[ch] : nullptr;
+    if (chan == nullptr || laneMuted (ch) == m) return;
+    if (m) { chan->state.setProperty ("d4wnMuteNote", chan->noteNumber.get(), nullptr); chan->noteNumber = 0; }
+    else   { chan->noteNumber = (int) chan->state["d4wnMuteNote"]; chan->state.removeProperty ("d4wnMuteNote", nullptr); }
+    changed();
+}
+
+void Session::soloLane (int ch)
+{
+    auto* c = stepClip();
+    if (c == nullptr) return;
+    const int n = c->getChannels().size();
+    bool soloed = ! laneMuted (ch);
+    for (int i = 0; i < n; ++i) if (i != ch && ! laneMuted (i)) soloed = false;
+    for (int i = 0; i < n; ++i) setLaneMuted (i, soloed ? false : i != ch);
+}
+
 bool Session::isLinkMachine (const String& n)
 {
     for (auto* m : { "HERZRASEN", "DAUERWELLE", "DAMPF", "COLLAPSE", "DRUMFRUIT", "HD-0815", "HEXENKESSEL", "FRANZB", "PILSNER", "T000R" })

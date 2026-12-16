@@ -178,7 +178,12 @@ public:
     bool connectLink (bool importPattern);                            /* false: the instrument has no SWTD Link */
     void importLinkPattern();
     void pollLink();
-    void previewLane (int ch);                                        /* hear one lane of the rack (stopped only) */                                                  /* edits made in the machine's own window come over */
+    void previewLane (int ch);
+    /* M / S per rack lane: a muted lane plays note 0 (nothing), its own note is kept on the channel */
+    bool laneMuted (int ch) const;
+    void setLaneMuted (int ch, bool);
+    void soloLane (int ch);                                           /* again on the soloed lane: all back on */
+    int laneNote (int ch) const;                                      /* the lane's own note, muted or not */                                        /* hear one lane of the rack (stopped only) */                                                  /* edits made in the machine's own window come over */
     static bool isLinkMachine (const String& name);                   /* the SWTD drum machines that speak SWTD Link */
     bool rackPlays() const;                                           /* false: the machine's own sequencer plays (default) */
     void setRackPlays (bool);

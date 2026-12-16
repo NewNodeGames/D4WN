@@ -440,8 +440,7 @@ public:
     void filesDropped (const StringArray&, int x, int y) override;
 private:
     Session& s;
-    TrigStrip trig { s };                              /* SEQ: the HERZRASEN-style trig row under the lanes */
-    static constexpr int headH = 44, nameW = 170, knobW = 46;
+    static constexpr int headH = 82, nameW = 150, knobW = 0;   /* two header rows: tools, then SEQ pages (HERZRASEN style) */
     /* the panel's pages: STEP (the selected step) and the selected lane's sound (D4WN KIT) */
     CapButton tabBtn[4] { { "STEP", 56 }, { "SAMPLE", 57 }, { "SHAPE", 58 }, { "PLAY", 59 } };
     int tab = 0;
@@ -476,9 +475,28 @@ private:
     Array<te::AutomatableParameter*> lockList() const;   /* the instrument's knobs matching the search */
     int lockSectionY() const { return 214 + tabsH; }
     static Colour lockColour (int paramIndex) { return theme::trackColour (paramIndex + 2); }
-    bool panelOpen = true;
+    bool panelOpen = false;
     int selCh = 0, selSt = 0;
-    static constexpr int panelW = 300, stepW = 26, groupGap = 6;
+    static constexpr int panelW = 300, groupGap = 8;
+    int stepW = 30;
+    /* HERZRASEN-style rows: code + name, M / S, 16 steps, the voice's knobs as value bars; they scroll */
+    int firstRow = 0, dragBarCh = -1, dragBarI = -1;
+    float dragBarStart = 0;
+    int visRows() const;
+    float rowY (int ch) const { return (float) (headH + (ch - firstRow) * rowH); }
+    bool rowShown (int ch) const { return ch >= firstRow && ch < firstRow + visRows(); }
+    Rectangle<float> muteRect (int ch, bool solo) const;
+    Rectangle<float> barRect (int ch, int i) const;
+    int numBars() const;
+    String barName (int ch, int i) const;
+    float barValue (int ch, int i) const;
+    void setBarValue (int ch, int i, float v);
+    te::AutomatableParameter* linkParam (int ch, int i) const;
+    int stepsRight() const;   /* where the step area ends: the bars start after it */
+public:
+    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
+    void mouseUp (const MouseEvent&) override { dragBarCh = -1; }
+private:
     Rectangle<int> panelArea() const { return panelOpen && s.stepClip() != nullptr ? getLocalBounds().removeFromRight (panelW) : Rectangle<int>(); }
     void paintPanel (Graphics&);
     float laneValue (int ch, int st, int which) const;

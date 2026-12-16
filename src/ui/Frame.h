@@ -671,9 +671,6 @@ public:
         view.setViewedComponent (&content, false);
         view.setScrollBarsShown (false, true);
         content.addAndMakeVisible (add);
-        content.addChildComponent (trig);
-        trig.onSelectLane = [this] (int ch) { s.beatLane = ch; s.changed(); };
-        trig.onPreview = [this] (int ch) { s.previewLane (ch); };
         add.textHeight = 18.0f;
         add.setTooltip ("Add an effect to this track");
         add.onClick = [this] { if (onAddEffect) onAddEffect(); };
@@ -703,7 +700,6 @@ private:
     Component content;
     OwnedArray<DeviceCard> cards;
     CapButton add { "+", 961 };
-    TrigStrip trig { s };   /* on the beat track: SEQ, the machine's trig row, before its devices */
     String sig;
 
     static bool shown (te::Plugin& p)
@@ -739,10 +735,6 @@ private:
     {
         const int h = view.getHeight() - (view.getHorizontalScrollBar().isVisible() ? 8 : 0);
         int x = 0;
-        auto* t = track ? track() : s.selectedTrack();
-        const bool seq = t != nullptr && t == s.beatTrack() && s.stepClip() != nullptr && h >= 120;
-        trig.setVisible (seq);
-        if (seq) { const int w = jlimit (620, 1100, view.getWidth() - 330); trig.setBounds (x, 0, w, h); x += w + 8; }
         for (auto* c : cards)
         {
             const int w = c->plugin() != nullptr && c->plugin()->isSynth() ? 300 : 230;

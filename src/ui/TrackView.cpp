@@ -2711,7 +2711,7 @@ void TrackView::setLower (int which)
     const double avail = jmax (200.0, (double) getHeight() - 64.0);
     const double share = maxed ? 0.88 : userLowerH > 0 ? jlimit (0.15, 0.75, userLowerH / avail) : 0.36;   /* every tab opens at the bottom, a third of the height; only a double-click makes it big */
     layout.setItemLayout (0, maxed ? 70 : 100, -1.0, -(1.0 - share));
-    layout.setItemLayout (2, which == mixT ? 290 : 120, -1.0, -share);   /* the mixer needs its knob, M/S and fader */
+    layout.setItemLayout (2, which == mixT ? 290 : which == drumsT ? 370 : 120, -1.0, -share);   /* the mixer needs its knob, M/S and fader; DRUMS shows 8 rows */
     for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &plugTab }) b->repaint();
     resized();
 }
