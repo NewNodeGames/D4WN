@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- An instrument can no longer land in a track's effects (a second drum machine next to the first on BEAT): on BEAT it replaces the drum machine
 - Devices: right-click an instrument (also a drum machine on BEAT) -> Remove, e.g. one added twice by mistake
 
 ## 1.0.20

@@ -711,6 +711,14 @@ Array<PluginDescription> Session::otherEffects() const     { return pick (engine
 
 void Session::addEffect (te::Track& t, const PluginDescription& d)
 {
+    /* an instrument (a drum machine) is no effect: never a second one behind the first. On BEAT it takes the
+       drum machine's place, anywhere else it is refused with a word */
+    if (d.isInstrument)
+    {
+        if (&t == beatTrack()) { setBeatInstrument (&d); say (d.name + " is the BEAT's drum machine now"); }
+        else say (d.name + " is an instrument - pick it as the track's instrument, not as an effect");
+        return;
+    }
     if (auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
     {
         /* before the track's own volume/pan and meter */
