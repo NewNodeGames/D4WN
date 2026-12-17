@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.19
 - Crash with old graphics drivers (old Intel HD): after a crash inside the graphics driver D4WN draws without the graphics card from then on. SETUP has a switch "Draw with the graphics card"
 - Audio guard: if D4WN closes while an audio interface is being opened (an ASIO driver crash), the next start uses the standard device instead of crashing again, and says so
 - 4AM: the preset menu opens right under the preset display, not in the top corner
