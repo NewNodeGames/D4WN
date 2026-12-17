@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.16
 - 4AM: four macros up front (TONE, MOTION, SPACE, DIRT), each moving several knobs at once around where they stand
 - 4AM: presets - Init and three SIGNATURE sounds (Neon Poly, Glass Cathedral, Concrete); save your own (click the 4AM title); kept in Documents/D4WN/Presets/4AM
 - 4AM: MPE - every note bends, presses and slides on its own (Osmose, Seaboard, LinnStrument ...); CC74 on a normal keyboard moves the cutoff around its knob
