@@ -40,7 +40,7 @@ public:
         logger.reset (new FileLogger (logFile(), "D4WN " + String (DAW_VERSION) + " - " + SystemStats::getOperatingSystemName(), 0));
         Logger::setCurrentLogger (logger.get());
         /* the engine's built-in synth is called 4AM in D4WN (its engine name belongs to Tracktion's Waveform) */
-        LocalisedStrings::setCurrentMappings (new LocalisedStrings ("language: English\n\"4OSC\" = \"4AM\"\n\"4OSC Plugin\" = \"4AM\"\n", false));
+        LocalisedStrings::setCurrentMappings (new LocalisedStrings ("language: English\n\"4OSC\" = \"4AM CLASSIC\"\n\"4OSC Plugin\" = \"4AM CLASSIC\"\n", false));
         /* a crash leaves its trace in the log (the autosave brings the song back at the next start) */
         SystemStats::setApplicationCrashHandler ([] (void* info) {
             String report = "CRASH " + String (DAW_VERSION) + "\n";
@@ -68,6 +68,7 @@ public:
         engine->getPluginManager().createBuiltInType<MasterPlugin>();
         engine->getPluginManager().createBuiltInType<StripEqPlugin>();
         engine->getPluginManager().createBuiltInType<ConsolePlugin>();
+        engine->getPluginManager().createBuiltInType<FourAmPlugin>();
         engine->getPluginManager().createBuiltInType<ConsoleCompPlugin>();
         engine->getPluginManager().createBuiltInType<VcaGainPlugin>();
         engine->getPluginManager().createBuiltInType<ChordModePlugin>();

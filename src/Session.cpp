@@ -311,7 +311,7 @@ te::AudioTrack* Session::addSynthWithChords()
     if (t == nullptr) return nullptr;
     t->setName ("SYNTH");
     t->setColour (theme::trackColour (0));
-    if (auto p = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {}))
+    if (auto p = edit->getPluginCache().createNewPlugin (FourAmPlugin::xmlTypeName, {}))
         t->pluginList.insertPlugin (p, 0, nullptr);
     /* a new song starts empty; only the self-tests get four bars of chords to work on */
     if (starterContent)
@@ -560,7 +560,7 @@ te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
 
     te::Plugin::Ptr p = instrument != nullptr
         ? edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *instrument)
-        : edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
+        : edit->getPluginCache().createNewPlugin (FourAmPlugin::xmlTypeName, {});
     if (p != nullptr) t->pluginList.insertPlugin (p, 0, nullptr);
     t->setName (instrument != nullptr ? instrument->name.toUpperCase() : "SYNTH " + String (ts.size()));
     t->setColour (theme::trackColour (ts.size() + 1));
@@ -581,9 +581,9 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
         return;
     }
     for (auto* p : t.pluginList.getPlugins())
-        if (p->isSynth() || dynamic_cast<te::FourOscPlugin*> (p) != nullptr) { p->deleteFromParent(); break; }
+        if (p->isSynth() || dynamic_cast<te::FourOscPlugin*> (p) != nullptr || dynamic_cast<FourAmPlugin*> (p) != nullptr) { p->deleteFromParent(); break; }
     te::Plugin::Ptr p = d != nullptr ? edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d)
-                                     : edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
+                                     : edit->getPluginCache().createNewPlugin (FourAmPlugin::xmlTypeName, {});
     if (p != nullptr) { t.pluginList.insertPlugin (p, 0, nullptr); placeChordMode(); }   /* the input helper back in front */
     t.setName (d != nullptr ? d->name.toUpperCase() : String ("SYNTH"));
     changed();

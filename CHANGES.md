@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- 4AM is now D4WN's own synth, a Frankenstein of my synths: per oscillator ANALOG (PROBLEM 6), SUPERSAW (YR-1998) or WAVE (DURST-style wavetable), POLY MOD (PROBLEM 6), four filters to switch (CRUISE ladder, KONSEQUENT 73 with MULTIDRIVE, PROBLEM 6 with its high-pass, OBERBUERGERMEISTER's SEM from low-pass through notch to high-pass), and DRIVE, CHORUS, DELAY, HALL (TIMEZONE-style) and PUMP built in. 32 knobs on four pages; every new synth track gets it. Songs that use the old built-in synth keep it as 4AM CLASSIC
 - MIX: a fifth compressor character, CHANNEL: the one-knob channel compressor of a modern compact British desk (2:1, attack 8 to 30 ms depending on the material, release about 300 ms)
 - MIX: an 18 dB/oct high-pass in every channel EQ (the small triangle at the bottom left of the curve: drag it right, double-click turns it off)
 - MIX: in new songs the channel compressor has the console's dynamics (soft knee, release that slows down under sustained squeeze); turning AMOUNT during playback no longer steps the level

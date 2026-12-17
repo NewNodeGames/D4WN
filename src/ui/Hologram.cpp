@@ -217,7 +217,7 @@ void Hologram::think()
             if (busy || recording || now - lastSynthTip < 45000.0) continue;
             if (s.isRack (*t)) continue;   /* the D4WN rack is a drum machine already */
             const auto role = synthtips::roleOf (t->getName());
-            const bool plain = t->pluginList.getPluginsOfType<te::FourOscPlugin>().size() > 0;
+            const bool plain = t->pluginList.getPluginsOfType<te::FourOscPlugin>().size() > 0 || t->pluginList.getPluginsOfType<FourAmPlugin>().size() > 0;
             if (plain && (fresh || (role.isNotEmpty() && tipped.count (id + role) == 0)))
             {
                 tipped.insert (id + role);

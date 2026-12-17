@@ -122,7 +122,7 @@ String Session::makeIdea (const String& text, int variation)
     if (own && ! isHardware (*t))   /* your own synth only: a built-in 4AM track (another idea) gets a new track */
     {
         own = false;
-        for (auto* p : t->pluginList) if (p->isSynth() && dynamic_cast<te::FourOscPlugin*> (p) == nullptr) own = true;
+        for (auto* p : t->pluginList) if (p->isSynth() && dynamic_cast<te::FourOscPlugin*> (p) == nullptr && dynamic_cast<FourAmPlugin*> (p) == nullptr) own = true;
     }
     double at = start;
     if (own)
