@@ -38,6 +38,10 @@ public:
             q->attachToCurrentValue (values[b][2]);
             band[b] = { f, g, q };
         }
+        hpValue.referTo (state, "hpFreq", um, 20.0f);
+        hpFreq = addParam ("hpFreq", "High-pass", { 20.0f, 500.0f },
+                           [] (float v) { return v < 20.5f ? String ("off") : String (roundToInt (v)) + " Hz"; }, [] (const String& s) { return s.getFloatValue(); });
+        hpFreq->attachToCurrentValue (hpValue);
         loFreq = band[0].f; loGain = band[0].g; loQ = band[0].q;
         midFreq1 = band[1].f; midGain1 = band[1].g; midQ1 = band[1].q;
         midFreq2 = band[2].f; midGain2 = band[2].g; midQ2 = band[2].q;
@@ -47,6 +51,7 @@ public:
     {
         notifyListenersOfDeletion();
         for (auto& b : band) { b.f->detachFromCurrentValue(); b.g->detachFromCurrentValue(); b.q->detachFromCurrentValue(); }
+        hpFreq->detachFromCurrentValue();
     }
 
     static const char* getPluginName() { return "D4WN EQ"; }
@@ -62,7 +67,7 @@ public:
 
     void initialise (const te::PluginInitialisationInfo& info) override { sr = info.sampleRate; reset(); first = true; }
     void deinitialise() override {}
-    void reset() override { for (auto& b : st) for (auto& c : b) c = {}; }
+    void reset() override { for (auto& b : st) for (auto& c : b) c = {}; for (auto& h : hp) h = {}; }
 
     void restorePluginStateFromValueTree (const ValueTree& v) override
     {
@@ -83,8 +88,10 @@ public:
             target[b][2] = jlimit (minQ, maxQ, band[b].q->getCurrentValue());
             flat = flat && std::abs (target[b][1]) < 0.01f && std::abs (cur[b][1]) < 0.01f;
         }
-        if (first) { std::memcpy (cur, target, sizeof cur); first = false; }
-        if (flat) { std::memcpy (cur, target, sizeof cur); return; }   /* nothing to do: bit-exact */
+        const float hpTarget = jlimit (20.0f, 500.0f, hpFreq->getCurrentValue());
+        if (first) { std::memcpy (cur, target, sizeof cur); hpCur = hpTarget; first = false; }
+        const bool hpOn = hpTarget > 20.5f || hpCur > 20.5f;
+        if (flat && ! hpOn) { std::memcpy (cur, target, sizeof cur); hpCur = hpTarget; for (auto& h : hp) h = {}; return; }   /* nothing to do: bit-exact */
 
         /* the settings glide (about 20 ms); the filters are recomputed every 16 samples, which an SVF takes
            without a click */
@@ -100,9 +107,27 @@ public:
                 cur[b][2] += (target[b][2] - cur[b][2]) * glide;
                 c[b] = coef (typeOf (b), cur[b][0], cur[b][1], cur[b][2], sr, isConsole());
             }
+            hpCur *= std::pow (hpTarget / hpCur, glide);
+            /* HIGH-PASS, 18 dB/oct like the console's: a 1st-order stage and a 2nd-order one (Q 1 = Butterworth 3rd order) */
+            const float hw = (float) std::tan (MathConstants<double>::pi * hpCur / sr);
+            const float g1 = hw / (1.0f + hw), a1 = 1.0f / (1.0f + hw * (hw + 1.0f)), a2 = hw * a1, a3 = hw * a2;
             for (int ch = 0; ch < nch; ++ch)
             {
                 float* d = fc.destBuffer->getWritePointer (ch, fc.bufferStartSample + start);
+                if (hpOn)
+                {
+                    auto& h = hp[ch];
+                    for (int i = 0; i < len; ++i)
+                    {
+                        const float v = g1 * (d[i] - h.z);          /* one-pole high-pass (TPT) */
+                        const float lp = v + h.z; h.z = lp + v;
+                        const float x = d[i] - lp;
+                        const float v3 = x - h.ic2, v1 = a1 * h.ic1 + a2 * v3, v2 = h.ic2 + a2 * h.ic1 + a3 * v3;
+                        h.ic1 = 2.0f * v1 - h.ic1; h.ic2 = 2.0f * v2 - h.ic2;
+                        d[i] = x - v1 - v2;                          /* SVF high-pass, k = 1 */
+                    }
+                    if (! std::isfinite (h.ic1) || ! std::isfinite (h.z)) h = {};
+                }
                 for (int b = 0; b < 4; ++b)
                 {
                     if (std::abs (cur[b][1]) < 0.005f) continue;
@@ -143,12 +168,20 @@ public:
             const double nr = re * hr - im * hi, ni = re * hi + im * hr;
             re = nr; im = ni;
         }
-        return (float) (10.0 * std::log10 (jmax (1.0e-12, re * re + im * im)));
+        double mag = re * re + im * im;
+        const float hf = jlimit (20.0f, 500.0f, hpFreq->getCurrentValue());
+        if (hf > 20.5f)
+        {
+            const double w = f / hf, w2 = w * w;
+            mag *= (w2 / (1.0 + w2)) * (w2 * w2 / ((1.0 - w2) * (1.0 - w2) + w2));
+        }
+        return (float) (10.0 * std::log10 (jmax (1.0e-12, mag)));
     }
 
     static inline const Identifier consoleID { "console" };
     bool isConsole() const { return (bool) state.getProperty (consoleID, false); }
 
+    te::AutomatableParameter::Ptr hpFreq;
     te::AutomatableParameter::Ptr loFreq, loGain, loQ, midFreq1, midGain1, midQ1, midFreq2, midGain2, midQ2, hiFreq, hiGain, hiQ;
 
 private:
@@ -157,6 +190,9 @@ private:
     struct State { float ic1 = 0, ic2 = 0; };
     Band band[4];
     CachedValue<float> values[4][3];
+    CachedValue<float> hpValue;
+    struct Hp { float z = 0, ic1 = 0, ic2 = 0; } hp[2];
+    float hpCur = 20.0f;
     float cur[4][3] {};
     State st[4][2];
     double sr = 44100.0;

@@ -64,6 +64,30 @@ int main()
         if (rest > 1.0) std::printf ("fx %d: %.3f left after release\n", fx, rest);
         CHECK (rest < 1.0, "back to dry after letting go");
     }
+    /* every setting at its ends: still finite and not too loud */
+    for (int fx = 0; fx < PerformFx::numFx; ++fx)
+        for (int combo = 0; combo < 4; ++combo)
+        {
+            PerformFx::setting (fx, 0) = (float) (combo & 1); PerformFx::setting (fx, 1) = (float) (combo >> 1);
+            PerformFx p; p.prepare (sr); p.bpm = 128;
+            std::vector<float> l (512), r (512);
+            double peak = 0; long t = 0; bool fin = true;
+            for (int b = 0; b < 300; ++b)
+            {
+                p.held[fx] = b >= 50 && b < 250;
+                for (int i = 0; i < 512; ++i, ++t)
+                {
+                    const double tp = std::fmod ((double) t / sr, 0.25), env = std::exp (-tp / 0.05);
+                    l[(size_t) i] = r[(size_t) i] = (float) (0.5 * env * std::sin (2 * 3.14159265 * 110 * tp) + 0.2 * std::sin (t * 0.03));
+                }
+                float* ch[2] = { l.data(), r.data() };
+                p.process (ch, 2, 512);
+                for (int i = 0; i < 512; ++i) { fin = fin && std::isfinite (l[(size_t) i]); peak = std::max (peak, (double) std::abs (l[(size_t) i])); }
+            }
+            if (! fin || peak > 3.0) std::printf ("fx %d settings %d: peak %.2f\n", fx, combo, peak);
+            CHECK (fin && peak < 3.0, "settings at their ends stay sane");
+            PerformFx::setting (fx, 0) = PerformFx::defaultSetting (fx, 0); PerformFx::setting (fx, 1) = PerformFx::defaultSetting (fx, 1);
+        }
     std::printf (fails == 0 ? "perform: all good\n" : "perform: %d failed\n", fails);
     return fails == 0 ? 0 : 1;
 }

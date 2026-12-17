@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- MIX: an 18 dB/oct high-pass in every channel EQ (the small triangle at the bottom left of the curve: drag it right, double-click turns it off)
+- MIX: in new songs the channel compressor has the console's dynamics (soft knee, release that slows down under sustained squeeze); turning AMOUNT during playback no longer steps the level
+- LIVE: every PERFORM pad has its own settings (right-click a pad > Settings): time, size, feedback, speed, depth and more. They are kept for all songs, so everyone can tune the pads to their own style
 - MIX: new songs sound like a classic British 80s console: every channel and the mix bus get its amp and VCA character (a touch of harmonics, soft round-off when driven), and the channel EQ curves like the console EQ (bells narrow as they boost, shelves with a small dip before the lift). Older songs keep their clean sound
 - LIVE: six new PERFORM pads in a second row: ERODE, MORPH, ENTANGLE and RIPPLE (the MUTATE ideas from COLLAPSE, on the whole mix), GATE and CRUSH
 - LIVE: STUTTER and TAPE STOP no longer click when pressed or let go

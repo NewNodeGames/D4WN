@@ -14,7 +14,7 @@ class EqDisplay : public Component, public SettableTooltipClient
 public:
     EqDisplay (Session& se, te::AudioTrack* tr) : s (se), t (tr)
     {
-        setTooltip ("EQ: drag a point (left/right: frequency, up/down: gain), wheel: width, double-click: flat");
+        setTooltip ("EQ: drag a point (left/right: frequency, up/down: gain), wheel: width, double-click: flat. The low point at the bottom is the 18 dB high-pass: drag it right");
     }
     Colour light = GLOW;
     void paintOverChildren (Graphics& g) override { theme::dust (g, getLocalBounds().toFloat().reduced (2.0f), (uint32) (getX() * 3 + getY() + 11), 1.0f); }
@@ -48,11 +48,12 @@ public:
             g.fillPath (fill);
             g.setColour (c.withAlpha (on ? 0.95f : 0.5f));
             g.strokePath (curve, PathStrokeType (1.5f));
-            for (int i = 0; i < 4; ++i)
+            for (int i = 0; i < 5; ++i)
             {
                 auto p = node (i);
                 g.setColour (i == hover || i == dragging ? Colours::white : c);
-                g.fillEllipse (p.x - 3.0f, p.y - 3.0f, 6.0f, 6.0f);
+                if (i == 4) { Path tri; tri.addTriangle (p.x - 4, p.y + 3, p.x + 4, p.y + 3, p.x + 4, p.y - 4); g.fillPath (tri); }   /* the high-pass */
+                else g.fillEllipse (p.x - 3.0f, p.y - 3.0f, 6.0f, 6.0f);
             }
         }
         g.setColour (on ? light : theme::dark (0xff2a2f36));
@@ -79,6 +80,7 @@ public:
         auto* eq = s.eqOf (t);
         if (eq == nullptr || dragging < 0) return;
         if (! eq->isEnabled()) eq->setEnabled (true);
+        if (dragging == 4) { eq->hpFreq->setParameter (jlimit (20.0f, 500.0f, xToF (e.position.x)), sendNotification); repaint(); return; }
         auto [f, gn, q] = params (*eq, dragging);
         f->setParameter (jlimit (20.0f, 20000.0f, xToF (e.position.x)), sendNotification);
         gn->setParameter (jlimit (-20.0f, 20.0f, yToDb (e.position.y)), sendNotification);
@@ -87,13 +89,13 @@ public:
     void mouseUp (const MouseEvent&) override { dragging = -1; repaint(); }
     void mouseDoubleClick (const MouseEvent& e) override
     {
-        if (auto* eq = s.eqOf (t)) { int i = nearest (e.position); if (i >= 0) { std::get<1> (params (*eq, i))->setParameter (0.0f, sendNotification); repaint(); } }
+        if (auto* eq = s.eqOf (t)) { int i = nearest (e.position); if (i == 4) eq->hpFreq->setParameter (20.0f, sendNotification); else if (i >= 0) std::get<1> (params (*eq, i))->setParameter (0.0f, sendNotification); repaint(); }
     }
     void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
     {
         auto* eq = s.eqOf (t);
         int i = nearest (e.position);
-        if (eq == nullptr || i < 0) return;
+        if (eq == nullptr || i < 0 || i == 4) return;
         auto* q = std::get<2> (params (*eq, i));
         q->setParameter (jlimit (0.1f, 4.0f, q->getCurrentValue() * (w.deltaY > 0 ? 1.15f : 1 / 1.15f)), sendNotification);
         repaint();
@@ -124,13 +126,14 @@ private:
     {
         auto* eq = s.eqOf (t);
         if (eq == nullptr) return {};
+        if (i == 4) return { fToX (jmax (20.0f, eq->hpFreq->getCurrentValue())) + 4.0f, (float) getHeight() - 9.0f };
         auto [f, gn, q] = params (*eq, i);
         return { fToX (f->getCurrentValue()), dbToY (gn->getCurrentValue()) };
     }
     int nearest (Point<float> p) const
     {
         int best = -1; float bd = 1e9f;
-        for (int i = 0; i < 4; ++i) { float d = node (i).getDistanceFrom (p); if (d < bd) { bd = d; best = i; } }
+        for (int i = 0; i < 5; ++i) { float d = node (i).getDistanceFrom (p); if (d < bd) { bd = d; best = i; } }
         return bd < 40 ? best : -1;
     }
 };

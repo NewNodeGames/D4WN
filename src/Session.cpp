@@ -949,7 +949,7 @@ void Session::ensureChannelStrip (te::PluginList& list)
             list.insertPlugin (p, at++, nullptr);
         }
     if (! hasComp)
-        if (auto p = edit->getPluginCache().createNewPlugin (te::CompressorPlugin::xmlTypeName, {}))
+        if (auto p = edit->getPluginCache().createNewPlugin (console ? ConsoleCompPlugin::xmlTypeName : te::CompressorPlugin::xmlTypeName, {}))
         {
             p->state.setProperty (stripID, true, nullptr);
             p->setEnabled (false);

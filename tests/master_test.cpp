@@ -149,6 +149,27 @@ int main()
         CHECK (t0 < 0.5 && t0 > 0.05, "console a little colour at 0 dBFS");
         CHECK (pk < 2.1f, "console rounds off above +3.5 dBFS");
     }
+    {   /* the console's channel compressor: it compresses, and turning AMOUNT fast never clicks */
+        ConsoleCompDsp c; c.prepare (48000);
+        std::vector<float> l (256), r (256);
+        double outPk = 0, worst = 0; float y1 = 0, y2 = 0;
+        for (int b = 0; b < 400; ++b)
+        {
+            for (int i = 0; i < 256; ++i) l[(size_t) i] = r[(size_t) i] = 0.5f * (float) std::sin (2 * 3.14159265 * 220 * (b * 256 + i) / 48000.0);
+            const bool fast = b >= 200;
+            const float thr = fast ? ((b & 1) ? -30.0f : 0.0f) : -20.0f, mk = fast ? ((b & 1) ? 10.0f : 0.0f) : 0.0f;
+            c.process (l.data(), r.data(), 256, thr, 0.25f, 30, 120, mk);
+            for (int i = 0; i < 256; ++i)
+            {
+                if (b > 150 && b < 200) outPk = std::max (outPk, (double) std::abs (l[(size_t) i]));
+                if (fast) worst = std::max (worst, (double) std::abs (l[(size_t) i] - 2 * y1 + y2));
+                y2 = y1; y1 = l[(size_t) i];
+            }
+        }
+        std::printf ("console comp: -6 dBFS sine comes out at %.1f dBFS; fast AMOUNT roughness %.4f\n", 20 * std::log10 (outPk), worst);
+        CHECK (outPk < 0.3 && outPk > 0.05, "console comp compresses");
+        CHECK (worst < 0.01, "console comp: turning AMOUNT fast does not click");
+    }
     if (fails == 0) std::printf ("master: all good\n");
     return fails ? 1 : 0;
 }

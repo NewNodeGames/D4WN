@@ -46,6 +46,54 @@ struct ConsoleDsp
     }
 };
 
+/* The console's channel dynamics: a feed-forward VCA compressor that hears roughly what the ear hears (a fast RMS-ish
+ * detector, stereo-linked), a 6 dB soft knee, a fast but not clicky attack, and a release that gets slower the
+ * longer it has been squeezing (short hits recover fast, sustained parts don't pump). Every setting glides, so turning
+ * AMOUNT during playback never steps the gain. */
+struct ConsoleCompDsp
+{
+    float sr = 48000, ms = 0, gr = 0, grSlow = 0, thr = 0, inv = 1, mk = 0, kDet = 0, kSet = 0;
+    bool set = false;
+
+    void prepare (double rate)
+    {
+        sr = (float) rate; ms = gr = grSlow = 0; set = false;
+        kDet = 1.0f - std::exp (-1.0f / (0.002f * sr));
+        kSet = 1.0f - std::exp (-1.0f / (0.02f * sr));
+    }
+    float lastGrDb() const { return gr; }
+
+    /* thrDb, ratio as 1/ratio (like the engine stores it), attack/release in ms, make-up in dB; sc = an optional
+       side chain (mono) that is heard instead of the signal */
+    void process (float* L, float* R, int n, float thrDb, float ratioInv, float attMs, float relMs, float outDb, const float* sc = nullptr, float scGain = 1.0f)
+    {
+        if (! set) { thr = thrDb; inv = ratioInv; mk = outDb; set = true; }
+        const float kA = 1.0f - std::exp (-1.0f / (std::max (0.1f, attMs) * 0.001f * sr));
+        const float kR = 1.0f - std::exp (-1.0f / (std::max (5.0f, relMs) * 0.001f * sr));
+        const float kRs = kR * 0.25f, knee = 6.0f;
+        for (int i = 0; i < n; ++i)
+        {
+            thr += (thrDb - thr) * kSet; inv += (ratioInv - inv) * kSet; mk += (outDb - mk) * kSet;
+            const float x = sc != nullptr ? std::abs (sc[i] * scGain) : std::max (std::abs (L[i]), std::abs (R[i]));
+            ms += (x * x - ms) * kDet;
+            const float lvl = 10.0f * std::log10 (std::max (1.0e-10f, ms)) + 3.0f;   /* +3: a sine's RMS reads as its peak */
+            const float over = lvl - thr, slope = 1.0f - inv;
+            float tgt = 0.0f;
+            if (over > knee * 0.5f) tgt = over * slope;
+            else if (over > -knee * 0.5f) { const float k = over + knee * 0.5f; tgt = slope * k * k / (2.0f * knee); }
+            if (tgt > gr) { gr += (tgt - gr) * kA; grSlow += (gr - grSlow) * kRs; }
+            else
+            {
+                grSlow += (tgt - grSlow) * kRs;                       /* the slow part of the release */
+                gr += (std::max (tgt, grSlow * 0.7f) - gr) * kR;      /* fast down to what the slow part still holds */
+            }
+            const float g = std::pow (10.0f, (mk - gr) / 20.0f);
+            L[i] *= g; if (R != L) R[i] *= g;
+        }
+        if (! std::isfinite (gr) || ! std::isfinite (ms)) { gr = grSlow = ms = 0; }
+    }
+};
+
 #ifndef D4WN_CONSOLE_DSP_ONLY
 class ConsolePlugin : public te::Plugin
 {
@@ -74,5 +122,28 @@ public:
         dsp.process (ch, jmin (2, fc.destBuffer->getNumChannels()), fc.bufferNumSamples);
     }
     ConsoleDsp dsp;
+};
+
+/* the channel compressor in songs with the console sound: the engine's compressor (same knobs, same mixer controls,
+   same side chain), but with the console's dynamics inside */
+class ConsoleCompPlugin : public te::CompressorPlugin
+{
+public:
+    explicit ConsoleCompPlugin (te::PluginCreationInfo info) : te::CompressorPlugin (info) {}
+    static inline const char* xmlTypeName = "d4wnConsoleComp";
+    String getPluginType() override { return xmlTypeName; }
+    void initialise (const te::PluginInitialisationInfo& info) override { te::CompressorPlugin::initialise (info); dsp.prepare (info.sampleRate); }
+    void reset() override { dsp.prepare (sampleRate); }
+    void applyToBuffer (const te::PluginRenderContext& fc) override
+    {
+        if (fc.destBuffer == nullptr) return;
+        auto& b = *fc.destBuffer;
+        float* L = b.getWritePointer (0, fc.bufferStartSample);
+        float* R = b.getNumChannels() > 1 ? b.getWritePointer (1, fc.bufferStartSample) : L;
+        const float* sc = useSidechainTrigger.get() && b.getNumChannels() > 2 ? b.getReadPointer (2, fc.bufferStartSample) : nullptr;
+        dsp.process (L, R, fc.bufferNumSamples, Decibels::gainToDecibels (thresholdGain.getCurrentValue(), -60.0f), ratio.getCurrentValue(),
+                     attackMs.getCurrentValue(), releaseMs.getCurrentValue(), outputDb.getCurrentValue(), sc, Decibels::decibelsToGain (sidechainDb.getCurrentValue()));
+    }
+    ConsoleCompDsp dsp;
 };
 #endif

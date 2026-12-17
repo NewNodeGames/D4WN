@@ -270,16 +270,84 @@ void LiveView::paint (Graphics& g)
             print (g, learning == i ? String ("PRESS A PAD ...") : (code != 0 ? subs[i] + String ("  |  ") + codeName (code) : String (subs[i])),
                    r.withTop (r.getBottom() - r.getHeight() * 0.42f), Justification::centred, 10.0f, learn ? WARN : DIM);
         }
-        print (g, "PERFORM  -  hold  |  right-click: learn a controller pad", pad (5).translated (pad (5).getWidth() + 16, 0).withWidth (300), Justification::centredLeft, 10.5f, DIM);
+        print (g, "PERFORM  -  hold  |  right-click: settings, learn a controller pad", pad (5).translated (pad (5).getWidth() + 16, 0).withWidth (300), Justification::centredLeft, 10.5f, DIM);
         print (g, "MUTATE  -  most go deeper the longer you hold", pad (11).translated (pad (11).getWidth() + 16, 0).withWidth (300), Justification::centredLeft, 10.5f, DIM);
     }
     if (ts.isEmpty()) print (g, "Add a track first (TRACK > + TRACK)", getLocalBounds().toFloat(), Justification::centred, 16.0f, DIM);
 }
 
 static File padFile() { return d4wnHome().getChildFile ("perform-pads.txt"); }
+static File fxFile() { return d4wnHome().getChildFile ("perform-settings.txt"); }
+
+/* the pads' own settings: the same in every song, so everyone's LIVE pads become their own */
+static void loadFxSettings()
+{
+    auto t = StringArray::fromTokens (fxFile().loadFileAsString(), " ", "");
+    for (int f = 0; f < PerformFx::numFx; ++f)
+        for (int k = 0; k < PerformFx::numPar; ++k)
+            if (const int i = f * PerformFx::numPar + k; i < t.size())
+                PerformFx::setting (f, k) = jlimit (0.0f, 1.0f, t[i].getFloatValue());
+}
+static void saveFxSettings()
+{
+    StringArray t;
+    for (int f = 0; f < PerformFx::numFx; ++f)
+        for (int k = 0; k < PerformFx::numPar; ++k) t.add (String (PerformFx::setting (f, k).load(), 3));
+    fxFile().getParentDirectory().createDirectory();
+    fxFile().replaceWithText (t.joinIntoString (" "));
+}
+
+/* the settings box of a pad: one slider per setting, with what it means in words */
+class PadSettings : public Component
+{
+public:
+    PadSettings (int f, const String& name) : fx (f), title (name)
+    {
+        for (int k = 0; k < PerformFx::numPar; ++k)
+        {
+            if (*PerformFx::settingName (fx, k) == 0) continue;
+            auto* sl = sliders.add (new Slider (Slider::LinearHorizontal, Slider::TextBoxRight));
+            sl->setRange (0.0, 1.0, 0.0);
+            sl->setTextBoxStyle (Slider::TextBoxRight, true, 130, 20);
+            sl->textFromValueFunction = [this, k] (double v) { return String (PerformFx::settingText (fx, k, (float) v)); };
+            sl->setValue (PerformFx::setting (fx, k).load(), dontSendNotification);
+            sl->setDoubleClickReturnValue (true, PerformFx::defaultSetting (fx, k));
+            sl->onValueChange = [sl, this, k] { PerformFx::setting (fx, k) = (float) sl->getValue(); };
+            sl->onDragEnd = [] { saveFxSettings(); };
+            sl->getProperties().set ("k", k);
+            addAndMakeVisible (sl);
+        }
+        reset.setButtonText ("RESET");
+        reset.onClick = [this] {
+            for (int k = 0; k < PerformFx::numPar; ++k) PerformFx::setting (fx, k) = PerformFx::defaultSetting (fx, k);
+            for (auto* sl : sliders) sl->setValue (PerformFx::setting (fx, (int) sl->getProperties()["k"]).load(), dontSendNotification);
+            saveFxSettings();
+        };
+        addAndMakeVisible (reset);
+        setSize (380, 44 + sliders.size() * 34 + 34);
+    }
+    void paint (Graphics& g) override
+    {
+        print (g, title + "  -  settings (double-click: default)", getLocalBounds().removeFromTop (30).reduced (10, 0).toFloat(), Justification::centredLeft, 12.0f, TEXT);
+        for (auto* sl : sliders)
+            print (g, PerformFx::settingName (fx, (int) sl->getProperties()["k"]), Rectangle<float> (10.0f, (float) sl->getY(), 80.0f, (float) sl->getHeight()), Justification::centredLeft, 11.0f, DIM);
+    }
+    void resized() override
+    {
+        int y = 36;
+        for (auto* sl : sliders) { sl->setBounds (90, y, getWidth() - 100, 28); y += 34; }
+        reset.setBounds (getWidth() - 90, y + 2, 80, 24);
+    }
+private:
+    int fx;
+    String title;
+    OwnedArray<Slider> sliders;
+    TextButton reset;
+};
 
 void LiveView::loadPadMap()
 {
+    loadFxSettings();
     auto t = StringArray::fromTokens (padFile().loadFileAsString(), " ", "");
     auto& sh = chordmode::Shared::get();
     for (int i = 0; i < (int) sh.padMap.size(); ++i) sh.padMap[(size_t) i] = t[i].getIntValue();
@@ -304,6 +372,10 @@ void LiveView::padMenu (int i)
     auto& sh = chordmode::Shared::get();
     PopupMenu m;
     m.addSectionHeader ("PAD " + String (i + 1) + ":  " + codeName (sh.padMap[(size_t) i].load()));
+    m.addItem ("Settings ...", [this, i] {
+        static const char* nm[] = { "FILTER", "STUTTER", "TAPE STOP", "ECHO", "WASH", "RISER", "ERODE", "MORPH", "ENTANGLE", "RIPPLE", "GATE", "CRUSH" };
+        CallOutBox::launchAsynchronously (std::make_unique<PadSettings> (i, nm[i]), pad (i).toNearestInt() + getScreenPosition(), nullptr);
+    });
     m.addItem ("Learn: press a pad or key on your controller", [this, i] {
         auto& sh2 = chordmode::Shared::get();
         learning = i;
