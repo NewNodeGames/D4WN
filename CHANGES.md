@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.5
 - KEYS (top bar, or M): play with the computer keyboard when no MIDI keyboard is around - A W S E D F T G Y H U J K O L P are the notes like piano keys, Z / X octave down / up, C / V softer / harder. The selected track plays it and REC records it
 
 ## 1.4
