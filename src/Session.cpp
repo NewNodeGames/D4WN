@@ -1566,7 +1566,7 @@ bool Session::connectLink (bool importPattern)
     if (importPattern) importLinkPattern();
     linkHash = linkStepsHash (link);
     if (linkPoll == nullptr) linkPoll = std::make_unique<LinkPoll> (*this);
-    if (rack) linkPoll->startTimer (1500); else linkPoll->stopTimer();
+    if (rack) linkPoll->startTimer (700); else linkPoll->stopTimer();
     Logger::writeToLog ("SWTD Link: " + String ((int) link.size()) + " voices");
     changed();
     return true;
@@ -1729,16 +1729,51 @@ void Session::pollLink()
     if (xml == nullptr) return;
     auto v = swtd::link::read (ValueTree::fromXml (*xml));
     if (v.empty()) return;
+    /* what the rack plays for a voice: velocity per step (0 none), the rack's pattern length */
+    auto* c = stepClip();
+    auto rackSteps = [c] (int note) {
+        std::vector<int> out;
+        if (c == nullptr) return out;
+        for (int ch = 0; ch < c->getChannels().size(); ++ch)
+            if (c->getChannels()[ch]->noteNumber.get() == note)
+            {
+                auto pat = c->getPattern (0);
+                const auto on = pat.getChannel (ch);
+                const auto vel = pat.getVelocities (ch);
+                for (int st = 0; st < pat.getNumNotes(); ++st) out.push_back (on[st] ? jlimit (1, 127, vel[st]) : 0);
+                break;
+            }
+        return out;
+    };
     const auto h = linkStepsHash (v);
-    if (h == linkHash) return;
-    linkHash = h;
-    bool any = false;
-    for (auto& x : v) for (int st : x.steps) any = any || st > 0;
-    if (! any) return;
-    link = std::move (v);
-    importLinkPattern();
-    say ("BEAT took over the pattern from " + beatInstrument()->getName());
-    changed();
+    if (h != linkHash)
+    {
+        /* the machine changed (steps clicked on its panel): the rack takes it over - unless it is only our own
+           steps coming back */
+        linkHash = h;
+        bool any = false, same = true;
+        for (auto& x : v)
+        {
+            for (int st : x.steps) any = any || st > 0;
+            if (rackSteps (x.note) != x.steps) same = false;
+        }
+        if (! any || same) return;
+        link = std::move (v);
+        importLinkPattern();
+        say ("BEAT took over the pattern from " + beatInstrument()->getName());
+        changed();
+        return;
+    }
+    /* the machine did not change, the rack did (steps clicked in D4WN): the machine gets what the rack plays, so its
+       panel, its SEQ view and its running light show the same (SWTD Link host steps) */
+    auto* t = beatTrack();
+    if (t == nullptr || c == nullptr) return;
+    static const te::MPESourceID src = te::createUniqueMPESourceID();
+    for (auto& x : v)
+    {
+        const auto rs = rackSteps (x.note);
+        if (! rs.empty() && rs != x.steps) t->injectLiveMidiMessage (swtd::link::hostSteps (x.note, rs), src);
+    }
 }
 
 bool Session::rackPlays() const

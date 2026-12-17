@@ -22,11 +22,20 @@
  *   seqView / seqViewValue  the state property (on the state's top) that makes the editor open in its SEQ view (the
  *           step sequencer). A host where the machine plays its own pattern sets it, so the steps are there at once.
  *
+ * Host -> machine (version 1, optional): a host that plays the pattern itself (DAW mode) sends what it plays, one
+ * voice at a time, as a SysEx in the machine's MIDI input, so the machine's own pattern (its panel, its running
+ * light) is the same as the host's:  F0 7D 53 57 4C 01 <note> <len> <v0> .. <v len-1> F7
+ * (7D: non-commercial ID, "SWL", version 1; v = 0 no trig, 1..127 a trig with that velocity). hostSteps() makes it,
+ * readHostSteps() reads it - without allocating, fit for the audio thread.
+ *
  * Change it here only (swtd-common), then copy it to every plugin (tools/sync.sh). */
 #pragma once
 #include <juce_data_structures/juce_data_structures.h>
 #if JUCE_MODULE_AVAILABLE_juce_audio_processors
  #include <juce_audio_processors/juce_audio_processors.h>
+#endif
+#if JUCE_MODULE_AVAILABLE_juce_audio_basics
+ #include <juce_audio_basics/juce_audio_basics.h>
 #endif
 #include <vector>
 
@@ -135,6 +144,32 @@ inline std::vector<Voice> read (const juce::ValueTree& state)
     }
     return out;
 }
+
+#if JUCE_MODULE_AVAILABLE_juce_audio_basics
+/* host side: the steps one voice plays now (velocity per step, 0 = none), as the SysEx above */
+inline juce::MidiMessage hostSteps (int note, const std::vector<int>& steps)
+{
+    std::vector<juce::uint8> d { 0x7D, 0x53, 0x57, 0x4C, 0x01 };
+    d.push_back ((juce::uint8) juce::jlimit (0, 127, note));
+    const int len = juce::jlimit (1, 127, (int) steps.size());
+    d.push_back ((juce::uint8) len);
+    for (int i = 0; i < len; ++i) d.push_back ((juce::uint8) juce::jlimit (0, 127, i < (int) steps.size() ? steps[(size_t) i] : 0));
+    return juce::MidiMessage::createSysExMessage (d.data(), (int) d.size());
+}
+
+/* machine side: true for a host-steps SysEx; note, length and up to maxSteps velocities into out (no allocation) */
+inline bool readHostSteps (const juce::MidiMessage& m, int& note, int& len, int* out, int maxSteps)
+{
+    if (! m.isSysEx()) return false;
+    const auto* d = m.getSysExData();
+    const int n = m.getSysExDataSize();
+    if (n < 7 || d[0] != 0x7D || d[1] != 0x53 || d[2] != 0x57 || d[3] != 0x4C || d[4] != 0x01) return false;
+    note = d[5];
+    len = juce::jlimit (0, juce::jmin (maxSteps, n - 7), (int) d[6]);
+    for (int i = 0; i < len; ++i) out[i] = d[7 + i];
+    return len > 0;
+}
+#endif
 
 inline juce::String dawProperty (const juce::ValueTree& state) { return state.getChildWithName (tag)["daw"].toString(); }
 inline juce::String dawValue (const juce::ValueTree& state) { return state.getChildWithName (tag).getProperty ("dawValue", "1").toString(); }
