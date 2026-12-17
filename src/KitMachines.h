@@ -12,22 +12,26 @@
  *     PERC   inharmonicity | modulation amount | pitch sweep | mod env depth
  *     TONE   modulator ratio | modulation amount | feedback | mod env depth
  *     CHORD  chord type | spread | wavetable sweep | filter env depth
+ *     FM DRUM  (DRUMFRUIT's) carrier pitch 35 Hz..1.5 kHz | DECAY | mod pitch 25 Hz..5 kHz | FM amount | pitch drop | how long the FM lasts
+ *     PHYS   a struck resonator: pitch | ring | brightness | material (string, wood, metal) | mallet soft..stick | second body (bar, bell)
  * The ratio knobs have sweet spots: near a musical ratio they slow down and settle on it, in between it gets wild.
  * No JUCE here: the tests run it alone. */
 #pragma once
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
+#include <vector>
 
 namespace kit
 {
 enum Machine { M_SAMPLE, M_KICK, M_SNARE, M_METAL, M_PERC, M_TONE, M_CHORD, M_CLAP,
                M_EDRUM, M_ESNARE, M_ECYMBAL, M_EHAT,     /* ERROR KIT: the LXR-02 engine (ErrorKit.h) */
+               M_FMDRUM, M_PHYS,                         /* the FM drum of DRUMFRUIT, a physical model (pipe/bar/membrane) */
                NMACHINE };
 inline bool isError (int m) { return m >= M_EDRUM && m <= M_EHAT; }
 inline const char* machineName (int m)
 {
-    static const char* n[NMACHINE] = { "SAMPLE", "KICK", "SNARE", "METAL", "PERC", "TONE", "CHORD", "CLAP", "DRUM", "SN/CLP", "CYMBAL", "HIHAT" };
+    static const char* n[NMACHINE] = { "SAMPLE", "KICK", "SNARE", "METAL", "PERC", "TONE", "CHORD", "CLAP", "DRUM", "SN/CLP", "CYMBAL", "HIHAT", "FM DRUM", "PHYS" };
     return n[std::clamp (m, 0, NMACHINE - 1)];
 }
 
@@ -45,10 +49,15 @@ inline float machineHome (int m)
         case M_METAL: return 520.0f;
         case M_PERC:  return 160.0f;
         case M_TONE:  return 110.0f;
+        case M_PHYS:  return 110.0f;
         default:      return 220.0f;
     }
 }
-inline float machineHz (int m, float pitch) { return machineHome (m) * std::pow (2.0f, (pitch - 0.5f) * 4.0f); }
+inline float machineHz (int m, float pitch)
+{
+    if (m == M_FMDRUM) return 35.0f * std::pow (1500.0f / 35.0f, std::clamp (pitch, 0.0f, 1.0f));   /* as DRUMFRUIT's CARRIER PITCH */
+    return machineHome (m) * std::pow (2.0f, (pitch - 0.5f) * 4.0f);
+}
 inline float machineDecayS (float d) { return 0.02f + d * d * 3.0f; }
 
 /* a knob with sweet spots: n musical steps over 0..1, flat around each step, steep in between */
@@ -78,6 +87,12 @@ struct MachineVoice
     float clapT = 0;                      /* seconds since the hit (CLAP) */
     uint32_t rnd = 22222;
     float dec = 0.999f, pdec = 0.99f, mdec = 0.99f, cdec = 0.9f, tuneMul = 1.0f;   /* tuneMul: the step's PITCH lock */
+    /* PHYS: two delay lines (the resonator and its second body), the strike, the loop filters */
+    static constexpr int PL = 8192;
+    std::vector<float> lines = std::vector<float> (2 * PL, 0.0f);   /* on the heap: many voices, each 64 KB */
+    float* line0() { return lines.data(); }
+    int wp = 0, exT = 0, exLen = 1;
+    float lpf[2] {}, apx[2] {}, apy[2] {}, dcx = 0, dcy = 0, decS = 1, pk = 1;
 
     void start (int m, const MachineKnobs& k, double sampleRate)
     {
@@ -92,6 +107,18 @@ struct MachineVoice
         /* the modulation envelope: CONTOUR shortens how long the FM brightness lasts */
         mdec = std::exp (-6.9f / ((0.01f + (1.0f - k.contour) * 0.6f) * machineDecayS (k.decay) * 2.0f * (float) sr + 1.0f));
         cdec = std::exp (-6.9f / (0.0025f * (float) sr));
+        if (machine == M_FMDRUM)
+        {
+            pdec = std::exp (-6.9f / (0.035f * (float) sr));   /* DRUMFRUIT's pitch drop: 35 ms */
+            mdec = std::exp (-6.9f / ((0.15f + 0.85f * k.contour) * machineDecayS (k.decay) * (float) sr));
+        }
+        if (machine == M_PHYS)
+        {
+            std::fill (lines.begin(), lines.end(), 0.0f);
+            wp = 0; exT = 0; pk = 1; lpf[0] = lpf[1] = apx[0] = apx[1] = apy[0] = apy[1] = dcx = dcy = 0;
+            exLen = std::max (2, (int) ((0.0003f + (1.0f - k.sweep) * 0.008f) * (float) sr));   /* stick .. soft mallet */
+            decS = machineDecayS (k.decay) * 1.5f;
+        }
     }
 
     float noise() { rnd ^= rnd << 13; rnd ^= rnd >> 17; rnd ^= rnd << 5; return (float) (int32_t) rnd * (1.0f / 2147483648.0f); }
@@ -235,6 +262,58 @@ struct MachineVoice
                 }
                 const float cutoff = 300.0f + 7000.0f * ((1.0f - k.contour) * 0.6f + k.contour * menv);
                 y = bandpass (0, s * 0.3f, cutoff, 0.6f) * 1.6f * env;
+                break;
+            }
+            case M_FMDRUM:
+            {
+                /* DRUMFRUIT's FM drum: two sines, the modulator's depth fading with its own envelope */
+                const float fc = base * (1.0f + k.sweep * 3.5f * penv);
+                const float fm = 25.0f * std::pow (200.0f, std::clamp (k.color, 0.0f, 1.0f)) * tuneMul;
+                const float idx = 9.0f * k.shape * k.shape * menv;
+                adv (ph[1], fm);
+                adv (ph[0], fc);
+                y = std::sin (6.2831853f * ph[0] + std::sin (6.2831853f * ph[1]) * idx) * env * 1.4f;
+                break;
+            }
+            case M_PHYS:
+            {
+                /* a struck resonator: the strike runs into a tuned delay whose loop is damped (COLOR), bent (SHAPE:
+                   string, wood, metal) and coupled to a second body (CONTOUR: a bar's and a bell's partials) */
+                float ex = 0;
+                if (exT < exLen)
+                {
+                    const float u = (float) exT / (float) exLen;
+                    ex = (0.5f - 0.5f * std::cos (6.2831853f * u)) * (1.0f - k.sweep * 0.6f) + noise() * k.sweep * (1.0f - u);
+                    ++exT;
+                }
+                const float bright = 0.05f + 0.93f * k.color * k.color;
+                const float disp = -0.65f * k.shape;              /* allpass: stretched partials (metal) */
+                const float ratio = 2.756f - 1.0f * k.shape;     /* the second body: a bar's second mode .. an octave-ish */
+                float outs = 0;
+                for (int l = 0; l < 2; ++l)
+                {
+                    const float f = l == 0 ? base : base * ratio;
+                    const float d = std::clamp ((float) sr / f, 2.0f, (float) PL - 2.0f);
+                    float rp = (float) wp - d;
+                    while (rp < 0) rp += (float) PL;
+                    const int i0 = (int) rp;
+                    const float fr = rp - (float) i0;
+                    float* ln = lines.data() + l * PL;
+                    const float s = ln[i0] + (ln[(i0 + 1) % PL] - ln[i0]) * fr;
+                    const float g = std::exp (-6.9f * d / (decS * (l == 0 ? 1.0f : 0.6f) * (float) sr));
+                    lpf[l] += (s * g - lpf[l]) * bright;                       /* damping */
+                    const float a = apy[l] = disp * lpf[l] + apx[l] - disp * apy[l];   /* dispersion */
+                    apx[l] = lpf[l];
+                    const float in = l == 0 ? ex : ex * k.contour;
+                    ln[wp] = std::tanh (a + in);
+                    outs += l == 0 ? a : a * k.contour * 0.8f;
+                }
+                wp = (wp + 1) % PL;
+                dcy = outs - dcx + 0.995f * dcy; dcx = outs;   /* DC away */
+                y = dcy * 1.2f;
+                env = std::max (env, 0.0003f);   /* it rings by its own loop: the envelope only keeps it alive while it sounds */
+                pk = std::max (std::abs (y), pk * 0.9995f);
+                if (exT >= exLen && pk < 0.0002f) env = 0;
                 break;
             }
             default: break;

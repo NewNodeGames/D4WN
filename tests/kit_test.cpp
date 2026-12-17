@@ -161,7 +161,7 @@ int main()
         const auto* kits = kit::errorKits (nk);
         CHECK (nk == 5, "ERROR KIT: five kits");
         FILE* demo = std::getenv ("D4WN_ERRORDEMO") != nullptr ? std::fopen (std::getenv ("D4WN_ERRORDEMO"), "wb") : nullptr;
-        static const char* laneN[8] = { "Kick", "Snare", "Clap", "CH", "OH", "Tom", "Rim", "Bell" };
+        static const char* laneN[8] = { "Kick", "Snare", "Clap", "CH", "OH", "Tom", "FM", "Phys" };
         for (int ki = 0; ki < nk; ++ki)
         {
             kit::Engine e;
@@ -297,7 +297,8 @@ int main()
     }
     /* the pitch knob spans +-24 semitones on every machine */
     for (int m = 1; m < kit::NMACHINE; ++m)
-        CHECK (std::abs (kit::machineHz (m, 1.0f) / kit::machineHz (m, 0.0f) - 16.0f) < 0.01f, "PITCH: four octaves");
+        if (m != kit::M_FMDRUM)   /* (FM DRUM keeps DRUMFRUIT's 35 Hz .. 1.5 kHz) */
+            CHECK (std::abs (kit::machineHz (m, 1.0f) / kit::machineHz (m, 0.0f) - 16.0f) < 0.01f, "PITCH: four octaves");
     /* D4WN_KITDEMO=<file.wav>: two bars of the new kit's eight machines, to listen to */
     if (const char* demo = std::getenv ("D4WN_KITDEMO"))
     {

@@ -215,6 +215,8 @@ public:
             b.textHeight = 10.0f;
             b.setTooltip (i == 0 ? "SAMPLE: the lane plays a sample file"
                           : kit::isError (i) ? "ERROR KIT: a drum voice of the LXR engine - more knobs on the SHAPE page"
+                          : i == kit::M_FMDRUM ? "FM DRUM: two sines, one bending the other - zaps, toms, metallic bass hits"
+                          : i == kit::M_PHYS ? "PHYS: a struck resonator - strings, wood, metal bars and bells, from a soft mallet to a stick"
                                              : "FM KIT: a synthesized FM drum, six knobs, no sample needed");
             b.isOn = [this, i] { return (int) flag ("machine", 0) == i; };
             b.onClick = [this, i] { setFlag ("machine", i); };
@@ -334,12 +336,14 @@ public:
             /* row 1: SAMPLE and the ERROR KIT's four voices, row 2: the FM KIT's seven machines */
             if (wide)
             {
-                split (row (26), { &machineBtn[0], &machineBtn[kit::M_EDRUM], &machineBtn[kit::M_ESNARE], &machineBtn[kit::M_ECYMBAL], &machineBtn[kit::M_EHAT] }, 4, 84);
+                split (row (26), { &machineBtn[0], &machineBtn[kit::M_EDRUM], &machineBtn[kit::M_ESNARE], &machineBtn[kit::M_ECYMBAL], &machineBtn[kit::M_EHAT],
+                                   &machineBtn[kit::M_FMDRUM], &machineBtn[kit::M_PHYS] }, 4, 84);
                 split (row (26).withTrimmedLeft (88), { &machineBtn[1], &machineBtn[2], &machineBtn[7], &machineBtn[3], &machineBtn[4], &machineBtn[5], &machineBtn[6] }, 4, 84);
             }
             else
             {
-                split (row (24), { &machineBtn[0], &machineBtn[kit::M_EDRUM], &machineBtn[kit::M_ESNARE], &machineBtn[kit::M_ECYMBAL], &machineBtn[kit::M_EHAT] }, 3);
+                split (row (24), { &machineBtn[0], &machineBtn[kit::M_EDRUM], &machineBtn[kit::M_ESNARE], &machineBtn[kit::M_ECYMBAL] }, 3);
+                split (row (24), { &machineBtn[kit::M_EHAT], &machineBtn[kit::M_FMDRUM], &machineBtn[kit::M_PHYS] }, 3);
                 split (row (24), { &machineBtn[1], &machineBtn[2], &machineBtn[7], &machineBtn[3] }, 3);
                 split (row (24), { &machineBtn[4], &machineBtn[5], &machineBtn[6] }, 3);
             }
@@ -467,7 +471,7 @@ private:
     CapButton chokeBtn[5] { { "OFF", 751 }, { "1", 752 }, { "2", 753 }, { "3", 754 }, { "4", 755 } };
     CapButton gateBtn { "ONE SHOT", 761 }, dupBtn { "DUPLICATE", 762 }, ownBtn { "OWN TRACK", 763 };
     CapButton machineBtn[kit::NMACHINE] { { "", 781 }, { "", 782 }, { "", 783 }, { "", 784 }, { "", 785 }, { "", 786 }, { "", 787 }, { "", 788 },
-                                          { "", 789 }, { "", 790 }, { "", 791 }, { "", 792 } };
+                                          { "", 789 }, { "", 790 }, { "", 791 }, { "", 792 }, { "", 793 }, { "", 794 } };
     int machine() const { return (int) flag ("machine", 0); }
     /* ERROR KIT: which deeper knobs this voice has, in the order of its SHAPE page */
     Array<int> errorKnobs() const
@@ -486,7 +490,12 @@ private:
     const char* errorName (int which) const
     {
         const int m = machine();
-        if (! kit::isError (m) || which < kit::MCOLOR || which > kit::MCONTOUR) return nullptr;
+        if (which < kit::MCOLOR || which > kit::MCONTOUR) return nullptr;
+        static const char* fmd[4] = { "MOD PITCH", "FM AMT", "PITCH DROP", "FM TIME" };
+        static const char* phy[4] = { "BRIGHT", "MATERIAL", "MALLET", "BODY" };
+        if (m == kit::M_FMDRUM) return fmd[which - kit::MCOLOR];
+        if (m == kit::M_PHYS) return phy[which - kit::MCOLOR];
+        if (! kit::isError (m)) return nullptr;
         static const char* drum[4]  = { "FM AMT", "FM PITCH", "SWEEP", "SWP TIME" };
         static const char* snare[4] = { "NOISE", "NOISE MIX", "SWEEP", "SWP TIME" };
         static const char* metal[4] = { "MOD1 PIT", "MOD1 AMT", "MOD2 PIT", "MOD2 AMT" };

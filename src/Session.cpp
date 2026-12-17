@@ -14,7 +14,7 @@
 /* the BEAT track's eight sounds, made here (no samples from anyone else): GM notes, so a SWTD drum machine on the
    same track plays the same pattern */
 static const int kitNotes[8] = { 36, 38, 39, 42, 46, 45, 37, 56 };
-static const char* kitNames[8] = { "Kick", "Snare", "Clap", "Closed Hat", "Open Hat", "Tom", "Rim", "Bell" };
+static const char* kitNames[8] = { "Kick", "Snare", "Clap", "Closed Hat", "Open Hat", "Tom", "FM", "Phys" };
 
 String drumName (int channel) { return isPositiveAndBelow (channel, 8) ? kitNames[channel] : "Channel " + String (channel + 1); }
 

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* ERROR KIT: the ready-made kits of the LXR engine, eight lanes each (Kick, Snare, Clap, Closed Hat, Open Hat, Tom,
- * Rim, Bell). Values are the firmware's 0..127 where that is how the sound was set (notes, decays), else 0..1.
+ * FM DRUM, PHYS). Values are the firmware's 0..127 where that is how the sound was set (notes, decays), else 0..1.
  * Starting points from the drum synthesis chapter of the LXR manual: sine kick around note 30-35 with a pitch
  * envelope, snare = noise through a high pass plus a tonal body, clap = noise with 3-4 envelope repeats through a
  * resonant band pass, hats = three high FM oscillators through a high pass, cowbell = two detuned rectangles mixed
@@ -50,12 +50,8 @@ inline const ErrorKit* errorKits (int& count)
         { M_EDRUM,   { { MPITCH, v (45) }, { MDECAY, v (32) }, { MCOLOR, v (10) }, { MSHAPE, v (64) }, { MSWEEP, v (36) }, { MCONTOUR, v (26) },
                        { EWAVE, SIN }, { ESLOPE, v (24) }, { EMODSLOPE, v (24) }, { ECLICK, C_TOM }, { ECLICKVOL, v (45) }, { ECLICKFREQ, v (40) },
                        { EFILTF, 1.0f }, { EFILTTYPE, T_LP }, { EDIST, v (20) }, { GAIN, 0.78f } } },
-        { M_EDRUM,   { { MPITCH, v (78) }, { MDECAY, v (8) }, { MCOLOR, v (40) }, { MSHAPE, v (90) }, { MSWEEP, v (20) }, { MCONTOUR, v (8) },
-                       { EWAVE, TRI }, { EFMWAVE, SIN }, { ESLOPE, v (6) }, { ECLICK, C_RIM }, { ECLICKVOL, v (100) }, { ECLICKFREQ, v (40) },
-                       { EFILTF, v (100) }, { EFILTR, v (50) }, { EFILTTYPE, T_BP }, { GAIN, 0.78f } } },
-        { M_EDRUM,   { { MPITCH, v (71) }, { MDECAY, v (36) }, { MCOLOR, v (63) }, { MSHAPE, v (78) }, { MSWEEP, 0 }, { MCONTOUR, 0 },
-                       { EWAVE, REC }, { EFMWAVE, REC }, { EFMMODE, MIX }, { ESLOPE, v (4) }, { ECLICKVOL, 0 },
-                       { EFILTF, v (92) }, { EFILTR, v (70) }, { EFILTTYPE, T_BP }, { GAIN, 0.80f } } } } },
+        { M_FMDRUM,  { { MPITCH, 0.42f }, { MDECAY, 0.30f }, { MCOLOR, 0.55f }, { MSHAPE, 0.45f }, { MSWEEP, 0.30f }, { MCONTOUR, 0.30f }, { GAIN, 0.74f } } },
+        { M_PHYS,    { { MPITCH, 0.62f }, { MDECAY, 0.30f }, { MCOLOR, 0.45f }, { MSHAPE, 0.20f }, { MSWEEP, 0.30f }, { MCONTOUR, 0.30f }, { GAIN, 0.76f } } } } },
 
     { "ERROR 808", {
         { M_EDRUM,   { { MPITCH, v (30) }, { MDECAY, v (52) }, { MCOLOR, 0 }, { MSHAPE, v (60) }, { MSWEEP, v (36) }, { MCONTOUR, v (20) },
@@ -76,12 +72,8 @@ inline const ErrorKit* errorKits (int& count)
         { M_EDRUM,   { { MPITCH, v (48) }, { MDECAY, v (40) }, { MCOLOR, 0 }, { MSHAPE, v (64) }, { MSWEEP, v (24) }, { MCONTOUR, v (30) },
                        { EWAVE, SIN }, { ESLOPE, v (30) }, { EMODSLOPE, v (30) }, { ECLICK, C_OFFSET }, { ECLICKVOL, v (50) },
                        { EFILTF, 1.0f }, { EFILTTYPE, T_LP }, { GAIN, 0.80f } } },
-        { M_EDRUM,   { { MPITCH, v (84) }, { MDECAY, v (6) }, { MCOLOR, v (60) }, { MSHAPE, v (100) }, { MSWEEP, v (10) }, { MCONTOUR, v (6) },
-                       { EWAVE, SIN }, { EFMWAVE, SIN }, { ESLOPE, v (4) }, { ECLICK, C_RIM }, { ECLICKVOL, v (90) },
-                       { EFILTF, v (104) }, { EFILTR, v (40) }, { EFILTTYPE, T_BP }, { GAIN, 0.78f } } },
-        { M_EDRUM,   { { MPITCH, v (71) }, { MDECAY, v (30) }, { MCOLOR, v (63) }, { MSHAPE, v (78) }, { MSWEEP, 0 }, { MCONTOUR, 0 },
-                       { EWAVE, REC }, { EFMWAVE, REC }, { EFMMODE, MIX }, { ESLOPE, v (3) }, { ECLICKVOL, 0 },
-                       { EFILTF, v (92) }, { EFILTR, v (70) }, { EFILTTYPE, T_BP }, { GAIN, 0.80f } } } } },
+        { M_FMDRUM,  { { MPITCH, 0.35f }, { MDECAY, 0.40f }, { MCOLOR, 0.40f }, { MSHAPE, 0.30f }, { MSWEEP, 0.50f }, { MCONTOUR, 0.25f }, { GAIN, 0.74f } } },
+        { M_PHYS,    { { MPITCH, 0.70f }, { MDECAY, 0.25f }, { MCOLOR, 0.55f }, { MSHAPE, 0.70f }, { MSWEEP, 0.20f }, { MCONTOUR, 0.60f }, { GAIN, 0.74f } } } } },
 
     { "ERROR TECHNO", {
         { M_EDRUM,   { { MPITCH, v (31) }, { MDECAY, v (36) }, { MCOLOR, v (30) }, { MSHAPE, v (52) }, { MSWEEP, v (60) }, { MCONTOUR, v (20) },
@@ -102,12 +94,8 @@ inline const ErrorKit* errorKits (int& count)
         { M_EDRUM,   { { MPITCH, v (40) }, { MDECAY, v (40) }, { MCOLOR, v (40) }, { MSHAPE, v (47) }, { MSWEEP, v (44) }, { MCONTOUR, v (30) },
                        { EWAVE, SIN }, { EFMWAVE, SIN }, { ESLOPE, v (28) }, { EMODSLOPE, v (26) }, { ECLICK, C_TOM }, { ECLICKVOL, v (40) },
                        { EFILTF, v (100) }, { EFILTR, v (60) }, { EFILTTYPE, T_LP }, { EDIST, v (40) }, { GAIN, 0.72f } } },
-        { M_EDRUM,   { { MPITCH, v (90) }, { MDECAY, v (5) }, { MCOLOR, v (90) }, { MSHAPE, v (103) }, { MSWEEP, v (30) }, { MCONTOUR, v (4) },
-                       { EWAVE, SIN }, { EFMWAVE, SAW }, { ESLOPE, v (3) }, { ECLICK, C_CLICK }, { ECLICKVOL, v (90) },
-                       { EFILTF, v (110) }, { EFILTR, v (80) }, { EFILTTYPE, T_HP }, { EDIST, v (40) }, { GAIN, 0.66f } } },
-        { M_ECYMBAL, { { MPITCH, v (76) }, { MDECAY, v (30) }, { MCOLOR, v (83) }, { MSHAPE, v (70) }, { MSWEEP, v (95) }, { MCONTOUR, v (30) },
-                       { EWAVE, SIN }, { EFMWAVE, SIN }, { EFM2WAVE, SIN }, { ESLOPE, v (8) }, { ECLICKVOL, 0 },
-                       { EFILTF, v (100) }, { EFILTR, v (50) }, { EFILTTYPE, T_BP }, { ECRUSH, v (30) }, { GAIN, 0.76f } } } } },
+        { M_FMDRUM,  { { MPITCH, 0.30f }, { MDECAY, 0.25f }, { MCOLOR, 0.70f }, { MSHAPE, 0.65f }, { MSWEEP, 0.60f }, { MCONTOUR, 0.20f }, { GAIN, 0.72f } } },
+        { M_PHYS,    { { MPITCH, 0.45f }, { MDECAY, 0.35f }, { MCOLOR, 0.35f }, { MSHAPE, 0.85f }, { MSWEEP, 0.60f }, { MCONTOUR, 0.70f }, { GAIN, 0.74f } } } } },
 
     { "ERROR ELECTRO", {
         { M_EDRUM,   { { MPITCH, v (34) }, { MDECAY, v (40) }, { MCOLOR, v (50) }, { MSHAPE, v (40) }, { MSWEEP, v (70) }, { MCONTOUR, v (14) },
@@ -128,12 +116,8 @@ inline const ErrorKit* errorKits (int& count)
         { M_EDRUM,   { { MPITCH, v (50) }, { MDECAY, v (36) }, { MCOLOR, v (20) }, { MSHAPE, v (62) }, { MSWEEP, v (64) }, { MCONTOUR, v (18) },
                        { EWAVE, SIN }, { ESLOPE, v (26) }, { EMODSLOPE, v (14) }, { ECLICK, C_SNAP }, { ECLICKVOL, v (60) },
                        { EFILTF, 1.0f }, { EFILTTYPE, T_LP }, { EDIST, v (30) }, { GAIN, 0.72f } } },
-        { M_EDRUM,   { { MPITCH, v (88) }, { MDECAY, v (7) }, { MCOLOR, v (80) }, { MSHAPE, v (96) }, { MSWEEP, v (24) }, { MCONTOUR, v (6) },
-                       { EWAVE, REC }, { EFMWAVE, SIN }, { ESLOPE, v (4) }, { ECLICK, C_RIM }, { ECLICKVOL, v (100) },
-                       { EFILTF, v (106) }, { EFILTR, v (60) }, { EFILTTYPE, T_BP }, { GAIN, 0.74f } } },
-        { M_EDRUM,   { { MPITCH, v (69) }, { MDECAY, v (40) }, { MCOLOR, v (63) }, { MSHAPE, v (76) }, { MSWEEP, 0 }, { MCONTOUR, 0 },
-                       { EWAVE, REC }, { EFMWAVE, REC }, { EFMMODE, MIX }, { ESLOPE, v (5) }, { ECLICKVOL, 0 },
-                       { EFILTF, v (90) }, { EFILTR, v (76) }, { EFILTTYPE, T_BP }, { EDIST, v (30) }, { GAIN, 0.74f } } } } },
+        { M_FMDRUM,  { { MPITCH, 0.50f }, { MDECAY, 0.22f }, { MCOLOR, 0.80f }, { MSHAPE, 0.55f }, { MSWEEP, 0.80f }, { MCONTOUR, 0.35f }, { GAIN, 0.72f } } },
+        { M_PHYS,    { { MPITCH, 0.55f }, { MDECAY, 0.20f }, { MCOLOR, 0.70f }, { MSHAPE, 0.40f }, { MSWEEP, 0.80f }, { MCONTOUR, 0.20f }, { GAIN, 0.74f } } } } },
 
     { "ERROR GLITCH", {
         { M_EDRUM,   { { MPITCH, v (36) }, { MDECAY, v (28) }, { MCOLOR, v (70) }, { MSHAPE, v (70) }, { MSWEEP, v (80) }, { MCONTOUR, v (12) },
@@ -154,12 +138,8 @@ inline const ErrorKit* errorKits (int& count)
         { M_EDRUM,   { { MPITCH, v (55) }, { MDECAY, v (30) }, { MCOLOR, v (100) }, { MSHAPE, v (82) }, { MSWEEP, v (70) }, { MCONTOUR, v (20) },
                        { EWAVE, SIN }, { EFMWAVE, REC }, { ESLOPE, v (18) }, { EMODSLOPE, v (14) }, { ECLICK, C_DRIP }, { ECLICKVOL, v (60) },
                        { EFILTF, v (96) }, { EFILTR, v (100) }, { EFILTTYPE, T_LP2 }, { EDIST, v (60) }, { ECRUSH, v (90) }, { GAIN, 0.66f } } },
-        { M_EDRUM,   { { MPITCH, v (100) }, { MDECAY, v (4) }, { MCOLOR, v (127) }, { MSHAPE, v (110) }, { MSWEEP, v (40) }, { MCONTOUR, v (4) },
-                       { EWAVE, NOI }, { EFMWAVE, REC }, { ESLOPE, v (2) }, { ECLICK, C_SNAP2 }, { ECLICKVOL, v (100) },
-                       { EFILTF, v (110) }, { EFILTR, v (100) }, { EFILTTYPE, T_PEAK }, { ECRUSH, v (60) }, { GAIN, 0.62f } } },
-        { M_ECYMBAL, { { MPITCH, v (80) }, { MDECAY, v (36) }, { MCOLOR, v (87) }, { MSHAPE, v (90) }, { MSWEEP, v (99) }, { MCONTOUR, v (60) },
-                       { EWAVE, SIN }, { EFMWAVE, SIN }, { EFM2WAVE, SIN }, { ESLOPE, v (6) }, { ECLICKVOL, 0 },
-                       { EFILTF, v (104) }, { EFILTR, v (90) }, { EFILTTYPE, T_BP }, { ECRUSH, v (100) }, { GAIN, 0.62f } } } } },
+        { M_FMDRUM,  { { MPITCH, 0.62f }, { MDECAY, 0.15f }, { MCOLOR, 0.92f }, { MSHAPE, 0.85f }, { MSWEEP, 0.90f }, { MCONTOUR, 0.15f }, { GAIN, 0.70f } } },
+        { M_PHYS,    { { MPITCH, 0.80f }, { MDECAY, 0.40f }, { MCOLOR, 0.90f }, { MSHAPE, 1.00f }, { MSWEEP, 0.95f }, { MCONTOUR, 0.90f }, { GAIN, 0.70f } } } } },
     };
     count = (int) (sizeof (kits) / sizeof (kits[0]));
     return kits;
