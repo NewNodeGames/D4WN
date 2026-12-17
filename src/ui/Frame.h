@@ -690,8 +690,18 @@ private:
             const int i = t->pluginList.indexOf (p.get());
             m.addItem ("Move left", i > 1, false, [t, pp = p, i] { pp->removeFromParent(); t->pluginList.insertPlugin (pp, i - 1, nullptr); });
             m.addItem ("Move right", true, false, [t, pp = p, i] { pp->removeFromParent(); t->pluginList.insertPlugin (pp, i + 1, nullptr); });
+        }
+        if (t != nullptr)
+        {
+            /* instruments too (one added twice by mistake): the last one leaves the track silent, so it says so */
+            int synths = 0;
+            for (auto* q : t->pluginList.getPlugins()) synths += q->isSynth() ? 1 : 0;
             m.addSeparator();
-            m.addItem ("Remove", [this] { p->deleteFromParent(); s.changed(); });
+            m.addItem (p->isSynth() && synths <= 1 ? "Remove (the track is silent then)" : "Remove", [this] {
+                auto keep = p;
+                p->deleteFromParent();
+                s.changed();
+            });
         }
         m.showMenuAsync ({});
     }

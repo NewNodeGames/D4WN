@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Devices: right-click an instrument (also a drum machine on BEAT) -> Remove, e.g. one added twice by mistake
 
 ## 1.0.20
 - Plugins are scanned in a helper process: a plugin that crashes while being scanned (seen with Loopcloud Sounds and Scaler 2 on Mac) is skipped and D4WN keeps running
