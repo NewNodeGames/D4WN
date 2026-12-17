@@ -153,7 +153,6 @@ private:
         ctls.push_back ({ PrevNext, -1, { 1082, 24, 24, 52 }, 0, 1, ">", false, 0, 0, "The next preset" });
         const char* vm[] = { "POLY", "MONO", "LEGATO" };
         for (int q = 0; q < 3; ++q) ctls.push_back ({ Choice, VMODE, { 1110.0f + q * 80, 30, 72, 34 }, 0, q, vm[q], false, 0, 0, "Voices" });
-        ctls.push_back ({ Share, -1, { 1436, 34, 74, 30 }, 0, 0, "SHARE", false, 0, 0, "Show this sound on Discord: a picture of the panel and the preset, ready to load" });
         ctls.push_back ({ Save, -1, { 1510, 34, 70, 30 }, 0, 0, "SAVE", false, 0, 0, "Save this sound as a preset" });
         const char* mac[] = { "TONE", "MOTION", "SPACE", "DIRT" };
         const char* mtip[] = { "Cutoff, envelope, resonance", "Detune, chorus, width", "Hall and delay", "Drive and filter drive" };

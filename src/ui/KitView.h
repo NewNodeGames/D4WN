@@ -166,8 +166,7 @@ private:
             }
         }
         if (kit() == nullptr) return;
-        ctls.push_back ({ Btn, { 1456, 24, 124, 22 }, 0, 0, "SHARE", false, "Show this kit on Discord: a picture of the panel and the kit file, ready to load", 20 });
-        ctls.push_back ({ Btn, { 1456, 50, 124, 22 }, 0, 0, "LOAD", false, "Load a K1T kit file (from Discord)", 21 });
+        ctls.push_back ({ Btn, { 1456, 36, 124, 26 }, 0, 0, "LOAD", false, "Load a K1T kit file", 21 });
         /* MACHINE */
         const int r1[] = { M_SAMPLE, M_EDRUM, M_ESNARE, M_ECYMBAL, M_EHAT };
         for (int i = 0; i < 5; ++i) ctls.push_back ({ Machine, { 36.0f + (float) i * 88, 150, 82, 34 }, r1[i], 0, machineName (r1[i]), false, i == 0 ? "SAMPLE: the lane plays a sample file" : "ERROR KIT: a voice of the LXR engine" });

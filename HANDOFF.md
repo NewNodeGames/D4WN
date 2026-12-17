@@ -157,3 +157,8 @@ cmake --build build -j
 - 4AM (FourAmDsp.h + FourAmPlugin.h, type d4wn4am): own synth for new synth tracks (Session uses FourAmPlugin::xmlTypeName); old 4OSC shows as "4AM CLASSIC". Ported from the repos: CRUISE ladder, YR-1998 supersaw tables, OB SEM svf, K73 resonance curve/MULTIDRIVE, P6 VCO shapes. FX are compact own versions in the style of DRECKSCHLEUDER/YR chorus/CRUISE delay/TIMEZONE/PUMP. tests/fouram_test.cpp (levels, release, fast-knob clicks, CPU). Since 1.0.16: macros TONE/MOTION/SPACE/DIRT (Engine::macros), MPE (ch 2-16 per note, ch 1 global), presets (fouram::factoryPresets + user .4am files, menu on the card title).
 - 17.12. later: 4AM panel src/ui/FourAmView.h (docked via DockedPlugin::own, fallback DialogWindow; skins CYAN/PURPLE in Documents/D4WN/4am-skin.txt; Anton font = theme::poster). 4AM features VMODE/GLIDE/CLIP/WOBBLE/CRUSH/SHIMMER/HAZE/CHOP/CRATE/GLITCH/PSTEP/FORMANT, engines COWBELL/LOGDRUM, 6 SIGNATURE presets. BEAT rack: silent step clicks, outline/light-pipe steps, HUD value bars. Shot: `--shot x.png 1 2800 1700 fouram|fourampurple`.
 - Open (user wishes 17.12.): city view behind docked plugins (mockup D4WN-City-Background sent, waiting OK); D4WN KIT / ERROR KIT sound editor as a big panel in the lower zone like 4AM (instead of the inspector); 4AM look still to compare with mockup B3. Not released since 1.0.16.
+
+## SHARE (on hold, 17.12.)
+- SHARE for 4AM and K1T is built but switched off (no button): src/ui/ShareCard.h (share::open), worker route /share in
+  tools/bug-relay/worker.js, one-click setup = homepage repo workflow "D4WN share setup" (needs secret CLOUDFLARE_API_TOKEN).
+  To switch on: add the Share control back in FourAmView::build and the Btn id 20 in KitView::build.
