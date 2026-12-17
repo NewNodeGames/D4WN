@@ -89,7 +89,8 @@ target_compile_definitions(SwtdDaw PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1
-    $<$<PLATFORM_ID:Windows>:JUCE_ASIO=1>)
+    $<$<PLATFORM_ID:Windows>:JUCE_ASIO=1>
+    $<$<PLATFORM_ID:Windows>:JUCE_ASIO_DEBUGGING=1>)   # every ASIO open/close step goes to d4wn.log (driver crashes)
 # ASIO on Windows: small buffers with any audio interface (Steinberg ASIO SDK headers, GPLv3 option)
 if(WIN32)
     target_include_directories(SwtdDaw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/asiosdk)

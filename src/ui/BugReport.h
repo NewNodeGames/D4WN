@@ -92,10 +92,21 @@ private:
 
     static String logTail()
     {
+        /* a crash in the last three days comes first: after a crash the report is sent from the next start, whose
+           log only shows that start (the crash's stack is what tells where it happened) */
+        String out;
+        const auto crash = logFile().getSiblingFile ("crash.txt");
+        if (crash.existsAsFile() && Time::getCurrentTime() - crash.getLastModificationTime() < RelativeTime::days (3))
+        {
+            StringArray c;
+            c.addLines (crash.loadFileAsString());
+            c.removeRange (40, c.size());
+            out << "LAST CRASH (" << crash.getLastModificationTime().toString (true, true) << ")\n" << c.joinIntoString ("\n") << "\n\n";
+        }
         StringArray lines;
         lines.addLines (logFile().loadFileAsString());
-        lines.removeRange (0, jmax (0, lines.size() - 25));
-        return lines.joinIntoString ("\n");
+        lines.removeRange (0, jmax (0, lines.size() - (out.isEmpty() ? 25 : 12)));
+        return out + lines.joinIntoString ("\n");
     }
 
     void submit()

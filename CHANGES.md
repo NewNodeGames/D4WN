@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Bug reports after a crash now carry the crash itself (where it happened), and the log records every ASIO step
 - New ERROR KIT: the drum engine of the open-source LXR-02 firmware in D4WN KIT, the new default sound for the BEAT
 - ERROR KIT voices: DRUM (kick, tom, cowbell), SN/CLP (snare, clap), CYMBAL, HIHAT, each with its full set of knobs: FM, pitch sweep, click samples, 7 filter types, drive, distortion, sample rate reduction
 - ERROR KIT kits: ERROR HOUSE, ERROR 808, ERROR TECHNO, ERROR ELECTRO, ERROR GLITCH in the KIT menu of BEAT
