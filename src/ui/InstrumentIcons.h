@@ -40,7 +40,7 @@ inline Look lookOf (const String& nameIn, bool isDrum)
         { "U-BOOT", patch, 0xff262626, 0xff4fc3f7 }, { "SAUNA", patch, 0xff2b211a, 0xffff7043 },
         { "DROHNE", desk, 0xff191b1f, 0xffb388ff }, { "SOLARIUM", desk, 0xff1e1f22, 0xffffb300 },
         { "FIKH", desk, 0xff0d0d0f, 0xffff1a1a }, { "BA-55", desk, 0xffd9d9d9, 0xffff3b30 },
-        { "FR4NKY", patch, 0xff1d2a1d, 0xff7cff4f }, { "4OSC", desk, 0xff23262b, 0xff00d4ff },
+        { "FR4NKY", patch, 0xff1d2a1d, 0xff7cff4f }, { "4AM", desk, 0xff23262b, 0xff00d4ff },
         { "SAMPLER", drums, 0xff23262b, 0xffff4d6d },
     };
     for (auto& e : table) if (n.contains (e.key)) return { e.k, e.body, e.accent };
@@ -64,7 +64,7 @@ inline String code (const String& nameIn)
         { "HERZRASEN", "HZR" }, { "DRUMFRUIT", "DF" }, { "HEXENKESSEL", "HXK" }, { "T000R", "T0" }, { "FRANZ", "FB" },
         { "COLLAPSE", "CLP" }, { "PROBLEM 12", "P12" }, { "PROBLEM 6", "P6" }, { "TREEGONE", "TG" }, { "SUPERLOVA", "SL" },
         { "PIPAPO", "PIP" }, { "HERRIN", "HRN" }, { "SÜDPOL", "1A" }, { "SUEDPOL", "1A" }, { "HOLZWEG", "HW" },
-        { "U-BOOT", "UB" }, { "SAUNA", "SAU" }, { "4OSC", "4O" }, { "JEIN", "JN" }, { "DR34MLESS", "DR3" },
+        { "U-BOOT", "UB" }, { "SAUNA", "SAU" }, { "4AM", "4AM" }, { "JEIN", "JN" }, { "DR34MLESS", "DR3" },
         { "SCHULTZ", "SZ" }, { "KIRRE", "KIR" }, { "MATRATZE", "MAT" }, { "SUPER GEMEIN", "SG" }, { "YR-1998", "YR" },
         { "UNFASSBAR", "UM" }, { "OASE", "OA" }, { "OBERB", "OB" }, { "KONSEQUENT", "K73" }, { "DURST", "DU" },
         { "SCH1T", "SH1" }, { "HARTERMIST", "HMT" }, { "CRUISE", "CRU" }, { "HOLYMOLY", "HMY" }, { "DAMPF", "DMP" },

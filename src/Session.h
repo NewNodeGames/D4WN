@@ -48,14 +48,14 @@ public:
     void selectTrack (te::AudioTrack*);
     te::MidiClip* selectedClip() const;
     void selectClip (te::MidiClip*);
-    te::AudioTrack* addTrack (const PluginDescription* instrument);   /* null: the built-in 4OSC synth */
+    te::AudioTrack* addTrack (const PluginDescription* instrument);   /* null: the built-in 4AM synth */
     void setInstrument (te::AudioTrack&, const PluginDescription*);
     GatePlugin* gateOf (te::AudioTrack*) const;                        /* audio tracks only (voice, guitar): made when first needed */
     GatePlugin* ensureGate (te::AudioTrack&);
     PumpPlugin* pumpOf (te::AudioTrack*) const;
     PumpPlugin* ensurePump (te::AudioTrack&);
     void pumpAllLike (te::AudioTrack& from);    /* same pump on every instrument track */
-    void pumpAllOff();   /* PUMP: ducks in time, last before the fader */  /* swap the track's instrument (null: 4OSC) */
+    void pumpAllOff();   /* PUMP: ducks in time, last before the fader */  /* swap the track's instrument (null: 4AM) */
     te::AudioTrack* addAudioTrack();
     /* DAWless: a hardware instrument is a track whose notes go out to a MIDI port and whose sound comes back in
        through an interface input (one insert does both, latency compensated) */

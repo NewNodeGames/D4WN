@@ -39,6 +39,8 @@ public:
         if (logFile().getSize() > 2000000) logFile().deleteFile();
         logger.reset (new FileLogger (logFile(), "D4WN " + String (DAW_VERSION) + " - " + SystemStats::getOperatingSystemName(), 0));
         Logger::setCurrentLogger (logger.get());
+        /* the engine's built-in synth is called 4AM in D4WN (its engine name belongs to Tracktion's Waveform) */
+        LocalisedStrings::setCurrentMappings (new LocalisedStrings ("language: English\n\"4OSC\" = \"4AM\"\n\"4OSC Plugin\" = \"4AM\"\n", false));
         /* a crash leaves its trace in the log (the autosave brings the song back at the next start) */
         SystemStats::setApplicationCrashHandler ([] (void* info) {
             String report = "CRASH " + String (DAW_VERSION) + "\n";
@@ -97,7 +99,7 @@ public:
         if (args[0] == "--icons")
         {
             StringArray names { "HERZRASEN", "DRUMFRUIT INSECT", "HEXENKESSEL", "T000R!", "MF FRANZBAER", "COLLAPSE", "PROBLEM 6", "PROBLEM 12", "F1VE", "TREEGONE",
-                                "SUPERLOVA", "PIPAPO", "HERRIN", "BA-55", "SUEDPOL 1A", "HOLZWEG", "U-BOOT", "SAUNA", "DROHNE", "4OSC" };
+                                "SUPERLOVA", "PIPAPO", "HERRIN", "BA-55", "SUEDPOL 1A", "HOLZWEG", "U-BOOT", "SAUNA", "DROHNE", "4AM" };
             Image img (Image::RGB, 5 * 150 + 10, 4 * 128 + 10, true);
             Graphics g (img);
             g.fillAll (theme::dark (0xff0c0d10));
@@ -1037,7 +1039,7 @@ private:
                 Image im (Image::RGB, 760, 200, true);
                 Graphics g (im);
                 g.fillAll (theme::BG);
-                const char* names[] = { "HERZRASEN", "F1VE", "4OSC", "OBERBUERGERMEISTER", "DROHNE", "MF FRANZBAER", "BA-55", "DAUERWELLE" };
+                const char* names[] = { "HERZRASEN", "F1VE", "4AM", "OBERBUERGERMEISTER", "DROHNE", "MF FRANZBAER", "BA-55", "DAUERWELLE" };
                 for (int i = 0; i < 8; ++i) icons::draw (g, Rectangle<float> (10.0f + (float) (i % 4) * 95, 10.0f + (float) (i / 4) * 95, 88, 88), names[i], i == 0 || i == 7, false);
                 const File iOut = out.getSiblingFile (out.getFileNameWithoutExtension() + "-icons.png");
                 iOut.deleteFile();
@@ -1063,7 +1065,7 @@ private:
         quit();
     }
 
-    /* D4WN --render <plugin.vst3|builtin> <out.wav>: a song with beats, the 4OSC synth and (if given) a plugin
+    /* D4WN --render <plugin.vst3|builtin> <out.wav>: a song with beats, the 4AM synth and (if given) a plugin
        playing a GM drum pattern, rendered offline through the whole master chain; fails if silent or broken */
     void render (const StringArray& args)
     {

@@ -2885,7 +2885,7 @@ void InstrumentZone::rebuild()
     {
         auto swtd = s.swtdInstruments();
         for (auto& d : swtd) if (! isDrum (d)) add (d, "SWTD SYNTHS", false);
-        { Item it; it.name = "4OSC"; it.group = "BUILT IN"; it.id = "inst:builtin"; it.key = "builtin"; now.add (it); }
+        { Item it; it.name = "4AM"; it.group = "BUILT IN"; it.id = "inst:builtin"; it.key = "builtin"; now.add (it); }
         for (auto& d : s.otherInstruments()) if (! isDrum (d)) add (d, "OTHER INSTRUMENTS", false);
     }
     else if (tab == 1)

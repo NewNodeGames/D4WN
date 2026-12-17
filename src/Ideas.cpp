@@ -119,7 +119,7 @@ String Session::makeIdea (const String& text, int variation)
     const char* partName = part == Part::bass ? "BASS" : part == Part::chords ? "CHORDS" : "MELODY";
     auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, selTrack));
     bool own = t != nullptr && ! isRack (*t) && isInstrumentTrack (*t);
-    if (own && ! isHardware (*t))   /* your own synth only: a built-in 4OSC track (another idea) gets a new track */
+    if (own && ! isHardware (*t))   /* your own synth only: a built-in 4AM track (another idea) gets a new track */
     {
         own = false;
         for (auto* p : t->pluginList) if (p->isSynth() && dynamic_cast<te::FourOscPlugin*> (p) == nullptr) own = true;

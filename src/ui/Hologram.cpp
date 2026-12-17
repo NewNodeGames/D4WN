@@ -207,7 +207,7 @@ void Hologram::think()
     /* things that just happened get an answer fast */
     if (wasRecording && ! recording) { wasRecording = false; say (NOVA_PICK (tookTake)); return; }
     wasRecording = recording;
-    /* a new track with the plain 4OSC, or a track named "bass", "pad" ...: which SWTD synth fits */
+    /* a new track with the plain 4AM, or a track named "bass", "pad" ...: which SWTD synth fits */
     {
         const bool firstLook = knownTracks.empty() && lastTracks < 0;
         for (auto* t : s.tracks())

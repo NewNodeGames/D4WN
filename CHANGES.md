@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The built-in synth is now called 4AM
 - After a crash, D4WN offers the bug report by itself at the next start, with the crash already in it
 - Bug reports carry the last crash and remember your Discord name, so I can ask back; the log records every ASIO step
 - New ERROR KIT: the drum engine of the open-source LXR-02 firmware in D4WN KIT, the new default sound for the BEAT

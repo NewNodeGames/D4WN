@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* What D4WN knows about the SWTD instruments: what each one is great at. She suggests one when a track
-   gets a name like "bass" or "pad", when a new track still has the plain 4OSC on it, or now and then
+   gets a name like "bass" or "pad", when a new track still has the plain 4AM on it, or now and then
    to fit the music you told her about. Only installed ones get a LOAD IT button; the others: P0RT4L. */
 #pragma once
 

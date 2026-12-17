@@ -787,7 +787,7 @@ void MainView::openPalette()
             add ("CHORDS", "Chord set: " + String (set.name), "", [this, set] { chordmode::Shared::get().setSet (set); setView (1); track.setLower (TrackView::chordsT); session.changed(); });
     for (auto& d : session.swtdInstruments()) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { session.addTrack (&d); });
     for (auto& d : session.otherInstruments()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { session.addTrack (&d); });
-    add ("INSTRUMENT", "New track: 4OSC", "", [this] { session.addTrack (nullptr); });
+    add ("INSTRUMENT", "New track: 4AM", "", [this] { session.addTrack (nullptr); });
     for (auto& d : session.swtdEffects()) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
     for (auto& d : session.otherEffects()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
     add ("SETUP", "Audio and MIDI", "", [this] { audioSettings(); });
@@ -846,7 +846,7 @@ void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)
     if (swtd.isEmpty()) m.addItem ("Find plugins...", [this] { scanPlugins(); });
     for (auto& d : swtd) m.addItem (d.name, [picked, d] { picked (&d); });
     m.addSectionHeader ("BUILT-IN");
-    m.addItem ("4OSC synth", [picked] { picked (nullptr); });
+    m.addItem ("4AM synth", [picked] { picked (nullptr); });
     m.addItem ("Audio track (mic, guitar, hardware synth)", [this] { session.addAudioTrack(); });
     if (! other.isEmpty())
     {
