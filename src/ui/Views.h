@@ -749,6 +749,7 @@ public:
     ~DockedPlugin() override { clear(); }
     std::function<void()> onGone;        /* the plugin was taken off its track (or went to its own window) */
     Session* session = nullptr;          /* for the K1T's own panel */
+    static KeyListener& hostKeyListener();   /* SPACE on a docked panel: the transport */
     void checkFit();
     void show (te::Plugin*);
     void clear();

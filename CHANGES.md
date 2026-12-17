@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SPACE plays and stops also while you work on a plugin docked in the lower zone (e.g. clicking steps in a drum machine's panel)
 
 ## 1.0.21
 - An instrument can no longer land in a track's effects (a second drum machine next to the first on BEAT): on BEAT it replaces the drum machine
