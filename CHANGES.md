@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.2
 - BEAT hands the playing to a linked machine (e.g. HERZRASEN) when its pattern has locks or conditions, so they are heard; PLAYS switches back
 - samples from SAMPLES onto a docked drum machine: drag them over the DRUMS tab, then onto the machine - or right-click a sample: To <machine>
 
