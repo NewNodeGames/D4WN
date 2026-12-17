@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- AUTO (automation writing) is off when D4WN starts and when a song is opened
 - SPACE plays and stops also while you work on a plugin docked in the lower zone (e.g. clicking steps in a drum machine's panel)
 
 ## 1.0.21

@@ -148,6 +148,7 @@ void Session::newSong()
     edit.reset();
     file = songsFolder().getChildFile ("Untitled.d4wn");
     edit = te::createEmptyEdit (engine, file);
+    edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     edit->playInStopEnabled = true;
     edit->state.setProperty (consoleSongID, true, nullptr);   /* new songs sound like the console */
     buildDefaultSong();
@@ -186,6 +187,7 @@ bool Session::load (const File& f)
     for (auto& fn : beforeSongChange) fn();
     releaseSongPointers();
     edit = std::move (loaded);
+    edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     file = f;
     selTrack = selClip = {};
     for (auto* t : tracks()) ensureChannelStrip (t->pluginList);
