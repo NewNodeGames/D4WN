@@ -167,6 +167,8 @@ TopBar::TopBar (Session& se) : s (se)
         });
         m.addItem ("LEARN: plugin knob to controller knob (L)", [this] { s.startKnobLearn(); });
         m.addItem ("Forget the learned knobs of this track", [this] { s.forgetLearnedKnobs(); });
+        m.addItem ("Draw with the graphics card (smoother; off for old graphics drivers - after a restart)", true, gpuDrawing(),
+                   [this] { setGpuDrawing (! gpuDrawing()); s.say (String ("Graphics card drawing ") + (gpuDrawing() ? "on" : "off") + " after a restart"); });
         m.addItem ("Plugins open inside D4WN (not in their own window)", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
         m.addItem ("Look: GRAPHITE - lighter, neutral grey (after a restart)", true, theme::graphite(), [this] { theme::setGraphite (! theme::graphite()); s.say (String ("Look: ") + (theme::graphite() ? "NIGHT" : "GRAPHITE") + " after a restart"); });
         m.addItem ("D4WN talks (the hologram: compliments, tips, questions)", true, Hologram::talks(), [] { Hologram::setTalks (! Hologram::talks()); });

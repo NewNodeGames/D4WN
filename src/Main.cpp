@@ -59,11 +59,35 @@ public:
             Timer::callAfterDelay (smoke * 1000, [] { std::printf ("smoke: alive\n"); std::fflush (stdout); JUCEApplicationBase::quit(); });
         /* the master carries more than four things (EQ, COMP, MASTER, STR34M1X, REFERENCE, CONTROL ROOM, SAFETY ...):
            the engine's default limit of four silently refused the rest */
+        /* the audio guard: did the last run die while an audio interface was being opened? Then the saved device is
+           not opened again (it would crash again, at every start) - D4WN starts with the default one and says so */
+        const auto audioMark = audioOpeningFile();
+        const bool audioRecover = audioMark.existsAsFile() && ! cmd.contains ("--shot") && ! cmd.contains ("--export");
+        const String lastAudio = audioRecover ? audioMark.loadFileAsString().trim() : String();
+        audioMark.getParentDirectory().createDirectory();
+        audioMark.replaceWithText ("start");
         struct Behaviour : te::EngineBehaviour
         {
+            explicit Behaviour (bool r) : recover (r) {}
+            bool recover;
             te::EditLimits getEditLimits() override { te::EditLimits l; l.maxNumMasterPlugins = 32; return l; }
+            bool autoInitialiseDeviceManager() override { return ! recover; }
         };
-        engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), std::make_unique<Behaviour>());
+        engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), std::make_unique<Behaviour> (audioRecover));
+        if (audioRecover)
+        {
+            Logger::writeToLog ("Audio guard: the last run died while opening audio (" + lastAudio + ") - starting with the default device");
+            engine->getPropertyStorage().removeProperty (te::SettingID::audio_device_setup);
+            engine->getDeviceManager().initialise (engine->getEngineBehaviour().shouldOpenAudioInputByDefault() ? te::DeviceManager::defaultNumChannelsToOpen : 0,
+                                                   te::DeviceManager::defaultNumChannelsToOpen);
+            Timer::callAfterDelay (2500, [] {
+                AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "AUDIO",
+                    "Last time D4WN closed while opening the audio interface (its driver crashed).\n\n"
+                    "So it starts with the standard audio device now. Your songs are fine.\n\n"
+                    "Try the interface again in SETUP > Audio and MIDI - or use Windows Audio, that works with every interface.");
+            });
+        }
+        audioMark.deleteFile();
 
         engine->getPluginManager().createBuiltInType<SafetyPlugin>();
         engine->getPluginManager().createBuiltInType<MasterPlugin>();
@@ -203,7 +227,8 @@ private:
             MainView::bootOnOpen() = false;
             /* draw on the graphics card: smooth meters, playheads and scrolling (falls back to software by itself) */
             /* off with D4WN_NO_GL=1 or "gl"=0 in the settings, for graphics drivers that draw black */
-            useGl = settings().getBoolValue ("gl", true) && SystemStats::getEnvironmentVariable ("D4WN_NO_GL", {}).isEmpty();
+            glCrashCheck();
+            useGl = settings().getBoolValue ("gl", true) && gpuDrawing() && SystemStats::getEnvironmentVariable ("D4WN_NO_GL", {}).isEmpty();
             if (useGl)
             {
                 gl.setComponentPaintingEnabled (true);
@@ -238,6 +263,29 @@ private:
         ~Window() override { settings().setValue ("windowState", getWindowStateAsString()); if (useGl) gl.detach(); clearContentComponent(); }
         OpenGLContext gl;
         bool useGl = true;
+        /* the last crash happened inside a graphics driver's OpenGL (old Intel HD: ig4icd64 etc.)? Then D4WN draws without
+           the graphics card from now on (SETUP can switch it back). Looked at once per crash. */
+        static void glCrashCheck()
+        {
+            const auto crash = logFile().getSiblingFile ("crash.txt"), seen = d4wnHome().getChildFile ("gpu-crash-seen.txt");
+            if (! crash.existsAsFile()) return;
+            const auto when = String (crash.getLastModificationTime().toMilliseconds());
+            if (seen.loadFileAsString().trim() == when) return;
+            seen.getParentDirectory().createDirectory();
+            seen.replaceWithText (when);
+            const auto t = crash.loadFileAsString().toLowerCase();
+            const bool gpu = t.contains ("opengl32.dll") || t.contains ("icd64.dll") || t.contains ("icd32.dll") || t.contains ("nvoglv") || t.contains ("atioglxx")
+                          || t.contains ("igxelpicd") || t.contains ("igdumd");
+            if (! gpu) return;
+            setGpuDrawing (false);
+            Logger::writeToLog ("The last crash was inside the graphics driver (OpenGL): drawing without the graphics card now");
+            Timer::callAfterDelay (3000, [] {
+                AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "GRAPHICS",
+                    "Last time D4WN crashed inside the graphics card's driver.\n\n"
+                    "So it draws without the graphics card now - a little less smooth, but safe. Your songs are fine.\n\n"
+                    "Updated your graphics driver? Switch it back on in SETUP > \"Draw with the graphics card\".");
+            });
+        }
         void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
 
         static PropertiesFile& settings()

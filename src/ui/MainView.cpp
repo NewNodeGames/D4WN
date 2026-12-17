@@ -1102,8 +1102,22 @@ void MainView::scanPlugins()
 
 void MainView::audioSettings()
 {
-    auto* sel = new AudioDeviceSelectorComponent (engine.getDeviceManager().deviceManager, 0, 256, 0, 256, true, true, true, false);
-    sel->setSize (560, 460);
+    /* while this window is open the audio guard's file says so: a driver that crashes while it opens (ASIO) makes the
+       next start use the default device instead of crashing again */
+    struct Guarded : Component
+    {
+        explicit Guarded (AudioDeviceManager& dm) : sel (dm, 0, 256, 0, 256, true, true, true, false)
+        {
+            addAndMakeVisible (sel);
+            audioOpeningFile().getParentDirectory().createDirectory();
+            audioOpeningFile().replaceWithText ("Audio and MIDI window");
+            setSize (560, 460);
+        }
+        ~Guarded() override { audioOpeningFile().deleteFile(); }
+        void resized() override { sel.setBounds (getLocalBounds()); }
+        AudioDeviceSelectorComponent sel;
+    };
+    auto* sel = new Guarded (engine.getDeviceManager().deviceManager);
     DialogWindow::LaunchOptions o;
     o.content.setOwned (sel);
     o.dialogTitle = "Audio and MIDI";

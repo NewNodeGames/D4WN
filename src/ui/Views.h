@@ -27,6 +27,14 @@ te::Plugin* instrumentOf (te::AudioTrack&);
 inline File uiSettingsFile() { return d4wnHome().getChildFile ("ui.txt"); }
 inline bool& pluginsDocked() { static bool on = ! uiSettingsFile().loadFileAsString().contains ("docked=0"); return on; }
 inline void setPluginsDocked (bool on) { pluginsDocked() = on; uiSettingsFile().getParentDirectory().createDirectory(); uiSettingsFile().replaceWithText (on ? "docked=1\n" : "docked=0\n"); }
+/* drawing on the graphics card (OpenGL): off when the file no-gpu.txt exists - set by hand in SETUP or by itself
+   after a crash inside a graphics driver (old Intel HD drivers crash in OpenGL) */
+inline File noGpuFile() { return d4wnHome().getChildFile ("no-gpu.txt"); }
+inline bool gpuDrawing() { return ! noGpuFile().existsAsFile(); }
+inline void setGpuDrawing (bool on) { if (on) noGpuFile().deleteFile(); else { noGpuFile().getParentDirectory().createDirectory(); noGpuFile().replaceWithText ("off\n"); } }
+/* the audio guard: this file exists while an audio interface is being opened (the start, the Audio and MIDI window).
+   Found at the next start = D4WN died while opening it (an ASIO driver crash): it then starts with the default device. */
+inline File audioOpeningFile() { return d4wnHome().getChildFile ("audio-opening.txt"); }
 void installPluginSpaceHook (std::function<void()>);   /* Windows: Space is PLAY even inside a plugin's panel */
 void removePluginSpaceHook();
 inline std::function<bool (te::Plugin&)>& pluginDock() { static std::function<bool (te::Plugin&)> f; return f; }
