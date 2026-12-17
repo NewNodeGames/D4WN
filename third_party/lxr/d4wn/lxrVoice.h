@@ -14,7 +14,8 @@ enum { LXR_DRUM, LXR_SNARE, LXR_CYMBAL, LXR_HAT, LXR_NTYPE };
 #define LXR_RATE 44100
 #define LXR_BLOCK 64
 
-/* every parameter as the firmware takes it: 0..127 */
+/* every parameter as the firmware stores it in a kit (.SND): 0..127, discrete ones as their index
+ * (waves 0-5, click 0-13, filter type 0-6, repeat 0-15, mode/velocity on 0-1, LFO wave 0-7, sync 0-11) */
 enum LxrParam {
 	LP_COARSE, LP_FINE, LP_WAVE, LP_PWM,
 	LP_ATTACK, LP_DECAY, LP_SLOPE, LP_REPEAT,
@@ -24,15 +25,18 @@ enum LxrParam {
 	LP_NOISEF, LP_MIX,                                   /* SNARE */
 	LP_CLKWAVE, LP_CLKVOL, LP_CLKFREQ,                   /* transient generator */
 	LP_FILTF, LP_FILTR, LP_FILTTYPE, LP_FILTDRV,
-	LP_DIST, LP_DECIM,
+	LP_DIST, LP_DECIM,                                   /* DECIM: 127 = full rate */
+	LP_VOL, LP_VELOVOL,                                  /* the voice's volume; velocity on volume (0/1) */
+	LP_LFOFREQ, LP_LFOWAVE, LP_LFOSYNC, LP_LFORETRIG, LP_LFOOFFSET, LP_LFOAMT, LP_LFODEST,   /* DEST: an LP_ + 1, 0 = off */
+	LP_VELAMT, LP_VELDEST,                               /* velocity modulation: amount, an LP_ + 1 */
 	LP_NPARAM
 };
-
 typedef struct LxrVoice LxrVoice;
 int  lxr_voiceSize (void);
 void lxr_init (LxrVoice* v, int type);
 void lxr_set (LxrVoice* v, int param, int value);   /* only does work when the value changes */
 void lxr_trigger (LxrVoice* v, int velocity, int note);
+void lxr_setBpm (LxrVoice* v, float bpm);          /* for synced LFOs */
 /* the next LXR_BLOCK samples at LXR_RATE, as floats; returns 0 once the voice has died away */
 int  lxr_render (LxrVoice* v, float* out);
 const char* lxr_transientName (int w);

@@ -1,8 +1,8 @@
 /* D4WN ERROR KIT: one voice of the LXR-02 sound engine as its own object.
  * The trigger and render code follows the firmware's DrumVoice.c, Snare.c, CymbalVoice.c and HiHat.c, with the
- * voice state in a struct instead of a global, no LFO and no front panel faders (D4WN has its own mixer,
- * automation and step locks). The per-voice sample rate reduction follows mixer.c, the parameter scaling
- * MidiParser.c.
+ * voice state in a struct instead of a global and no front panel faders (D4WN has its own mixer). Each voice has
+ * its LFO (lfo.c) and velocity modulation (modulationNode.c) aimed at one of its own parameters. The per-voice
+ * sample rate reduction follows mixer.c, the parameter scaling MidiParser.c.
  * Based on the LXR-02 firmware, Copyright (C) 2012-2026 Erica Synths, modified for D4WN (2026).
  * SPDX-License-Identifier: GPL-3.0-only (see NOTICE.md in this folder) */
 #include "lxrVoice.h"
@@ -15,6 +15,7 @@
 #include "Soundengine/DSPAudio/transientTables.h"
 #include "Soundengine/DSPAudio/distortion.h"
 #include "Soundengine/DSPAudio/BufferTools.h"
+#include "Soundengine/DSPAudio/wavetable.h"
 #include <math.h>
 
 #define FILTER_SHAPER -0.9f
@@ -35,6 +36,16 @@ struct LxrVoice
 	float egValueOscVol;
 	float decimRate, decimCnt;
 	int16_t decimHold;
+	float vol;
+	uint8_t volumeMod;
+	/* LFO (lfo.c) */
+	uint32_t lfoPhase, lfoInc, lfoOffset;
+	uint8_t lfoWave, lfoSync, lfoRetrig;
+	float lfoFreq, lfoRnd, lfoAmount, bpm;
+	int lfoDest;                       /* an LP_, -1: off */
+	/* velocity modulation (modulationNode.c) */
+	float velAmount;
+	int velDest;
 	int16_t p[LP_NPARAM];
 };
 
@@ -80,6 +91,9 @@ void lxr_init (LxrVoice* v, int type)
 	v->fmModAmount = v->fmModAmount2 = 0.5f;
 	v->velo = 1;
 	v->decimRate = 1;
+	v->vol = 0.8f;
+	v->volumeMod = 1;
+	v->lfoInc = 1; v->lfoFreq = 1; v->lfoDest = -1; v->velDest = -1; v->bpm = 120;
 	switch (type)
 	{
 		case LXR_DRUM:
@@ -103,57 +117,120 @@ void lxr_init (LxrVoice* v, int type)
 	}
 }
 
-void lxr_set (LxrVoice* v, int param, int value)
+#define LFO_RATE ((float) LXR_RATE / (float) LXR_BLOCK)
+static uint32_t lfoPhaseInc (float freq, uint8_t sync, float bpm)   /* lfo.c lfo_calcPhaseInc */
 {
-	if (param < 0 || param >= LP_NPARAM) return;
-	value = value < 0 ? 0 : (value > 127 ? 127 : value);
-	if (v->p[param] == value) return;
-	v->p[param] = (int16_t) value;
+	static const float scaler[12] = { 0, 0.25f, 0.5f, 1, 2, 3, 4, 6, 8, 12, 16, 32 };
+	if (sync == 0 || sync > 11) return (uint32_t) (freq / LFO_RATE * 4294967295.f);
+	const float tempoAsFrequency = bpm > 0 ? bpm / 60.f / 4 : 0.f;
+	return (uint32_t) ((tempoAsFrequency * scaler[sync]) / LFO_RATE * 4294967295.f);
+}
+
+/* one parameter at its firmware value (MidiParser.c midiParser_ccHandler for this voice) */
+static void applyRaw (LxrVoice* v, int param, int value)
+{
 	const float flt = value / 127.f;
 	const int drum = v->type == LXR_DRUM, snare = v->type == LXR_SNARE, metal = v->type >= LXR_CYMBAL;
 	switch (param)
 	{
 		case LP_COARSE: setCoarse (&v->osc, value); break;
 		case LP_FINE:   setFine (&v->osc, value); break;
-		case LP_WAVE:   v->osc.waveform = wave (value * NUM_OSC_WAVEFORMS / 128); break;
+		case LP_WAVE:   v->osc.waveform = wave (value); break;
 		case LP_PWM:    v->pwm = flt; break;
 		case LP_ATTACK: slopeEg2_setAttack (&v->volEg, (uint8_t) value, 0); break;
 		case LP_DECAY:  slopeEg2_setDecay (&v->volEg, (uint8_t) value, 0); break;
 		case LP_SLOPE:  slopeEg2_setSlope (&v->volEg, (uint8_t) value); break;
-		case LP_REPEAT: if (! drum) v->volEg.repeat = (uint8_t) (value * 16 / 128); break;
+		case LP_REPEAT: if (! drum) v->volEg.repeat = (uint8_t) (value > 15 ? 15 : value); break;
 		case LP_MODDECAY: DecayEg_setDecay (&v->pitchEg, (uint8_t) value); break;
-		case LP_MODSLOPE: DecayEg_setSlope (&v->pitchEg, (uint8_t) value); break;
+		case LP_MODSLOPE: DecayEg_setSlope (&v->pitchEg, (uint8_t) (value > 126 ? 126 : value)); break;
 		case LP_MODAMT:   v->egPitchModAmount = calcPitchModAmount ((uint8_t) value); break;
 		case LP_FMAMT:  v->fmModAmount = flt; break;
 		case LP_FMFREQ: if (drum || metal) setCoarse (&v->modOsc, value); break;
-		case LP_FMWAVE: if (drum || metal) v->modOsc.waveform = wave (value * NUM_OSC_WAVEFORMS / 128); break;
-		case LP_FMMODE: v->mixOscs = value >= 64; break;
+		case LP_FMWAVE: if (drum || metal) v->modOsc.waveform = wave (value); break;
+		case LP_FMMODE: v->mixOscs = value != 0; break;
 		case LP_FM2AMT:  v->fmModAmount2 = flt; break;
 		case LP_FM2FREQ: if (metal) setCoarse (&v->modOsc2, value); break;
-		case LP_FM2WAVE: if (metal) v->modOsc2.waveform = wave (value * NUM_OSC_WAVEFORMS / 128); break;
+		case LP_FM2WAVE: if (metal) v->modOsc2.waveform = wave (value); break;
 		case LP_NOISEF: if (snare) v->noiseOsc.freq = flt * 22000; break;
 		case LP_MIX:    v->mix = flt; break;
-		case LP_CLKWAVE:
-		{
-			int w = value * (NUM_TRANSIENTS + 2) / 128;
-			transient_setWaveform (&v->transGen, (uint8_t) w);
-			break;
-		}
+		case LP_CLKWAVE: transient_setWaveform (&v->transGen, (uint8_t) (value > NUM_TRANSIENTS + 1 ? NUM_TRANSIENTS + 1 : value)); break;
 		case LP_CLKVOL:  v->transGen.volume = flt; break;
-		case LP_CLKFREQ: v->transGen.pitch = 1.f + ((value/33.9f)-0.75f); break;   /* about 1/4 to 4 */
+		case LP_CLKFREQ: v->transGen.pitch = 1.f + ((value/33.9f)-0.75f); break;
 		case LP_FILTF:   SVF_directSetFilterValue (&v->filter, valueShaperF2F (flt, FILTER_SHAPER)); break;
 		case LP_FILTR:   SVF_setReso (&v->filter, flt); break;
-		case LP_FILTTYPE:
-		{
-			int t = value * FILTER_NAIVE_2_POLE / 128 + 1;
-			if (t >= FILTER_OFF) t = FILTER_OFF - 1;
-			v->filterType = (uint8_t) t;
-			break;
-		}
+		case LP_FILTTYPE: v->filterType = (uint8_t) ((value > 6 ? 6 : value) + 1); break;
 		case LP_FILTDRV: SVF_setDrive (&v->filter, flt); break;
 		case LP_DIST:    setDistortionShape (&v->distortion, flt); break;
-		case LP_DECIM:   v->decimRate = valueShaperF2F (1.f - flt, -0.7f); break;   /* 0 = full rate */
+		case LP_DECIM:   v->decimRate = valueShaperF2F (flt, -0.7f); break;
+		case LP_VOL:     v->vol = flt; break;
+		case LP_VELOVOL: v->volumeMod = value != 0; break;
+		case LP_LFOFREQ:
+		{
+			float f = 0.0078125f + flt * (1.f - 0.0078125f);
+			v->lfoFreq = f * f * f * 200.f;
+			v->lfoInc = lfoPhaseInc (v->lfoFreq, v->lfoSync, v->bpm);
+			break;
+		}
+		case LP_LFOWAVE:   v->lfoWave = (uint8_t) (value > 7 ? 7 : value); break;
+		case LP_LFOSYNC:   v->lfoSync = (uint8_t) (value > 11 ? 11 : value); v->lfoInc = lfoPhaseInc (v->lfoFreq, v->lfoSync, v->bpm); break;
+		case LP_LFORETRIG: v->lfoRetrig = value != 0; break;
+		case LP_LFOOFFSET: v->lfoOffset = (uint32_t) (flt * 4294967295.f); break;
+		case LP_LFOAMT:    v->lfoAmount = flt; break;
+		case LP_VELAMT:    v->velAmount = flt; break;
 		default: break;
+	}
+}
+
+/* a modulation aimed at a parameter: its own value plus amount * (val*2-1), as modNode_updateValue */
+static void modulate (LxrVoice* v, int dest, float amount, float val)
+{
+	if (dest < 0 || dest >= LP_LFOFREQ) return;
+	float nv = (v->p[dest] < 0 ? 0 : v->p[dest]) / 127.f + amount * (val * 2.f - 1.f);
+	nv = nv < 0 ? 0 : (nv > 1 ? 1 : nv);
+	applyRaw (v, dest, (int) (nv * 127.f + 0.5f));
+}
+
+void lxr_set (LxrVoice* v, int param, int value)
+{
+	if (param < 0 || param >= LP_NPARAM) return;
+	value = value < 0 ? 0 : (value > 127 ? 127 : value);
+	if (v->p[param] == value) return;
+	v->p[param] = (int16_t) value;
+	if (param == LP_LFODEST || param == LP_VELDEST)
+	{
+		int* d = param == LP_LFODEST ? &v->lfoDest : &v->velDest;
+		const int old = *d;
+		*d = (value > 0 && value - 1 < LP_LFOFREQ) ? value - 1 : -1;
+		if (old >= 0 && old != *d && v->p[old] >= 0) applyRaw (v, old, v->p[old]);   /* back to its own value */
+		return;
+	}
+	applyRaw (v, param, value);
+}
+
+void lxr_setBpm (LxrVoice* v, float bpm)
+{
+	if (bpm == v->bpm) return;
+	v->bpm = bpm;
+	if (v->lfoSync) v->lfoInc = lfoPhaseInc (v->lfoFreq, v->lfoSync, v->bpm);
+}
+
+static float lfoCalc (LxrVoice* v)   /* lfo.c lfo_calc */
+{
+	const uint32_t oldPhase = v->lfoPhase;
+	v->lfoPhase += v->lfoInc;
+	const int overflow = oldPhase > v->lfoPhase;
+	const float x = v->lfoPhase / 4294967295.f;
+	switch (v->lfoWave)
+	{
+		case 0: return ((sine_table[(v->lfoPhase>>20)]/32767.f) + 1)/2.f;
+		case 1: return 1.f - fabsf (x*2 - 1);
+		case 2: return x;
+		case 3: return 1.f - x;
+		case 4: return v->lfoPhase > 0x7fffffff ? 1.f : 0.f;
+		case 5: if (overflow) v->lfoRnd = GetRngValue() / 4294967295.f; return v->lfoRnd;
+		case 6: return x*x*x;
+		case 7: { const float y = 1.f - x; return y*y*y; }
+		default: return 0;
 	}
 }
 
@@ -172,6 +249,8 @@ void lxr_trigger (LxrVoice* v, int velocity, int note)
 {
 	if (note < 0) note = 0;
 	if (note > 127) note = 127;
+	if (v->lfoRetrig) v->lfoPhase = v->lfoOffset;                          /* lfo_retrigger */
+	if (v->velDest >= 0) modulate (v, v->velDest, v->velAmount, velocity / 127.f);
 	const float offset = v->transGen.waveform == 1 ? 1.f - v->transGen.volume : 1.f;   /* offset mode */
 	switch (v->type)
 	{
@@ -201,7 +280,6 @@ void lxr_trigger (LxrVoice* v, int velocity, int note)
 	v->velo = velocity / 127.f;
 	transient_trigger (&v->transGen);
 	SnapEg_trigger (&v->snapEg);
-	v->ampFilterInput = v->lastGain = 0;
 }
 
 /* once per block, like the firmware's calc...Async */
@@ -261,8 +339,9 @@ static void renderDrum (LxrVoice* v, int16_t* buf)
 	bufferTool_addBuffersSaturating (buf, modBuf, size);
 	SVF_calcBlockZDF (&v->filter, v->filterType, buf, size);
 	bufferTool_addGainInterpolated (buf, (float) v->ampFilterInput, (float) v->lastGain, size);
-	bufferTool_addGain (buf, v->velo, size);
+	if (v->volumeMod) bufferTool_addGain (buf, v->velo, size);
 	calcDistBlock (&v->distortion, buf, size);
+	for (int i = 0; i < size; i++) buf[i] *= v->vol;
 }
 
 static void renderSnare (LxrVoice* v, int16_t* buf)
@@ -273,7 +352,7 @@ static void renderSnare (LxrVoice* v, int16_t* buf)
 	SVF_calcBlockZDF (&v->filter, v->filterType, buf, size);
 	calcNextOscSampleBlock (&v->osc, oscBuf, size, (1.f-v->mix), v->pwm);
 	transient_calcBlock (&v->transGen, transBuf, size);
-	const float vol = v->velo * v->egValueOscVol;
+	const float vol = (v->volumeMod ? v->velo : 1.f) * v->egValueOscVol * v->vol;
 	for (int j = 0; j < size; j++)
 	{
 		float tmp = fmaf (buf[j], v->mix, oscBuf[j]);
@@ -294,7 +373,7 @@ static void renderMetal (LxrVoice* v, int16_t* buf)
 	SVF_calcBlockZDF (&v->filter, v->filterType, buf, size);
 	transient_calcBlock (&v->transGen, mod, size);
 	bufferTool_addBuffersSaturating (buf, mod, size);
-	const float vol = v->velo * v->egValueOscVol;
+	const float vol = (v->volumeMod ? v->velo : 1.f) * v->egValueOscVol * v->vol;
 	for (int j = 0; j < size; j++) buf[j] *= vol;
 	calcDistBlock (&v->distortion, buf, size);
 }
@@ -302,6 +381,8 @@ static void renderMetal (LxrVoice* v, int16_t* buf)
 int lxr_render (LxrVoice* v, float* out)
 {
 	int16_t buf[LXR_BLOCK];
+	if (v->lfoDest >= 0) modulate (v, v->lfoDest, v->lfoAmount, lfoCalc (v));   /* mixer.c: the LFOs, once a block */
+	else lfoCalc (v);
 	calcAsync (v);
 	switch (v->type)
 	{

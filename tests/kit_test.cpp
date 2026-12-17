@@ -238,6 +238,42 @@ int main()
                 if (! finite || peak > 1.2f) std::printf ("  %s knob %s = %.1f: peak %.2f\n", kit::machineName (m), kit::knobId (kn), val, peak);
                 CHECK (finite && peak <= 1.2f, "ERROR KIT knob: finite, near full scale");
             }
+    /* turning knobs fast while a voice rings must not crackle (a user heard it on hats, open hat and kick): the knobs are
+     * thrown between two settings every 256 samples; a jump shows as a step at the block edge far bigger than the
+     * steps around it. Compared: the step at each edge against the average step of the 16 samples before and after it. */
+    for (int m : { (int) kit::M_KICK, (int) kit::M_METAL, (int) kit::M_EDRUM, (int) kit::M_EHAT })
+    {
+      auto edges = [&] (bool turn)
+      {
+        kit::Engine me; me.prepare (sr); me.numPads = 1; me.pads[0].note = 36; me.pads[0].machine = m;
+        me.pads[0].k[kit::MDECAY] = 0.95f;
+        for (int kn : { (int) kit::GAIN, (int) kit::PAN, (int) kit::MCOLOR, (int) kit::MSHAPE, (int) kit::MSWEEP }) me.pads[0].k[kn] = 0.6f;
+        me.noteOn (0, 1.0f);
+        std::vector<float> L (256), R (256), all;
+        for (int b = 0; b < 30; ++b)
+        {
+            if (turn)
+                for (int kn : { std::getenv ("KN") ? std::atoi (std::getenv ("KN")) : (int) kit::GAIN })
+                    me.pads[0].k[kn] = (b & 1) ? 0.95f : 0.3f;
+            std::fill (L.begin(), L.end(), 0.0f); std::fill (R.begin(), R.end(), 0.0f);
+            me.render (L.data(), R.data(), 256, 120.0);
+            all.insert (all.end(), L.begin(), L.end());
+        }
+        float worst = 0;
+        for (size_t e = 256 * 4; e + 1 < all.size(); e += 256)
+        {
+            double around = 0;   /* the steps before and after the edge: a fast glide is fine, a jump is not */
+            for (size_t i = e - 16; i < e + 17 && i < all.size(); ++i) if (i != e) around += std::abs (all[i] - all[i - 1]);
+            around /= 32.0;
+            const float edge = std::abs (all[e] - all[e - 1]);
+            if (around > 1e-4) worst = std::max (worst, (float) (edge / around));
+        }
+        return worst;
+      };
+        const float still = edges (false), turned = edges (true);
+        std::printf ("  knob turning %-8s edge step %.1fx the steps around it (knobs still: %.1fx)\n", kit::machineName (m), turned, still);
+        CHECK (turned < std::max (4.0f, still * 1.5f), "turning knobs fast does not crackle");
+    }
     /* the pitch knob spans +-24 semitones on every machine */
     for (int m = 1; m < kit::NMACHINE; ++m)
         CHECK (std::abs (kit::machineHz (m, 1.0f) / kit::machineHz (m, 0.0f) - 16.0f) < 0.01f, "PITCH: four octaves");

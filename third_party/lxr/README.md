@@ -15,7 +15,10 @@ What is here:
   `config.h` running the engine at exactly 44.1 kHz without the STM32 memory sections, and the two MIDI/sequencer
   items the oscillator needs.
 - `d4wn/`: one voice per object (bass drum/tom, snare/clap, cymbal, hi-hat), following the firmware's
-  `DrumVoice.c`, `Snare.c`, `CymbalVoice.c`, `HiHat.c`, `mixer.c` (sample rate reduction) and `MidiParser.c`
-  (parameter scaling). No LFO and no panel faders: D4WN has its own automation, step locks and mixer.
+  `DrumVoice.c`, `Snare.c`, `CymbalVoice.c`, `HiHat.c`, `lfo.c`, `modulationNode.c`, `mixer.c` (sample rate
+  reduction) and `MidiParser.c` (parameter scaling); each voice's LFO and velocity modulation aim at its own
+  parameters. No panel faders: D4WN has its own mixer. `lxrKit.c` reads a kit (.SND) into the seven voices;
+  `lxrParams.h` is the firmware's parameter list as Elixir (github.com/dmajka/elixir, GPL-3.0) generated it,
+  `lxrModTargets.h` the modulation target list from `menu/Cc2Text.c`.
 
 D4WN runs each voice at 44.1 kHz in blocks of 64, like the hardware, and resamples it to the host rate.

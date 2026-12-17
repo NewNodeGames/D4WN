@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- D4WN KIT: no more crackle when turning knobs fast while it plays (every knob glides, on samples, FM and ERROR voices)
+- ERROR KIT voices now follow the hardware more closely: voice volume, velocity on or off, an LFO and velocity modulation per voice
 - The built-in synth is now called 4AM
 - After a crash, D4WN offers the bug report by itself at the next start, with the crash already in it
 - Bug reports carry the last crash and remember your Discord name, so I can ask back; the log records every ASIO step

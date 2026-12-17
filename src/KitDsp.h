@@ -73,32 +73,35 @@ inline float fadeOutMs (float v)   { return v * v * 2000.0f; }
 /* ERROR KIT: a lane's knobs as the LXR engine's 0..127 values (-1: not used by this machine). The six main knobs
  * (PITCH, DECAY, COLOR, SHAPE, SWEEP, CONTOUR) are the voice's most played parameters, so the rack's bars and the
  * step locks reach them; the E... knobs hold the rest. */
-inline void errorParams (const Pad& p, int out[LP_NPARAM])
+inline void errorParams (const float* k, int machine, int out[LP_NPARAM])
 {
-    auto q = [&p] (int k) { return (int) std::lround (juce::jlimit (0.0f, 1.0f, p.k[k]) * 127.0f); };
+    auto q = [k] (int i) { return (int) std::lround (juce::jlimit (0.0f, 1.0f, k[i]) * 127.0f); };
+    auto pick = [&q] (int i, int n) { return std::min (n - 1, q (i) * n / 128); };   /* a choice of n */
     for (int i = 0; i < LP_NPARAM; ++i) out[i] = -1;
     out[LP_COARSE] = q (MPITCH);
-    out[LP_FINE] = juce::jlimit (0, 127, 64 + (int) std::lround (cents (p.k[FINE]) * 0.63f));
+    out[LP_FINE] = juce::jlimit (0, 127, 64 + (int) std::lround (cents (k[FINE]) * 0.63f));
     out[LP_DECAY] = q (MDECAY);
-    out[LP_WAVE] = q (EWAVE);      out[LP_PWM] = q (EPWM);
-    out[LP_ATTACK] = q (EATTACK);  out[LP_SLOPE] = q (ESLOPE);
-    out[LP_CLKWAVE] = q (ECLICK);  out[LP_CLKVOL] = q (ECLICKVOL);  out[LP_CLKFREQ] = q (ECLICKFREQ);
-    out[LP_FILTF] = q (EFILTF);    out[LP_FILTR] = q (EFILTR);      out[LP_FILTTYPE] = q (EFILTTYPE);  out[LP_FILTDRV] = q (EFILTDRV);
-    out[LP_DIST] = q (EDIST);      out[LP_DECIM] = q (ECRUSH);
-    switch (p.machine)
+    out[LP_WAVE] = pick (EWAVE, 6);  out[LP_PWM] = q (EPWM);
+    out[LP_ATTACK] = q (EATTACK);    out[LP_SLOPE] = q (ESLOPE);
+    out[LP_CLKWAVE] = pick (ECLICK, 14);  out[LP_CLKVOL] = q (ECLICKVOL);  out[LP_CLKFREQ] = q (ECLICKFREQ);
+    out[LP_FILTF] = q (EFILTF);    out[LP_FILTR] = q (EFILTR);      out[LP_FILTTYPE] = pick (EFILTTYPE, 7);  out[LP_FILTDRV] = q (EFILTDRV);
+    out[LP_DIST] = q (EDIST);      out[LP_DECIM] = 127 - q (ECRUSH);
+    out[LP_VOL] = 127;             out[LP_VELOVOL] = 1;
+    out[LP_LFODEST] = 0;           out[LP_VELDEST] = 0;
+    switch (machine)
     {
         case M_EDRUM:
             out[LP_FMAMT] = q (MCOLOR);  out[LP_FMFREQ] = q (MSHAPE);  out[LP_MODAMT] = q (MSWEEP);  out[LP_MODDECAY] = q (MCONTOUR);
-            out[LP_MODSLOPE] = q (EMODSLOPE);  out[LP_FMWAVE] = q (EFMWAVE);  out[LP_FMMODE] = q (EFMMODE);
+            out[LP_MODSLOPE] = q (EMODSLOPE);  out[LP_FMWAVE] = pick (EFMWAVE, 6);  out[LP_FMMODE] = q (EFMMODE) >= 64;
             break;
         case M_ESNARE:
             out[LP_NOISEF] = q (MCOLOR);  out[LP_MIX] = q (MSHAPE);  out[LP_MODAMT] = q (MSWEEP);  out[LP_MODDECAY] = q (MCONTOUR);
-            out[LP_MODSLOPE] = q (EMODSLOPE);  out[LP_REPEAT] = q (EREPEAT);
+            out[LP_MODSLOPE] = q (EMODSLOPE);  out[LP_REPEAT] = pick (EREPEAT, 16);
             break;
         default:   /* CYMBAL, HIHAT */
             out[LP_FMFREQ] = q (MCOLOR);  out[LP_FMAMT] = q (MSHAPE);  out[LP_FM2FREQ] = q (MSWEEP);  out[LP_FM2AMT] = q (MCONTOUR);
-            out[LP_FMWAVE] = q (EFMWAVE);  out[LP_FM2WAVE] = q (EFM2WAVE);
-            if (p.machine == M_ECYMBAL) out[LP_REPEAT] = q (EREPEAT);
+            out[LP_FMWAVE] = pick (EFMWAVE, 6);  out[LP_FM2WAVE] = pick (EFM2WAVE, 6);
+            if (machine == M_ECYMBAL) out[LP_REPEAT] = pick (EREPEAT, 16);
             break;
     }
 }
@@ -136,9 +139,10 @@ public:
                 lxr_init (ev->lxr(), ev->errType);
                 for (auto& h : ev->hist) h = 0;
                 ev->frac = 1.0; ev->bi = LXR_BLOCK; ev->lxrDead = false;
+                ev->skSet = ev->gSet = false;
             }
             int prm[LP_NPARAM];
-            errorParams (p, prm);
+            errorParams (p.k, p.machine, prm);
             for (int i = 0; i < LP_NPARAM; ++i) if (prm[i] >= 0) lxr_set (ev->lxr(), i, prm[i]);
             const int noteNr = juce::jlimit (0, 127, 60 + semis (p.k[TUNE]) + (int) std::lround (tuneSemis));
             lxr_trigger (ev->lxr(), juce::jlimit (1, 127, (int) std::lround (velocity * 127.0f)), noteNr);
@@ -156,6 +160,7 @@ public:
         for (auto& x : voices) if (! x.active) { v = &x; break; }
         if (v == nullptr) { v = &voices[0]; for (auto& x : voices) if (x.age > v->age) v = &x; }   /* the oldest goes */
         v->synth = synth; v->err = false;
+        v->skSet = v->gSet = false;
         if (synth)
         {
             v->mv.start (p.machine, p.mk(), sr);
@@ -192,28 +197,41 @@ public:
         {
             if (! v.active) continue;
             const auto& p = pads[(size_t) v.pad];
-            if (v.synth && v.err) { renderError (v, p, L, R, n); ++v.age; continue; }
-            if (v.synth) { renderMachine (v, p, L, R, n); ++v.age; continue; }
+            if (v.synth)
+            {
+                for (int off = 0; off < n && v.active; off += smoothBlock)
+                {
+                    const int len = std::min (smoothBlock, n - off);
+                    glide (v, p, len);
+                    if (v.err) renderError (v, p, L + off, R + off, len);
+                    else renderMachine (v, p, L + off, R + off, len);
+                }
+                ++v.age;
+                continue;
+            }
+            glide (v, p, n);
             const auto& b = v.smp->buf;
             const float* c0 = b.getReadPointer (0);
             const float* c1 = b.getReadPointer (b.getNumChannels() > 1 ? 1 : 0);
-            double speed = v.smp->rate / sr * std::pow (2.0, (semis (p.k[TUNE]) + cents (p.k[FINE]) / 100.0 + v.tuneOff) / 12.0);
+            double speed = v.smp->rate / sr * std::pow (2.0, (semis (v.sk[TUNE]) + cents (v.sk[FINE]) / 100.0 + v.tuneOff) / 12.0);
             if (p.loopBpm > 1 && songBpm > 1) speed *= songBpm / p.loopBpm;
-            const float g = juce::Decibels::decibelsToGain (gainDb (p.k[GAIN]), -80.0f) * v.vel * v.vel;
-            const float pan = juce::jlimit (0.0f, 1.0f, p.k[PAN] + v.panOff) * juce::MathConstants<float>::halfPi;
-            const float gl = g * std::cos (pan) * 1.41421356f, gr = g * std::sin (pan) * 1.41421356f;
-            const float atk = std::max (1.0f, attackMs (p.k[ATTACK]) * 0.001f * (float) sr);
-            const float dec = decayOff (p.k[DECAY]) ? 1.0f : std::exp (-6.9f / (decayS (p.k[DECAY]) * (float) sr));
-            const float rel = std::exp (-6.9f / (releaseMs (p.k[RELEASE]) * 0.001f * (float) sr));
+            const float g = juce::Decibels::decibelsToGain (gainDb (v.sk[GAIN]), -80.0f) * v.vel * v.vel;
+            const float pan = juce::jlimit (0.0f, 1.0f, v.sk[PAN] + v.panOff) * juce::MathConstants<float>::halfPi;
+            const float tgl = g * std::cos (pan) * 1.41421356f, tgr = g * std::sin (pan) * 1.41421356f;
+            if (! v.gSet) { v.gl = tgl; v.gr = tgr; v.gSet = true; }
+            const float dgl = (tgl - v.gl) / (float) std::max (1, n), dgr = (tgr - v.gr) / (float) std::max (1, n);
+            const float atk = std::max (1.0f, attackMs (v.sk[ATTACK]) * 0.001f * (float) sr);
+            const float dec = decayOff (v.sk[DECAY]) ? 1.0f : std::exp (-6.9f / (decayS (v.sk[DECAY]) * (float) sr));
+            const float rel = std::exp (-6.9f / (releaseMs (v.sk[RELEASE]) * 0.001f * (float) sr));
             const float chk = std::exp (-6.9f / (0.006f * (float) sr));
-            const float fin = fadeInMs (p.k[FADEIN]) * 0.001f * (float) sr;
-            const float fout = fadeOutMs (p.k[FADEOUT]) * 0.001f * (float) sr;
+            const float fin = fadeInMs (v.sk[FADEIN]) * 0.001f * (float) sr;
+            const float fout = fadeOutMs (v.sk[FADEOUT]) * 0.001f * (float) sr;
             /* the filter: a TPT state variable */
             const bool filt = p.filter != F_OFF;
-            const float fc = std::min (cutoffHz (p.k[CUTOFF]), (float) sr * 0.45f);
-            const float gg = std::tan (juce::MathConstants<float>::pi * fc / (float) sr), kk = 2.0f - 1.9f * p.k[RESO];
+            const float fc = std::min (cutoffHz (v.sk[CUTOFF]), (float) sr * 0.45f);
+            const float gg = std::tan (juce::MathConstants<float>::pi * fc / (float) sr), kk = 2.0f - 1.9f * v.sk[RESO];
             const float a1 = 1.0f / (1.0f + gg * (gg + kk)), a2 = gg * a1, a3 = gg * a2;
-            const float drive = 1.0f + 9.0f * p.k[DRIVE], dnorm = 1.0f / std::tanh (drive);
+            const float drive = 1.0f + 9.0f * v.sk[DRIVE], dnorm = 1.0f / std::tanh (drive);
             for (int i = 0; i < n; ++i)
             {
                 if (v.pos < v.s0 || v.pos >= v.s1 - 1) { v.active = false; break; }
@@ -236,7 +254,7 @@ public:
                 for (int c = 0; c < 2; ++c)
                 {
                     float y = x[c];
-                    if (p.k[DRIVE] > 0.001f) y = std::tanh (y * drive) * dnorm;
+                    if (v.sk[DRIVE] > 0.001f) y = std::tanh (y * drive) * dnorm;
                     if (filt)
                     {
                         const float v3 = y - v.ic2[c], v1 = a1 * v.ic1[c] + a2 * v3, v2 = v.ic2[c] + a2 * v.ic1[c] + a3 * v3;
@@ -245,8 +263,9 @@ public:
                     }
                     x[c] = y * a;
                 }
-                L[i] += x[0] * gl;
-                R[i] += x[1] * gr;
+                v.gl += dgl; v.gr += dgr;
+                L[i] += x[0] * v.gl;
+                R[i] += x[1] * v.gr;
                 v.pos += speed * v.dir;
                 ++v.elapsed;
             }
@@ -265,6 +284,12 @@ private:
         float blk[LXR_BLOCK] {}, hist[4] {};
         double frac = 1.0;
         bool active = false, choking = false, released = false, synth = false;
+        /* the knobs as this voice hears them: they glide to the lane's values (turning fast must not crackle) */
+        float sk[NKNOB] {};
+        bool skSet = false;
+        float gl = 0, gr = 0;
+        bool gSet = false;
+        MachineKnobs mk0;                    /* the machine knobs at the end of the last chunk: ramped from, sample by sample */
         MachineVoice mv;
         float tuneOff = 0.0f, panOff = 0.0f;
         SampleRef smp;
@@ -276,17 +301,32 @@ private:
     std::array<Voice, maxVoices> voices;
     double sr = 48000.0;
 
+    static constexpr int smoothBlock = 32;
+    /* the voice's knobs glide to the lane's (about 10 ms); choices (waves, filter types, clicks) switch at once */
+    void glide (Voice& v, const Pad& p, int samples)
+    {
+        if (! v.skSet) { std::copy (std::begin (p.k), std::end (p.k), std::begin (v.sk)); v.skSet = true; return; }
+        const float a = 1.0f - std::exp (-(float) samples / (0.010f * (float) sr));
+        for (int k = 0; k < NKNOB; ++k)
+        {
+            if (k == EWAVE || k == EFMWAVE || k == EFM2WAVE || k == EFMMODE || k == EFILTTYPE || k == ECLICK || k == EREPEAT) v.sk[k] = p.k[k];
+            else v.sk[k] += (p.k[k] - v.sk[k]) * a;
+        }
+    }
+
     /* an ERROR KIT voice: the LXR engine at 44.1 kHz in blocks of 64, resampled (4-point Hermite) to the host rate,
      * then the lane's GAIN and PAN; it has its own filter and drive */
     void renderError (Voice& v, const Pad& p, float* L, float* R, int n)
     {
         if (! isError (p.machine) || errorType (p.machine) != v.errType) { v.active = false; return; }   /* the lane was switched */
         int prm[LP_NPARAM];
-        errorParams (p, prm);
+        errorParams (v.sk, p.machine, prm);
         for (int i = 0; i < LP_NPARAM; ++i) if (prm[i] >= 0) lxr_set (v.lxr(), i, prm[i]);
-        const float g = juce::Decibels::decibelsToGain (gainDb (p.k[GAIN]), -80.0f) * errorMakeup;
-        const float pan = juce::jlimit (0.0f, 1.0f, p.k[PAN] + v.panOff) * juce::MathConstants<float>::halfPi;
-        const float gl = g * std::cos (pan) * 1.41421356f, gr = g * std::sin (pan) * 1.41421356f;
+        const float g = juce::Decibels::decibelsToGain (gainDb (v.sk[GAIN]), -80.0f) * errorMakeup;
+        const float pan = juce::jlimit (0.0f, 1.0f, v.sk[PAN] + v.panOff) * juce::MathConstants<float>::halfPi;
+        const float tgl = g * std::cos (pan) * 1.41421356f, tgr = g * std::sin (pan) * 1.41421356f;
+        if (! v.gSet) { v.gl = tgl; v.gr = tgr; v.gSet = true; }
+        const float dgl = (tgl - v.gl) / (float) std::max (1, n), dgr = (tgr - v.gr) / (float) std::max (1, n);
         const float chk = std::exp (-6.9f / (0.006f * (float) sr));
         const double step = (double) LXR_RATE / sr;
         for (int i = 0; i < n; ++i)
@@ -309,8 +349,9 @@ private:
             if (v.choking) v.env *= chk;
             if (v.env < 0.0001f || (v.lxrDead && h0 == 0 && h1 == 0 && h2 == 0 && h3 == 0)) { v.active = false; break; }
             y *= v.env;
-            L[i] += y * gl;
-            R[i] += y * gr;
+            v.gl += dgl; v.gr += dgr;
+            L[i] += y * v.gl;
+            R[i] += y * v.gr;
             ++v.elapsed;
         }
     }
@@ -318,25 +359,35 @@ private:
     /* a machine voice: its sound, then the lane's GAIN, PAN, DRIVE and FILTER like a sample */
     void renderMachine (Voice& v, const Pad& p, float* L, float* R, int n)
     {
-        const auto kn = p.mk();
-        const float g = juce::Decibels::decibelsToGain (gainDb (p.k[GAIN]), -80.0f) * v.vel * v.vel;
-        const float pan = juce::jlimit (0.0f, 1.0f, p.k[PAN] + v.panOff) * juce::MathConstants<float>::halfPi;
-        const float gl = g * std::cos (pan) * 1.41421356f, gr = g * std::sin (pan) * 1.41421356f;
+        const MachineKnobs to { v.sk[MPITCH], v.sk[MDECAY], v.sk[MCOLOR], v.sk[MSHAPE], v.sk[MSWEEP], v.sk[MCONTOUR] };
+        if (v.elapsed == 0) v.mk0 = to;
+        const MachineKnobs from = v.mk0;
+        v.mk0 = to;
+        MachineKnobs kn = from;
+        const float g = juce::Decibels::decibelsToGain (gainDb (v.sk[GAIN]), -80.0f) * v.vel * v.vel;
+        const float pan = juce::jlimit (0.0f, 1.0f, v.sk[PAN] + v.panOff) * juce::MathConstants<float>::halfPi;
+        const float tgl = g * std::cos (pan) * 1.41421356f, tgr = g * std::sin (pan) * 1.41421356f;
+        if (! v.gSet) { v.gl = tgl; v.gr = tgr; v.gSet = true; }
+        const float dgl = (tgl - v.gl) / (float) std::max (1, n), dgr = (tgr - v.gr) / (float) std::max (1, n);
         const float chk = std::exp (-6.9f / (0.006f * (float) sr));
-        const float rel = std::exp (-6.9f / (releaseMs (p.k[RELEASE]) * 0.001f * (float) sr));
+        const float rel = std::exp (-6.9f / (releaseMs (v.sk[RELEASE]) * 0.001f * (float) sr));
         const bool filt = p.filter != F_OFF;
-        const float fc = std::min (cutoffHz (p.k[CUTOFF]), (float) sr * 0.45f);
-        const float gg = std::tan (juce::MathConstants<float>::pi * fc / (float) sr), kk = 2.0f - 1.9f * p.k[RESO];
+        const float fc = std::min (cutoffHz (v.sk[CUTOFF]), (float) sr * 0.45f);
+        const float gg = std::tan (juce::MathConstants<float>::pi * fc / (float) sr), kk = 2.0f - 1.9f * v.sk[RESO];
         const float a1 = 1.0f / (1.0f + gg * (gg + kk)), a2 = gg * a1, a3 = gg * a2;
-        const float drive = 1.0f + 9.0f * p.k[DRIVE], dnorm = 1.0f / std::tanh (drive);
+        const float drive = 1.0f + 9.0f * v.sk[DRIVE], dnorm = 1.0f / std::tanh (drive);
         for (int i = 0; i < n; ++i)
         {
             float y = 0;
+            const float f = (float) (i + 1) / (float) n;
+            kn.pitch = from.pitch + (to.pitch - from.pitch) * f;     kn.color = from.color + (to.color - from.color) * f;
+            kn.shape = from.shape + (to.shape - from.shape) * f;     kn.sweep = from.sweep + (to.sweep - from.sweep) * f;
+            kn.contour = from.contour + (to.contour - from.contour) * f;
             const bool alive = v.mv.next (kn, y);
             if (v.choking) v.env *= chk;
             else if (v.released) v.env *= rel;
             if (! alive || v.env < 0.0001f) { v.active = false; break; }
-            if (p.k[DRIVE] > 0.001f) y = std::tanh (y * drive) * dnorm;
+            if (v.sk[DRIVE] > 0.001f) y = std::tanh (y * drive) * dnorm;
             if (filt)
             {
                 const float v3 = y - v.ic2[0], v1 = a1 * v.ic1[0] + a2 * v3, v2 = v.ic2[0] + a2 * v.ic1[0] + a3 * v3;
@@ -344,8 +395,9 @@ private:
                 y = p.filter == F_LP ? v2 : p.filter == F_BP ? v1 : y - kk * v1 - v2;
             }
             y *= v.env;
-            L[i] += y * gl;
-            R[i] += y * gr;
+            v.gl += dgl; v.gr += dgr;
+            L[i] += y * v.gl;
+            R[i] += y * v.gr;
             ++v.elapsed;
         }
     }
