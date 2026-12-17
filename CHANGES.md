@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.22
 - BEAT with a SWTD drum machine (HERZRASEN): steps clicked in D4WN now also show up on the machine's panel and SEQ view - both sides stay the same
 - AUTO (automation writing) is off when D4WN starts and when a song is opened
 - SPACE plays and stops also while you work on a plugin docked in the lower zone (e.g. clicking steps in a drum machine's panel)
