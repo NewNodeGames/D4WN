@@ -6,7 +6,17 @@
 > commit or PR text, the bot then closes the issue and tells the reporter on Discord.
 
 
-## Latest (16.12.2026 night) - ERROR KIT
+## Latest (17.12.2026 evening) - D4WN 1.3
+- Released 1.1, 1.2 (other chat: SWTD Link locks), 1.3: K1T/4AM SIZE button, automated params lit, Mac ad-hoc
+  codesign + inputs only when needed (#179-#181 closed), live notes while recording (UIBehaviour now returns the
+  open edit via focusedEdit()), REC modes MERGE/REPLACE/STACKED (right-click REC, Session::recMode), loop recording
+  (MERGE re-punches at each loop round in Session::recTick), half-lit buttons fixed (CapButton::litBefore).
+- Tested by the user: SPACE in HERZRASEN panel works; recording + modes work.
+- Open: once a note played right on the 1 after the count-in went silent (not reproducible) - punch-in is a 16th
+  early in countInTick. #173 waits for crash.txt. Plugins' two-number versions: proposed, not started.
+  d4wn::inputs::ensure tries to open inputs again on every call if it fails (no input device) - add a once-guard.
+
+## Earlier (16.12.2026 night) - ERROR KIT
 - New default drum engine: ERROR KIT = the voices of the open-source Erica Synths LXR-02 firmware (GPL-3.0-only, github.com/erica-synths/lxr-desktop-app). Name "LXR"/"Erica Synths" must not appear as a product name (NOTICE.md trademark term); credit line in README + third_party/lxr/README.md is fine.
 - third_party/lxr: firmware sound modules unchanged (src/, inc/), shims (shim/: STM32 header with ARM intrinsics in C, config.h at 44.1 kHz), d4wn/lxrVoice.c = one voice per object (DRUM, SN/CLP, CYMBAL, HIHAT) following DrumVoice.c/Snare.c/CymbalVoice.c/HiHat.c, no LFO. CMake target D4wnLxr (C11).
 - KitDsp.h: machines M_EDRUM..M_EHAT (KitMachines.h), knobs EWAVE..ECRUSH, errorParams() maps knobs to firmware 0..127 values (6 main knobs = most played params, so rack bars + locks work), renderError() runs 64-sample blocks at 44.1 kHz and resamples (Hermite); ERROR voices are mono per lane.
