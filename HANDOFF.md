@@ -6,6 +6,14 @@
 > commit or PR text, the bot then closes the issue and tells the reporter on Discord.
 
 
+## Later (17.12.2026 night) - D4WN 1.4 to 1.6
+- 1.4: start screen X / right-click to remove or delete recent songs. 1.5: KEYS (M) computer keyboard via virtual
+  MIDI input "D4WN KEYS". 1.6: KEYS routed (Session::isKeyboard - 1.5 only routed physical inputs), Windows hook
+  drops note letters for plugin windows while KEYS is on, hushLater() after loading an instrument, piano-roll
+  audition note-off goes to the same track. Mac: plugin panels still get the KEYS letters.
+- Wish (for the next days): plugin windows as floating panels INSIDE the D4WN window (draggable, like a window),
+  instead of OWN WINDOW as a separate OS window.
+
 ## Latest (17.12.2026 evening) - D4WN 1.3
 - Released 1.1, 1.2 (other chat: SWTD Link locks), 1.3: K1T/4AM SIZE button, automated params lit, Mac ad-hoc
   codesign + inputs only when needed (#179-#181 closed), live notes while recording (UIBehaviour now returns the
