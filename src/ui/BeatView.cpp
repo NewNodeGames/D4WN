@@ -1054,7 +1054,24 @@ void DockedPlugin::show (te::Plugin* p)
     if (inst == nullptr || ! inst->hasEditor()) return;
     if (p->windowState != nullptr) p->windowState->closeWindowExplicitly();   /* one editor at a time */
     editor.reset (inst->createEditorIfNeeded());
-    if (editor != nullptr) { addAndMakeVisible (*editor); resized(); }
+    if (editor != nullptr) { editor->addKeyListener (&hostKeyListener()); addAndMakeVisible (*editor); resized(); }
+}
+
+/* SPACE (and R, C) on a docked plugin's panel: D4WN's transport, not swallowed by the plugin. The hosted editor
+   eats every key; a key listener sees them first */
+KeyListener& DockedPlugin::hostKeyListener()
+{
+    struct L : KeyListener
+    {
+        bool keyPressed (const KeyPress& k, Component*) override
+        {
+            if (k == KeyPress::spaceKey || k.getTextCharacter() == 'r' || k.getTextCharacter() == 'c')
+                if (auto& f = hostKeys(); f) return f (k);
+            return false;
+        }
+    };
+    static L l;
+    return l;
 }
 
 void DockedPlugin::clear()
@@ -1062,6 +1079,7 @@ void DockedPlugin::clear()
     if (editor != nullptr && plugin != nullptr)
         if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get()))
             if (auto* inst = ext->getAudioPluginInstance()) inst->editorBeingDeleted (editor.get());
+    if (editor != nullptr) editor->removeKeyListener (&hostKeyListener());
     editor.reset();
     own.reset();
     plugin = nullptr;
