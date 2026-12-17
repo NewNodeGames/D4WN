@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.17
 - The D4WN KIT has its own big panel in the lower zone, in the 4AM night look: lanes as tabs, machine, sound, play, shape, LFO and velocity on one page. The inspector is free again.
 - Docked plugins sit on a device surface (powder coat, vents, screws, fine neon lines) instead of black bars
 - BEAT: setting a step no longer plays the sound (click the lane's name to hear it)
