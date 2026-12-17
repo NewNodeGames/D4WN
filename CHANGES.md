@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- 4AM: four macros up front (TONE, MOTION, SPACE, DIRT), each moving several knobs at once around where they stand
+- 4AM: presets - Init and three SIGNATURE sounds (Neon Poly, Glass Cathedral, Concrete); save your own (click the 4AM title); kept in Documents/D4WN/Presets/4AM
+- 4AM: MPE - every note bends, presses and slides on its own (Osmose, Seaboard, LinnStrument ...); CC74 on a normal keyboard moves the cutoff around its knob
 
 ## 1.0.15
 - 4AM is now D4WN's own synth, a Frankenstein of my synths: per oscillator ANALOG (PROBLEM 6), SUPERSAW (YR-1998) or WAVE (DURST-style wavetable), POLY MOD (PROBLEM 6), four filters to switch (CRUISE ladder, KONSEQUENT 73 with MULTIDRIVE, PROBLEM 6 with its high-pass, OBERBUERGERMEISTER's SEM from low-pass through notch to high-pass), and DRIVE, CHORUS, DELAY, HALL (TIMEZONE-style) and PUMP built in. 32 knobs on four pages; every new synth track gets it. Songs that use the old built-in synth keep it as 4AM CLASSIC

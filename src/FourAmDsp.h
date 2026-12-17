@@ -17,29 +17,34 @@
 #include <array>
 #include <algorithm>
 #include <cstdint>
+#include <utility>
 
 namespace fouram
 {
+/* in the order of the knob pages: the four macros and the main choices up front (as on Hype), then the tone,
+   the envelopes, the FX, the rest */
 enum Par
 {
-    OSCA, OSCB, BTUNE, MIX, FILTER, CUTOFF, RESO, ENVAMT,
-    SHAPE, DETUNE, PMENV, PMOSC, FDRIVE, FMODE, VELO, VOLUME,
+    TONE, MOTION, SPACE, DIRT, OSCA, OSCB, FILTER, CUTOFF,
+    BTUNE, MIX, RESO, ENVAMT, SHAPE, DETUNE, PMENV, PMOSC,
     FATT, FDEC, FSUS, FREL, AATT, ADEC, ASUS, AREL,
     DRIVE, CHORUS, DELAY, DTIME, HALL, HSIZE, PUMP, SPREAD,
+    FDRIVE, FMODE, VELO, VOLUME,
     NPAR
 };
 struct ParInfo { const char* id; const char* name; float lo, hi, def; int choices; };
 inline const ParInfo& info (int p)
 {
     static const ParInfo t[NPAR] = {
-        { "oscA", "OSC A", 0, 2, 1, 3 }, { "oscB", "OSC B", 0, 2, 0, 3 }, { "bTune", "B TUNE", -24, 24, -12, 0 }, { "mix", "A / B", 0, 1, 0.35f, 0 },
-        { "filter", "FILTER", 0, 3, 0, 4 }, { "cutoff", "CUTOFF", 0, 1, 0.62f, 0 }, { "reso", "RESO", 0, 1, 0.2f, 0 }, { "envAmt", "ENV AMT", -1, 1, 0.35f, 0 },
+        { "mTone", "TONE", 0, 1, 0.5f, 0 }, { "mMotion", "MOTION", 0, 1, 0.5f, 0 }, { "mSpace", "SPACE", 0, 1, 0.5f, 0 }, { "mDirt", "DIRT", 0, 1, 0.5f, 0 },
+        { "oscA", "OSC A", 0, 2, 1, 3 }, { "oscB", "OSC B", 0, 2, 0, 3 }, { "filter", "FILTER", 0, 3, 0, 4 }, { "cutoff", "CUTOFF", 0, 1, 0.62f, 0 },
+        { "bTune", "B TUNE", -24, 24, -12, 0 }, { "mix", "A / B", 0, 1, 0.35f, 0 }, { "reso", "RESO", 0, 1, 0.2f, 0 }, { "envAmt", "ENV AMT", -1, 1, 0.35f, 0 },
         { "shape", "SHAPE", 0, 1, 0.5f, 0 }, { "detune", "DETUNE", 0, 1, 0.45f, 0 }, { "pmEnv", "PM F.ENV", -1, 1, 0, 0 }, { "pmOsc", "PM OSC B", -1, 1, 0, 0 },
-        { "fDrive", "F.DRIVE", 0, 1, 0.15f, 0 }, { "fMode", "F.MODE", 0, 1, 0, 0 }, { "velo", "VELOCITY", 0, 1, 0.5f, 0 }, { "volume", "VOLUME", 0, 1, 0.7f, 0 },
         { "fAtt", "F.ATTACK", 0, 1, 0.0f, 0 }, { "fDec", "F.DECAY", 0, 1, 0.45f, 0 }, { "fSus", "F.SUSTAIN", 0, 1, 0.3f, 0 }, { "fRel", "F.RELEASE", 0, 1, 0.4f, 0 },
         { "aAtt", "ATTACK", 0, 1, 0.02f, 0 }, { "aDec", "DECAY", 0, 1, 0.5f, 0 }, { "aSus", "SUSTAIN", 0, 1, 0.8f, 0 }, { "aRel", "RELEASE", 0, 1, 0.42f, 0 },
         { "drive", "DRIVE", 0, 1, 0.1f, 0 }, { "chorus", "CHORUS", 0, 1, 0.3f, 0 }, { "delay", "DELAY", 0, 1, 0.15f, 0 }, { "dTime", "D.TIME", 0, 4, 2, 5 },
-        { "hall", "HALL", 0, 1, 0.22f, 0 }, { "hSize", "H.SIZE", 0, 1, 0.55f, 0 }, { "pump", "PUMP", 0, 1, 0, 0 }, { "spread", "SPREAD", 0, 1, 0.5f, 0 } };
+        { "hall", "HALL", 0, 1, 0.22f, 0 }, { "hSize", "H.SIZE", 0, 1, 0.55f, 0 }, { "pump", "PUMP", 0, 1, 0, 0 }, { "spread", "SPREAD", 0, 1, 0.5f, 0 },
+        { "fDrive", "F.DRIVE", 0, 1, 0.15f, 0 }, { "fMode", "F.MODE", 0, 1, 0, 0 }, { "velo", "VELOCITY", 0, 1, 0.5f, 0 }, { "volume", "VOLUME", 0, 1, 0.7f, 0 } };
     return t[p];
 }
 inline const char* choiceName (int p, int v)
@@ -53,6 +58,27 @@ inline const char* choiceName (int p, int v)
     if (p == FILTER) return flt[std::clamp (v, 0, 3)];
     if (p == DTIME) return dt[std::clamp (v, 0, 4)];
     return "";
+}
+
+/* Init and the three SIGNATURE sounds (a knob not named stays at its default) */
+struct Preset { const char* name; std::vector<std::pair<int, float>> v; };
+inline const std::vector<Preset>& factoryPresets()
+{
+        static const std::vector<Preset> p = {
+            { "Init", {} },
+            { "SIGNATURE POLY - Neon Poly", { { OSCA, 1 }, { OSCB, 0 }, { SHAPE, 0.45f }, { DETUNE, 0.38f }, { BTUNE, 12 }, { MIX, 0.3f },
+                { FILTER, 2 }, { CUTOFF, 0.55f }, { RESO, 0.25f }, { ENVAMT, 0.45f }, { FMODE, 0.15f }, { FDRIVE, 0.2f }, { PMENV, 0.1f },
+                { FATT, 0 }, { FDEC, 0.42f }, { FSUS, 0.25f }, { FREL, 0.45f }, { AATT, 0.01f }, { ADEC, 0.5f }, { ASUS, 0.75f }, { AREL, 0.45f },
+                { DRIVE, 0.18f }, { CHORUS, 0.35f }, { DELAY, 0.22f }, { DTIME, 2 }, { HALL, 0.25f }, { HSIZE, 0.5f }, { SPREAD, 0.7f }, { VELO, 0.5f } } },
+            { "SIGNATURE PAD - Glass Cathedral", { { OSCA, 2 }, { OSCB, 1 }, { SHAPE, 0.78f }, { DETUNE, 0.3f }, { BTUNE, 0 }, { MIX, 0.45f },
+                { FILTER, 3 }, { CUTOFF, 0.5f }, { RESO, 0.35f }, { ENVAMT, 0.25f }, { FMODE, 0.2f }, { FDRIVE, 0.05f }, { PMOSC, 0.08f },
+                { FATT, 0.55f }, { FDEC, 0.7f }, { FSUS, 0.6f }, { FREL, 0.7f }, { AATT, 0.55f }, { ADEC, 0.7f }, { ASUS, 0.9f }, { AREL, 0.72f },
+                { DRIVE, 0.08f }, { CHORUS, 0.5f }, { DELAY, 0.18f }, { DTIME, 4 }, { HALL, 0.55f }, { HSIZE, 0.85f }, { SPREAD, 1.0f }, { VELO, 0.35f } } },
+            { "SIGNATURE BASS - Concrete", { { OSCA, 0 }, { OSCB, 0 }, { SHAPE, 0.35f }, { DETUNE, 0.15f }, { BTUNE, -12 }, { MIX, 0.5f },
+                { FILTER, 1 }, { CUTOFF, 0.32f }, { RESO, 0.35f }, { ENVAMT, 0.55f }, { FMODE, 0.45f }, { FDRIVE, 0.3f },
+                { FATT, 0 }, { FDEC, 0.3f }, { FSUS, 0.15f }, { FREL, 0.2f }, { AATT, 0 }, { ADEC, 0.45f }, { ASUS, 0.85f }, { AREL, 0.18f },
+                { DRIVE, 0.25f }, { CHORUS, 0 }, { DELAY, 0 }, { HALL, 0.05f }, { HSIZE, 0.3f }, { SPREAD, 0.1f }, { VELO, 0.6f } } } };
+    return p;
 }
 
 static constexpr float PI = 3.14159265358979f;
@@ -152,7 +178,7 @@ struct Env
 struct Voice
 {
     bool on = false, held = false;
-    int note = 60; float vel = 1, age = 0, pan = 0;
+    int note = 60, ch = 1; float vel = 1, age = 0, pan = 0;
     float phA[7] {}, phB[7] {}, hpX[2] {}, hpY[2] {}, drift = 0, driftT = 0;
     Env fe, ae;
     float y[4] {}, ty[4] {}, fb = 0, s1 = 0, s2 = 0, h1 = 0, h2 = 0, pre = 0;   /* filter states */
@@ -187,8 +213,13 @@ public:
         smSet = false; beatPh = 0;
     }
     void allOff() { for (auto& v : voices) v = {}; }
+    /* MIDI channel 1: the whole synth (bend +-2, CC74 shifts the cutoff around its knob). Channels 2-16: MPE, each
+       note its own bend (+-48), pressure (opens the filter, a little louder) and slide (CC74, the cutoff) */
     void bend (float semis) { bendS = semis; }
-    void noteOn (int note, float vel)
+    void channelBend (int ch, float semis) { if (ch >= 1 && ch <= 16) chBend[ch] = semis; }
+    void channelPressure (int ch, float v) { if (ch >= 1 && ch <= 16) chPress[ch] = v; }
+    void channelSlide (int ch, float v) { if (ch >= 1 && ch <= 16) chSlide[ch] = v; }
+    void noteOn (int note, float vel, int ch = 1)
     {
         Voice* v = nullptr;
         for (auto& x : voices) if (x.on && x.note == note) { v = &x; break; }   /* same note again: retrigger it */
@@ -199,7 +230,8 @@ public:
             if (v == nullptr) for (auto& x : voices) if (v == nullptr || x.age > v->age) v = &x;
         }
         const bool fresh = ! v->on;
-        v->on = v->held = true; v->note = note; v->vel = vel; v->age = 0;
+        v->on = v->held = true; v->note = note; v->vel = vel; v->age = 0; v->ch = std::clamp (ch, 1, 16);
+        if (v->ch > 1) { chBend[v->ch] = 0; chPress[v->ch] = 0; chSlide[v->ch] = 0.5f; }
         v->rnd = 0x9E3779B9u * (uint32_t) (note + 1) + (uint32_t) ++count;
         v->pan = ((float) ((v->rnd >> 9) & 1023) / 1023.0f) * 2.0f - 1.0f;
         if (fresh)
@@ -210,16 +242,17 @@ public:
         }
         v->fe.stage = v->ae.stage = 1;
     }
-    void noteOff (int note)
+    void noteOff (int note, int ch = 0)
     {
         for (auto& v : voices)
-            if (v.on && v.held && v.note == note) { v.held = false; v.fe.stage = v.ae.stage = 3; }
+            if (v.on && v.held && v.note == note && (ch == 0 || v.ch == ch || v.ch == 1)) { v.held = false; v.fe.stage = v.ae.stage = 3; }
     }
 
     void process (float* L, float* R, int n)
     {
         float tgt[NPAR];
         for (int p = 0; p < NPAR; ++p) tgt[p] = par[p].load();
+        macros (tgt);
         if (! smSet) { for (int p = 0; p < NPAR; ++p) sm[p] = tgt[p]; smSet = true; }
         const int engA = (int) std::lround (tgt[OSCA]), engB = (int) std::lround (tgt[OSCB]), flt = (int) std::lround (tgt[FILTER]);
         const auto& tb = Tables::get();
@@ -230,6 +263,12 @@ public:
         for (int i = 0; i < n; ++i)
         {
             for (int p = 0; p < NPAR; ++p) sm[p] += (tgt[p] - sm[p]) * smK;
+            for (int c = 1; c <= 16; ++c)
+            {   /* MPE moves glide a hair (controllers send them in steps) */
+                chBendS[c] += (chBend[c] - chBendS[c]) * smK * 2.0f;
+                chPressS[c] += (chPress[c] - chPressS[c]) * smK;
+                chSlideS[c] += (chSlide[c] - chSlideS[c]) * smK;
+            }
             float outL = 0, outR = 0;
             const bool coefNow = (i & 7) == 0;
             for (auto& v : voices)
@@ -243,8 +282,10 @@ public:
                 v.drift += (v.driftT - v.drift) * 0.0002f;   /* PROBLEM 6's slow drift (a few cents) */
 
                 /* pitches; POLY MOD: the filter envelope bends OSC A */
-                const float nA = (float) v.note + bendS + v.drift * 0.06f + sm[PMENV] * std::abs (sm[PMENV]) * fenv * 24.0f;
-                const float nB = (float) v.note + bendS + sm[BTUNE] - v.drift * 0.05f;
+                const float mpeBend = v.ch > 1 ? chBendS[v.ch] : 0.0f, press = v.ch > 1 ? chPressS[v.ch] : chPressS[1];
+                const float slide = (v.ch > 1 ? chSlideS[v.ch] : chSlideS[1]) - 0.5f;
+                const float nA = (float) v.note + bendS + mpeBend + v.drift * 0.06f + sm[PMENV] * std::abs (sm[PMENV]) * fenv * 24.0f;
+                const float nB = (float) v.note + bendS + mpeBend + sm[BTUNE] - v.drift * 0.05f;
                 const float hzA = 440.0f * std::exp2 ((nA - 69.0f) / 12.0f), hzB = 440.0f * std::exp2 ((nB - 69.0f) / 12.0f);
                 const float oB = osc (engB, v.phB, hzB, v, 1, tb);
                 const float fm = 1.0f + sm[PMOSC] * std::abs (sm[PMOSC]) * 3.0f * oB;   /* POLY MOD: OSC B bends OSC A */
@@ -253,12 +294,12 @@ public:
 
                 /* FILTER */
                 const float velF = 1.0f - sm[VELO] * (1.0f - v.vel);
-                const float oct = sm[CUTOFF] * 10.0f + sm[ENVAMT] * fenv * 6.0f * velF + ((float) v.note - 60.0f) / 12.0f * 0.5f;
+                const float oct = sm[CUTOFF] * 10.0f + sm[ENVAMT] * fenv * 6.0f * velF + ((float) v.note - 60.0f) / 12.0f * 0.5f + slide * 4.0f + press * 1.5f;
                 const float hz = std::clamp (20.0f * std::exp2 (oct), 15.0f, 0.45f * sr);
                 if (coefNow || v.age < 2.0f) { v.pre = hz; }
                 x = filter (flt, v, x, v.pre, sm[RESO], sm[FDRIVE], sm[FMODE]);
 
-                const float amp = aenv * (1.0f - sm[VELO] * (1.0f - v.vel));
+                const float amp = aenv * (1.0f - sm[VELO] * (1.0f - v.vel)) * (1.0f + 0.3f * press);
                 const float p = v.pan * sm[SPREAD];
                 outL += x * amp * (1.0f - std::max (0.0f, p));
                 outR += x * amp * (1.0f + std::min (0.0f, p));
@@ -272,6 +313,19 @@ public:
 
 private:
     float sr = 48000, smK = 0.01f, sm[NPAR] {}, bendS = 0;
+    float chBend[17] {}, chPress[17] {}, chSlide[17] {}, chBendS[17] {}, chPressS[17] {}, chSlideS[17] {};
+    bool slideInit = [this] { for (int c = 0; c < 17; ++c) chSlide[c] = chSlideS[c] = 0.5f; return true; } ();
+
+    /* the four macros (0.5 = as set): each moves a few knobs together, around where they stand */
+    static void macros (float* t)
+    {
+        auto add = [&] (int p, float d) { t[p] = std::clamp (t[p] + d, info (p).lo, info (p).hi); };
+        const float tone = t[TONE] - 0.5f, mot = t[MOTION] - 0.5f, spc = t[SPACE] - 0.5f, dirt = t[DIRT] - 0.5f;
+        add (CUTOFF, tone * 0.7f); add (ENVAMT, tone * 0.4f); add (RESO, std::max (0.0f, tone) * 0.5f);
+        add (DETUNE, mot * 0.8f); add (CHORUS, mot * 0.8f); add (SPREAD, mot * 0.8f); add (PMENV, std::max (0.0f, mot) * 0.2f);
+        add (HALL, spc * 0.9f); add (HSIZE, spc * 0.6f); add (DELAY, spc * 0.6f);
+        add (DRIVE, dirt * 0.8f); add (FDRIVE, dirt * 0.9f);
+    }
     bool smSet = false;
     Voice voices[NV];
     uint32_t count = 0;

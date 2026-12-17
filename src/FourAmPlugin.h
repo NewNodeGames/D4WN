@@ -75,13 +75,78 @@ public:
             {
                 const int at = jlimit (0, n, roundToInt (m.getTimeStamp() * sr));
                 if (at > pos) { engine.process (L + pos, R + pos, at - pos); pos = at; }
-                if (m.isNoteOn()) engine.noteOn (m.getNoteNumber(), m.getFloatVelocity());
-                else if (m.isNoteOff()) engine.noteOff (m.getNoteNumber());
-                else if (m.isPitchWheel()) engine.bend ((float) (m.getPitchWheelValue() - 8192) / 8192.0f * 2.0f);
+                const int ch = m.getChannel();
+                if (m.isNoteOn()) engine.noteOn (m.getNoteNumber(), m.getFloatVelocity(), ch);
+                else if (m.isNoteOff()) engine.noteOff (m.getNoteNumber(), ch);
+                else if (m.isPitchWheel())
+                {
+                    const float v = (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
+                    if (ch <= 1) engine.bend (v * 2.0f); else engine.channelBend (ch, v * 48.0f);   /* MPE: +-48 */
+                }
+                else if (m.isChannelPressure()) engine.channelPressure (ch, (float) m.getChannelPressureValue() / 127.0f);
+                else if (m.isController() && m.getControllerNumber() == 74) engine.channelSlide (ch, (float) m.getControllerValue() / 127.0f);
                 else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.allOff();
             }
         }
         if (pos < n) engine.process (L + pos, R + pos, n - pos);
+    }
+
+    /* ------------------------------------------------------------------------------------- presets --- */
+    /* Init and three SIGNATURE sounds to learn from; your own ones live in Documents/D4WN/Presets/4AM */
+    using Preset = fouram::Preset;
+    static const std::vector<Preset>& factory() { return fouram::factoryPresets(); }
+    static File userFolder() { return d4wnHome().getChildFile ("Presets").getChildFile ("4AM"); }
+    String presetName() const { return state.getProperty ("presetName", "Init").toString(); }
+    void applyValues (const std::function<float (int)>& value, const String& name)
+    {
+        if (auto* u = getUndoManager()) u->beginNewTransaction();
+        for (int p = 0; p < fouram::NPAR; ++p) params[p]->setParameter (value (p), sendNotification);
+        state.setProperty ("presetName", name, getUndoManager());
+    }
+    void loadFactory (int i)
+    {
+        const auto& pr = factory()[(size_t) jlimit (0, (int) factory().size() - 1, i)];
+        applyValues ([&pr] (int p) { for (auto& [k, v] : pr.v) if (k == p) return v; return fouram::info (p).def; }, pr.name);
+    }
+    void loadUser (const File& f)
+    {
+        auto xml = parseXML (f);
+        if (xml == nullptr) return;
+        applyValues ([&xml] (int p) { return (float) xml->getDoubleAttribute (fouram::info (p).id, fouram::info (p).def); }, f.getFileNameWithoutExtension());
+    }
+    void saveUser (const String& name)
+    {
+        XmlElement x ("FOURAM");
+        for (int p = 0; p < fouram::NPAR; ++p) x.setAttribute (fouram::info (p).id, params[p]->getCurrentValue());
+        userFolder().createDirectory();
+        x.writeTo (userFolder().getChildFile (File::createLegalFileName (name) + ".4am"));
+        state.setProperty ("presetName", name, getUndoManager());
+    }
+    void presetMenu (Component* near)
+    {
+        PopupMenu m;
+        m.addSectionHeader ("4AM  -  " + presetName());
+        const auto& f = factory();
+        for (int i = 0; i < (int) f.size(); ++i) m.addItem (f[(size_t) i].name, true, presetName() == f[(size_t) i].name, [this, i] { loadFactory (i); });
+        auto files = userFolder().findChildFiles (File::findFiles, false, "*.4am");
+        files.sort();
+        if (! files.isEmpty())
+        {
+            m.addSeparator();
+            for (auto& fl : files) m.addItem (fl.getFileNameWithoutExtension(), true, presetName() == fl.getFileNameWithoutExtension(), [this, fl] { loadUser (fl); });
+        }
+        m.addSeparator();
+        m.addItem ("Save as ...", [this] {
+            auto* w = new AlertWindow ("SAVE 4AM PRESET", "Name:", MessageBoxIconType::NoIcon);
+            w->addTextEditor ("n", presetName() == "Init" ? String ("My sound") : presetName());
+            w->addButton ("SAVE", 1, KeyPress (KeyPress::returnKey));
+            w->addButton ("CANCEL", 0, KeyPress (KeyPress::escapeKey));
+            w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r) {
+                if (r == 1 && w->getTextEditorContents ("n").trim().isNotEmpty()) saveUser (w->getTextEditorContents ("n").trim());
+            }), true);
+        });
+        m.addItem ("Open the presets folder", [] { userFolder().createDirectory(); userFolder().startAsProcess(); });
+        m.showMenuAsync (near != nullptr ? PopupMenu::Options().withTargetComponent (near) : PopupMenu::Options());
     }
 
     te::AutomatableParameter::Ptr params[fouram::NPAR];

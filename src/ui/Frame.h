@@ -621,6 +621,7 @@ public:
         if (e.mods.isPopupMenu() || e.y > 30) { if (e.mods.isPopupMenu()) menu(); return; }
         if (e.x < 24) { p->setEnabled (! p->isEnabled()); repaint(); return; }
         if (dynamic_cast<KitPlugin*> (p.get()) != nullptr) { if (onEditKit) onEditKit(); }
+        else if (auto* fa = dynamic_cast<FourAmPlugin*> (p.get())) fa->presetMenu (this);   /* 4AM: its presets */
         else openPluginWindow (*p);
     }
 
@@ -635,6 +636,7 @@ private:
 
     String name() const
     {
+        if (auto* fa = dynamic_cast<FourAmPlugin*> (p.get())) return "4AM  |  " + fa->presetName().upToFirstOccurrenceOf (" - ", false, false) + "  v";
         if (dynamic_cast<PumpPlugin*> (p.get()) != nullptr) return "PUMP";
         return p->getName().toUpperCase();
     }
@@ -674,6 +676,7 @@ private:
         auto* t = dynamic_cast<te::AudioTrack*> (p->getOwnerTrack());
         m.addItem ("Open", [this] { if (dynamic_cast<KitPlugin*> (p.get()) != nullptr) { if (onEditKit) onEditKit(); } else openPluginWindow (*p); });
         m.addItem (p->isEnabled() ? "Bypass" : "Switch on", [this] { p->setEnabled (! p->isEnabled()); repaint(); });
+        if (auto* fa = dynamic_cast<FourAmPlugin*> (p.get())) m.addItem ("Presets ...", [this, fa] { fa->presetMenu (this); });
         if (t != nullptr && ! p->isSynth())
         {
             const int i = t->pluginList.indexOf (p.get());
