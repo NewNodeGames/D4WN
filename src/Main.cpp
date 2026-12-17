@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "ui/FourAmView.h"
 #include "ui/Views.h"
 #include "ui/InstrumentIcons.h"
 #include "ui/PluginWindow.h"
@@ -578,6 +579,13 @@ private:
                 }
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
             for (int i = 0; i < 9; ++i) if (args.contains ("tab" + String (i))) v.lowerZone (i);
+            if (args.contains ("fouram") || args.contains ("fourampurple"))   /* 4AM's own panel (skin by the arg) */
+            {
+                FourAmView::skinFile().getParentDirectory().createDirectory();
+                FourAmView::skinFile().replaceWithText (args.contains ("fourampurple") ? "1" : "0");
+                for (auto* t : v.session.tracks())
+                    for (auto* p : t->pluginList) if (dynamic_cast<FourAmPlugin*> (p) != nullptr) { v.session.selectTrack (t); openPluginWindow (*p); break; }
+            }
             if (auto kf = SystemStats::getEnvironmentVariable ("D4WN_LXRKIT", {}); kf.isNotEmpty())   /* self-test: an LXR-02 kit loaded */
                 Logger::writeToLog ("LXR kit: " + v.session.importLxrKit (File (kf)));
             if (args.contains ("errshape") || args.contains ("errsound") || args.contains ("errplay"))   /* ERROR KIT: the lane panel of the kick, SHAPE or SOUND page */

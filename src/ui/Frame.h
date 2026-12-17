@@ -621,8 +621,7 @@ public:
         if (e.mods.isPopupMenu() || e.y > 30) { if (e.mods.isPopupMenu()) menu(); return; }
         if (e.x < 24) { p->setEnabled (! p->isEnabled()); repaint(); return; }
         if (dynamic_cast<KitPlugin*> (p.get()) != nullptr) { if (onEditKit) onEditKit(); }
-        else if (auto* fa = dynamic_cast<FourAmPlugin*> (p.get())) fa->presetMenu (this);   /* 4AM: its presets */
-        else openPluginWindow (*p);
+        else openPluginWindow (*p);   /* (4AM: its own panel in the lower zone) */
     }
 
 private:

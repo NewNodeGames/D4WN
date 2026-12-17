@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "FourAmView.h"
 #include "Views.h"
 #include "InstrumentIcons.h"
 #include "LaneEdit.h"
@@ -8,6 +9,20 @@
 void openPluginWindow (te::Plugin& p)
 {
     /* inside D4WN when the setting says so and someone docks it (the lower zone); else its own window */
+    if (auto* fa = dynamic_cast<FourAmPlugin*> (&p))
+    {   /* 4AM: docked down below if it can be, else its panel in a window of its own */
+        if (pluginDock() && pluginDock() (p)) return;
+        DialogWindow::LaunchOptions o;
+        auto v = std::make_unique<FourAmView> (*fa);
+        v->setSize (1200, 480);
+        o.content.setOwned (v.release());
+        o.dialogTitle = "4AM";
+        o.dialogBackgroundColour = Colours::black;
+        o.resizable = true;
+        o.useNativeTitleBar = true;
+        o.launchAsync();
+        return;
+    }
     if (pluginsDocked() && pluginDock() && pluginDock() (p)) return;
     p.showWindowExplicitly();
 }
@@ -2836,7 +2851,8 @@ bool TrackView::showPlugin (te::Plugin& p)
 {
     auto* ext = dynamic_cast<te::ExternalPlugin*> (&p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
-    if (inst == nullptr || ! inst->hasEditor()) return false;   /* nothing to dock: its own window */
+    const bool ours = dynamic_cast<FourAmPlugin*> (&p) != nullptr;
+    if (! ours && (inst == nullptr || ! inst->hasEditor())) return false;   /* nothing to dock: its own window */
     docked.show (&p);
     plugTab.text = p.getName().toUpperCase();
     plugTab.setVisible (true);

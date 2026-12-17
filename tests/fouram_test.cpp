@@ -25,11 +25,12 @@ int main()
     const int sr = 48000, B = 256;
     std::vector<float> l (B), r (B), demoL, demoR;
     const bool demo = std::getenv ("FOURAM_DEMO") != nullptr;
-    for (int ea = 0; ea < 3; ++ea)
+    for (int ea = 0; ea < 5; ++ea)
         for (int fl = 0; fl < 4; ++fl)
         {
             Engine e; e.prepare (sr);
             e.par[OSCA] = (float) ea; e.par[FILTER] = (float) fl; e.par[RESO] = 0.5f;
+            if (fl == 3) { e.par[VMODE] = 1; e.par[GLIDE] = 0.3f; e.par[SHIMMER] = 0.6f; e.par[HAZE] = 0.5f; e.par[CHOP] = 0.8f; e.par[GLITCH] = 0.7f; e.par[PSTEP] = 0.5f; e.par[FORMANT] = 0.5f; e.par[CRUSH] = 0.4f; e.par[CLIP] = 0.5f; e.par[WOBBLE] = 0.6f; }   /* everything new at once */
             double peak = 0, tail = 0; bool fin = true;
             for (int b = 0; b < 600; ++b)
             {
@@ -52,21 +53,21 @@ int main()
     /* knobs turned fast: every continuous knob between its ends on every block, against it standing still */
     for (int p = 0; p < NPAR; ++p)
     {
-        if (info (p).choices > 0 || p == BTUNE || p == PMOSC || p == PMENV) continue;   /* switches jump; pitch moves are pitch */
-        auto rough = [&] (bool move) {
+        if (info (p).choices > 0 || p == BTUNE || p == PMOSC || p == PMENV || p == GLIDE || p == WOBBLE || p == PSTEP || p == GLITCH || p == CHOP) continue;   /* pitch moves and rhythm pieces move by design */   /* switches jump; pitch moves are pitch */
+        auto rough = [&] (bool move, bool atHi = false) {
             Engine e; e.prepare (sr); e.par[OSCA] = 0; e.par[OSCB] = 0; e.par[SHAPE] = 0.0f; e.par[DETUNE] = 0; e.par[MIX] = 0;
             e.par[CHORUS] = 0; e.par[HALL] = 0; e.par[DELAY] = 0; e.par[DRIVE] = 0;
             float y1 = 0, y2 = 0, worst = 0;
             e.noteOn (57, 1.0f);
             for (int b = 0; b < 300; ++b)
             {
-                e.par[p] = move ? ((b & 1) ? info (p).hi : info (p).lo) : info (p).lo;
+                e.par[p] = move ? ((b & 1) ? info (p).hi : info (p).lo) : (atHi ? info (p).hi : info (p).lo);
                 e.process (l.data(), r.data(), B);
                 for (int i = 0; i < B; ++i) { if (b > 40) worst = std::max (worst, std::abs (l[i] - 2 * y1 + y2)); y2 = y1; y1 = l[i]; }
             }
             return worst;
         };
-        const float still = std::max (rough (false), 0.002f), moving = rough (true);
+        const float still = std::max ({ rough (false), rough (false, true), 0.002f }), moving = rough (true);   /* (a distortion at full is rough by itself) */
         if (moving > still * 4.0f + 0.01f) std::printf ("knob %s clicks: %.4f vs %.4f\n", info (p).name, moving, still);
         CHECK (moving <= still * 4.0f + 0.01f, "turning a knob fast does not click");
     }

@@ -64,6 +64,8 @@ public:
         const ScopedLock sl (lock);
         for (int p = 0; p < fouram::NPAR; ++p) engine.par[p] = params[p]->getCurrentValue();
         engine.bpm = (float) edit.tempoSequence.getTempos()[0]->getBpm();
+        engine.chopPattern = chopPattern();
+        engine.songBeat = fc.isPlaying ? edit.tempoSequence.toBeats (fc.editTime.getStart()).inBeats() : -1.0;
         const int n = fc.bufferNumSamples;
         float* L = fc.destBuffer->getWritePointer (0, fc.bufferStartSample);
         float* R = fc.destBuffer->getWritePointer (jmin (1, fc.destBuffer->getNumChannels() - 1), fc.bufferStartSample);
@@ -136,18 +138,35 @@ public:
             for (auto& fl : files) m.addItem (fl.getFileNameWithoutExtension(), true, presetName() == fl.getFileNameWithoutExtension(), [this, fl] { loadUser (fl); });
         }
         m.addSeparator();
-        m.addItem ("Save as ...", [this] {
-            auto* w = new AlertWindow ("SAVE 4AM PRESET", "Name:", MessageBoxIconType::NoIcon);
-            w->addTextEditor ("n", presetName() == "Init" ? String ("My sound") : presetName());
-            w->addButton ("SAVE", 1, KeyPress (KeyPress::returnKey));
-            w->addButton ("CANCEL", 0, KeyPress (KeyPress::escapeKey));
-            w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r) {
-                if (r == 1 && w->getTextEditorContents ("n").trim().isNotEmpty()) saveUser (w->getTextEditorContents ("n").trim());
-            }), true);
-        });
+        m.addItem ("Save as ...", [this] { saveAs(); });
         m.addItem ("Open the presets folder", [] { userFolder().createDirectory(); userFolder().startAsProcess(); });
         m.showMenuAsync (near != nullptr ? PopupMenu::Options().withTargetComponent (near) : PopupMenu::Options());
     }
+
+    void saveAs()
+    {
+        auto* w = new AlertWindow ("SAVE 4AM PRESET", "Name:", MessageBoxIconType::NoIcon);
+        w->addTextEditor ("n", presetName() == "Init" ? String ("My sound") : (presetName().contains (" - ") ? presetName().fromFirstOccurrenceOf (" - ", false, false) : presetName()));
+        w->addButton ("SAVE", 1, KeyPress (KeyPress::returnKey));
+        w->addButton ("CANCEL", 0, KeyPress (KeyPress::escapeKey));
+        w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r) {
+            if (r == 1 && w->getTextEditorContents ("n").trim().isNotEmpty()) saveUser (w->getTextEditorContents ("n").trim());
+        }), true);
+    }
+    /* < > on the panel: through the factory sounds, then your own */
+    void stepPreset (int dir)
+    {
+        StringArray names; juce::Array<File> files;
+        for (auto& f : factory()) { names.add (f.name); files.add ({}); }
+        auto user = userFolder().findChildFiles (File::findFiles, false, "*.4am"); user.sort();
+        for (auto& f : user) { names.add (f.getFileNameWithoutExtension()); files.add (f); }
+        int i = names.indexOf (presetName());
+        i = ((i < 0 ? 0 : i + dir) % names.size() + names.size()) % names.size();
+        if (files[i] == File()) loadFactory (i); else loadUser (files[i]);
+    }
+    /* CHOP's 16 steps, saved with the song */
+    int chopPattern() const { return (int) state.getProperty ("chopPattern", 0xB6D6); }
+    void setChopPattern (int v) { state.setProperty ("chopPattern", v & 0xffff, getUndoManager()); }
 
     te::AutomatableParameter::Ptr params[fouram::NPAR];
 private:

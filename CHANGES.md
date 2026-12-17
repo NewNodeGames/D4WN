@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- 4AM has its own panel: click 4AM and it opens in the lower zone (night-city look, worn neon, two skins: CYAN and PURPLE), every knob on one page
+- 4AM: VOICES POLY / MONO / LEGATO with GLIDE (808 slides), two new oscillators COWBELL (phonk) and LOG DRUM (amapiano), CLIPPER
+- 4AM: LO-FI / DREAMCORE - WOBBLE (tape wow and flutter), CRUSH, SHIMMER (octave-up hall), HAZE (VHS)
+- 4AM: CHOP / GLITCHPOP - a 16-step chop pattern (1/8, 1/16, 1/32, triplets, in time with the song), GLITCH stutters, PITCH STEP jumps, FORMANT (it talks on the grid)
+- 4AM: three new SIGNATURE presets - PHONK (Drift Cowbell), SUPERSAW (Hyperlead), GLITCHPOP (Bubblegum Error)
 
 ## 1.0.16
 - 4AM: four macros up front (TONE, MOTION, SPACE, DIRT), each moving several knobs at once around where they stand

@@ -30,6 +30,7 @@ enum Par
     FATT, FDEC, FSUS, FREL, AATT, ADEC, ASUS, AREL,
     DRIVE, CHORUS, DELAY, DTIME, HALL, HSIZE, PUMP, SPREAD,
     FDRIVE, FMODE, VELO, VOLUME,
+    VMODE, GLIDE, CLIP, WOBBLE, CRUSH, SHIMMER, HAZE, CHOP, CRATE, GLITCH, PSTEP, FORMANT,
     NPAR
 };
 struct ParInfo { const char* id; const char* name; float lo, hi, def; int choices; };
@@ -37,24 +38,31 @@ inline const ParInfo& info (int p)
 {
     static const ParInfo t[NPAR] = {
         { "mTone", "TONE", 0, 1, 0.5f, 0 }, { "mMotion", "MOTION", 0, 1, 0.5f, 0 }, { "mSpace", "SPACE", 0, 1, 0.5f, 0 }, { "mDirt", "DIRT", 0, 1, 0.5f, 0 },
-        { "oscA", "OSC A", 0, 2, 1, 3 }, { "oscB", "OSC B", 0, 2, 0, 3 }, { "filter", "FILTER", 0, 3, 0, 4 }, { "cutoff", "CUTOFF", 0, 1, 0.62f, 0 },
+        { "oscA", "OSC A", 0, 4, 1, 5 }, { "oscB", "OSC B", 0, 4, 0, 5 }, { "filter", "FILTER", 0, 3, 0, 4 }, { "cutoff", "CUTOFF", 0, 1, 0.62f, 0 },
         { "bTune", "B TUNE", -24, 24, -12, 0 }, { "mix", "A / B", 0, 1, 0.35f, 0 }, { "reso", "RESO", 0, 1, 0.2f, 0 }, { "envAmt", "ENV AMT", -1, 1, 0.35f, 0 },
         { "shape", "SHAPE", 0, 1, 0.5f, 0 }, { "detune", "DETUNE", 0, 1, 0.45f, 0 }, { "pmEnv", "PM F.ENV", -1, 1, 0, 0 }, { "pmOsc", "PM OSC B", -1, 1, 0, 0 },
         { "fAtt", "F.ATTACK", 0, 1, 0.0f, 0 }, { "fDec", "F.DECAY", 0, 1, 0.45f, 0 }, { "fSus", "F.SUSTAIN", 0, 1, 0.3f, 0 }, { "fRel", "F.RELEASE", 0, 1, 0.4f, 0 },
         { "aAtt", "ATTACK", 0, 1, 0.02f, 0 }, { "aDec", "DECAY", 0, 1, 0.5f, 0 }, { "aSus", "SUSTAIN", 0, 1, 0.8f, 0 }, { "aRel", "RELEASE", 0, 1, 0.42f, 0 },
         { "drive", "DRIVE", 0, 1, 0.1f, 0 }, { "chorus", "CHORUS", 0, 1, 0.3f, 0 }, { "delay", "DELAY", 0, 1, 0.15f, 0 }, { "dTime", "D.TIME", 0, 4, 2, 5 },
         { "hall", "HALL", 0, 1, 0.22f, 0 }, { "hSize", "H.SIZE", 0, 1, 0.55f, 0 }, { "pump", "PUMP", 0, 1, 0, 0 }, { "spread", "SPREAD", 0, 1, 0.5f, 0 },
-        { "fDrive", "F.DRIVE", 0, 1, 0.15f, 0 }, { "fMode", "F.MODE", 0, 1, 0, 0 }, { "velo", "VELOCITY", 0, 1, 0.5f, 0 }, { "volume", "VOLUME", 0, 1, 0.7f, 0 } };
+        { "fDrive", "F.DRIVE", 0, 1, 0.15f, 0 }, { "fMode", "F.MODE", 0, 1, 0, 0 }, { "velo", "VELOCITY", 0, 1, 0.5f, 0 }, { "volume", "VOLUME", 0, 1, 0.7f, 0 },
+        { "vMode", "VOICES", 0, 2, 0, 3 }, { "glide", "GLIDE", 0, 1, 0, 0 }, { "clip", "CLIPPER", 0, 1, 0, 0 }, { "wobble", "WOBBLE", 0, 1, 0, 0 },
+        { "crush", "CRUSH", 0, 1, 0, 0 }, { "shimmer", "SHIMMER", 0, 1, 0, 0 }, { "haze", "HAZE", 0, 1, 0, 0 }, { "chop", "CHOP", 0, 1, 0, 0 },
+        { "cRate", "CHOP RATE", 0, 3, 1, 4 }, { "glitch", "GLITCH", 0, 1, 0, 0 }, { "pStep", "PITCH STEP", 0, 1, 0, 0 }, { "formant", "FORMANT", 0, 1, 0, 0 } };
     return t[p];
 }
 inline const char* choiceName (int p, int v)
 {
     /* short, the knob's value line has room for seven letters: SUPERSAW = YR-1998's, CRUISE, K-73 = KONSEQUENT 73,
        PROB-6 = PROBLEM 6, OB-SEM = OBERBUERGERMEISTER */
-    static const char* eng[] = { "ANALOG", "S-SAW", "WAVE" };
+    static const char* eng[] = { "ANALOG", "S-SAW", "WAVE", "COWBELL", "LOGDRUM" };
+    static const char* vm[] = { "POLY", "MONO", "LEGATO" };
+    static const char* cr[] = { "1/8", "1/16", "1/32", "TRIP" };
+    if (p == VMODE) return vm[std::clamp (v, 0, 2)];
+    if (p == CRATE) return cr[std::clamp (v, 0, 3)];
     static const char* flt[] = { "CRUISE", "K-73", "PROB-6", "OB-SEM" };
     static const char* dt[] = { "1/16", "1/8", "1/8 dot", "1/4", "1/4 dot" };
-    if (p == OSCA || p == OSCB) return eng[std::clamp (v, 0, 2)];
+    if (p == OSCA || p == OSCB) return eng[std::clamp (v, 0, 4)];
     if (p == FILTER) return flt[std::clamp (v, 0, 3)];
     if (p == DTIME) return dt[std::clamp (v, 0, 4)];
     return "";
@@ -77,7 +85,21 @@ inline const std::vector<Preset>& factoryPresets()
             { "SIGNATURE BASS - Concrete", { { OSCA, 0 }, { OSCB, 0 }, { SHAPE, 0.35f }, { DETUNE, 0.15f }, { BTUNE, -12 }, { MIX, 0.5f },
                 { FILTER, 1 }, { CUTOFF, 0.32f }, { RESO, 0.35f }, { ENVAMT, 0.55f }, { FMODE, 0.45f }, { FDRIVE, 0.3f },
                 { FATT, 0 }, { FDEC, 0.3f }, { FSUS, 0.15f }, { FREL, 0.2f }, { AATT, 0 }, { ADEC, 0.45f }, { ASUS, 0.85f }, { AREL, 0.18f },
-                { DRIVE, 0.25f }, { CHORUS, 0 }, { DELAY, 0 }, { HALL, 0.05f }, { HSIZE, 0.3f }, { SPREAD, 0.1f }, { VELO, 0.6f } } } };
+                { DRIVE, 0.25f }, { CHORUS, 0 }, { DELAY, 0 }, { HALL, 0.05f }, { HSIZE, 0.3f }, { SPREAD, 0.1f }, { VELO, 0.6f } } },
+            { "SIGNATURE PHONK - Drift Cowbell", { { OSCA, 3 }, { OSCB, 3 }, { SHAPE, 0.7f }, { DETUNE, 0.1f }, { BTUNE, 12 }, { MIX, 0.18f },
+                { FILTER, 0 }, { CUTOFF, 0.86f }, { RESO, 0.1f }, { ENVAMT, 0.1f }, { FDRIVE, 0.2f },
+                { FATT, 0 }, { FDEC, 0.3f }, { FSUS, 0.2f }, { FREL, 0.3f }, { AATT, 0 }, { ADEC, 0.4f }, { ASUS, 0.0f }, { AREL, 0.32f },
+                { CLIP, 0.35f }, { DRIVE, 0.3f }, { HAZE, 0.25f }, { CRUSH, 0.12f }, { CHORUS, 0.1f }, { DELAY, 0.22f }, { DTIME, 2 },
+                { HALL, 0.22f }, { HSIZE, 0.45f }, { SPREAD, 0.4f }, { VELO, 0.4f }, { VOLUME, 0.85f } } },
+            { "SIGNATURE SUPERSAW - Hyperlead", { { OSCA, 1 }, { OSCB, 1 }, { SHAPE, 0.72f }, { DETUNE, 0.6f }, { BTUNE, 12 }, { MIX, 0.25f },
+                { FILTER, 2 }, { CUTOFF, 0.78f }, { RESO, 0.15f }, { ENVAMT, 0.25f }, { FMODE, 0.12f }, { FDRIVE, 0.1f },
+                { FATT, 0 }, { FDEC, 0.5f }, { FSUS, 0.5f }, { FREL, 0.45f }, { AATT, 0.01f }, { ADEC, 0.6f }, { ASUS, 0.85f }, { AREL, 0.45f },
+                { DRIVE, 0.12f }, { CHORUS, 0.4f }, { DELAY, 0.3f }, { DTIME, 2 }, { HALL, 0.35f }, { HSIZE, 0.6f }, { SPREAD, 1.0f }, { VELO, 0.35f }, { VOLUME, 0.62f } } },
+            { "SIGNATURE GLITCHPOP - Bubblegum Error", { { OSCA, 2 }, { OSCB, 0 }, { SHAPE, 0.62f }, { DETUNE, 0.25f }, { BTUNE, 12 }, { MIX, 0.3f },
+                { FILTER, 3 }, { CUTOFF, 0.7f }, { RESO, 0.4f }, { ENVAMT, 0.2f }, { FMODE, 0.1f },
+                { FATT, 0 }, { FDEC, 0.4f }, { FSUS, 0.5f }, { FREL, 0.3f }, { AATT, 0 }, { ADEC, 0.5f }, { ASUS, 0.7f }, { AREL, 0.25f },
+                { VMODE, 2 }, { GLIDE, 0.25f }, { CHOP, 0.8f }, { CRATE, 1 }, { GLITCH, 0.45f }, { PSTEP, 0.3f }, { FORMANT, 0.35f }, { CRUSH, 0.2f },
+                { DELAY, 0.2f }, { DTIME, 1 }, { HALL, 0.25f }, { HSIZE, 0.5f }, { PUMP, 0.2f }, { SPREAD, 0.6f }, { VELO, 0.3f } } } };
     return p;
 }
 
@@ -180,6 +202,7 @@ struct Voice
     bool on = false, held = false;
     int note = 60, ch = 1; float vel = 1, age = 0, pan = 0;
     float phA[7] {}, phB[7] {}, hpX[2] {}, hpY[2] {}, drift = 0, driftT = 0;
+    float pitch = 60, cb[2][2] {};   /* the gliding pitch; COWBELL's band-pass */
     Env fe, ae;
     float y[4] {}, ty[4] {}, fb = 0, s1 = 0, s2 = 0, h1 = 0, h2 = 0, pre = 0;   /* filter states */
     uint32_t rnd = 1;
@@ -191,6 +214,8 @@ public:
     static constexpr int NV = 8;
     std::atomic<float> par[NPAR];
     std::atomic<float> bpm { 120.0f };
+    std::atomic<int> chopPattern { 0xB6D6 };            /* 16 steps, bit 15 = step 1 */
+    std::atomic<double> songBeat { -1.0 };               /* where the song is at the start of the block (-1: stopped) */
     Engine() { for (int p = 0; p < NPAR; ++p) par[p] = info (p).def; }
 
     void prepare (double rate)
@@ -200,6 +225,8 @@ public:
         smK = 1.0f - std::exp (-1.0f / (0.01f * sr));
         for (auto* b : { &chL, &chR }) b->assign ((size_t) (sr * 0.05f), 0.0f);
         for (auto* b : { &dlL, &dlR }) b->assign ((size_t) (sr * 2.5f), 0.0f);
+        for (auto& b : glBuf) b.assign ((size_t) (sr * 2.0f), 0.0f);
+        shBuf.assign (8192, 0.0f);
         static const float lens[8] = { 0.0297f, 0.0371f, 0.0411f, 0.0437f, 0.0533f, 0.0617f, 0.0701f, 0.0789f };
         for (int i = 0; i < 8; ++i) { fdn[i].assign ((size_t) (sr * lens[i] * 2.2f) + 8, 0.0f); fdnLen[i] = sr * lens[i]; }
         reset();
@@ -221,6 +248,19 @@ public:
     void channelSlide (int ch, float v) { if (ch >= 1 && ch <= 16) chSlide[ch] = v; }
     void noteOn (int note, float vel, int ch = 1)
     {
+        const int vm = (int) std::lround (par[VMODE].load());
+        if (vm > 0)
+        {   /* MONO / LEGATO: one voice, the last note wins; LEGATO glides without a new attack while a note is held */
+            if (heldN < 16) { for (int i = 0; i < heldN; ++i) if (held[i] == note) { held[i] = held[--heldN]; break; } held[heldN++] = note; }
+            Voice& m = voices[0];
+            for (int i = 1; i < NV; ++i) voices[i].on = false;
+            const bool legato = vm == 2 && m.on && m.held;
+            if (! m.on) m.pitch = (float) (lastNote >= 0 ? lastNote : note);
+            m.on = m.held = true; m.note = note; m.vel = legato ? m.vel : vel; m.ch = std::clamp (ch, 1, 16);
+            if (! legato) { m.age = 0; m.fe.stage = m.ae.stage = 1; }
+            lastNote = note;
+            return;
+        }
         Voice* v = nullptr;
         for (auto& x : voices) if (x.on && x.note == note) { v = &x; break; }   /* same note again: retrigger it */
         if (v == nullptr) for (auto& x : voices) if (! x.on) { v = &x; break; }
@@ -241,9 +281,19 @@ public:
             v->fe.v = v->ae.v = 0;
         }
         v->fe.stage = v->ae.stage = 1;
+        v->pitch = sm[GLIDE] > 0.001f && lastNote >= 0 ? (float) lastNote : (float) note;   /* GLIDE: from the last note played */
+        lastNote = note;
     }
     void noteOff (int note, int ch = 0)
     {
+        if ((int) std::lround (par[VMODE].load()) > 0)
+        {
+            for (int i = 0; i < heldN; ++i) if (held[i] == note) { held[i] = held[--heldN]; break; }
+            Voice& m = voices[0];
+            if (heldN > 0) { m.note = held[heldN - 1]; return; }   /* back to the note still held */
+            if (m.on && m.held) { m.held = false; m.fe.stage = m.ae.stage = 3; }
+            return;
+        }
         for (auto& v : voices)
             if (v.on && v.held && v.note == note && (ch == 0 || v.ch == ch || v.ch == 1)) { v.held = false; v.fe.stage = v.ae.stage = 3; }
     }
@@ -271,6 +321,12 @@ public:
             }
             float outL = 0, outR = 0;
             const bool coefNow = (i & 7) == 0;
+            glideK = sm[GLIDE] < 0.001f ? 1.0f : 1.0f - std::exp (-1.0f / (0.002f * std::pow (500.0f, sm[GLIDE]) * sr));
+            grid (beat, (int) std::lround (tgt[CRATE]));
+            /* WOBBLE (tape wow and flutter) and PITCH STEP (jumps on the chop grid) move every voice */
+            wowPh = wrap1 (wowPh + 0.55f / sr); flPh = wrap1 (flPh + 6.3f / sr);
+            gPitch = sm[WOBBLE] * (0.3f * std::sin (2.0f * PI * wowPh) + 0.06f * std::sin (2.0f * PI * flPh)) + stepPitchS;
+            stepPitchS += (stepPitch - stepPitchS) * 0.02f;
             for (auto& v : voices)
             {
                 if (! v.on) continue;
@@ -284,8 +340,9 @@ public:
                 /* pitches; POLY MOD: the filter envelope bends OSC A */
                 const float mpeBend = v.ch > 1 ? chBendS[v.ch] : 0.0f, press = v.ch > 1 ? chPressS[v.ch] : chPressS[1];
                 const float slide = (v.ch > 1 ? chSlideS[v.ch] : chSlideS[1]) - 0.5f;
-                const float nA = (float) v.note + bendS + mpeBend + v.drift * 0.06f + sm[PMENV] * std::abs (sm[PMENV]) * fenv * 24.0f;
-                const float nB = (float) v.note + bendS + mpeBend + sm[BTUNE] - v.drift * 0.05f;
+                v.pitch += ((float) v.note - v.pitch) * glideK;
+                const float nA = v.pitch + gPitch + bendS + mpeBend + v.drift * 0.06f + sm[PMENV] * std::abs (sm[PMENV]) * fenv * 24.0f;
+                const float nB = v.pitch + gPitch + bendS + mpeBend + sm[BTUNE] - v.drift * 0.05f;
                 const float hzA = 440.0f * std::exp2 ((nA - 69.0f) / 12.0f), hzB = 440.0f * std::exp2 ((nB - 69.0f) / 12.0f);
                 const float oB = osc (engB, v.phB, hzB, v, 1, tb);
                 const float fm = 1.0f + sm[PMOSC] * std::abs (sm[PMOSC]) * 3.0f * oB;   /* POLY MOD: OSC B bends OSC A */
@@ -304,6 +361,7 @@ public:
                 outL += x * amp * (1.0f - std::max (0.0f, p));
                 outR += x * amp * (1.0f + std::min (0.0f, p));
             }
+            post (outL, outR);
             fx (outL, outR, beat, dLen);
             const float vol = sm[VOLUME] * sm[VOLUME] * 0.5f;
             L[i] = std::isfinite (outL) ? outL * vol : 0.0f;
@@ -313,6 +371,12 @@ public:
 
 private:
     float sr = 48000, smK = 0.01f, sm[NPAR] {}, bendS = 0;
+    int held[16] {}, heldN = 0, lastNote = -1;
+    float glideK = 1, gPitch = 0, wowPh = 0, flPh = 0, stepPitch = 0, stepPitchS = 0;
+    /* the 16-step grid CHOP, GLITCH and PITCH STEP share (follows the song when it plays) */
+    double gridPos = 0; int step = -1; bool newStep = false;
+    float chopG = 1, crushPh = 0, crushL = 0, crushR = 0, hazeLp[2] {}, fz[4][2] {}, glMix = 0, shimOut = 0;
+    std::vector<float> glBuf[2], shBuf; int glW = 0, glLen = 1, glRead = 0, glActive = 0, shW = 0; float shPh = 0;
     float chBend[17] {}, chPress[17] {}, chSlide[17] {}, chBendS[17] {}, chPressS[17] {}, chSlideS[17] {};
     bool slideInit = [this] { for (int c = 0; c < 17; ++c) chSlide[c] = chSlideS[c] = 0.5f; return true; } ();
 
@@ -356,6 +420,31 @@ private:
             const float y = a * (v.hpY[which] + acc - v.hpX[which]);
             v.hpX[which] = acc; v.hpY[which] = y;
             o = y * 0.42f;
+        }
+        else if (eng == 3)
+        {   /* COWBELL: two squares a fifth-and-a-bit apart (the 808's 540/800 Hz), through a band-pass: the Memphis bell */
+            float sum = 0;
+            for (int k = 0; k < 2; ++k)
+            {
+                const float d = std::min (0.45f, dt * (k ? 1.48f : 1.0f)), p = ph[k];
+                sum += ((p < 0.5f ? 1.0f : -1.0f) + blep (p, d) - blep (wrap1 (p + 0.5f), d)) * 0.5f;
+                ph[k] = wrap1 (ph[k] + d);
+            }
+            const float g = std::tan (PI * std::min (0.45f * sr, hz * 2.4f) / sr), k = 0.6f;
+            auto& st = v.cb[which];
+            const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1;
+            const float v3 = sum - st[1], v1 = a1 * st[0] + a2 * v3, v2 = st[1] + g * v1;
+            st[0] = 2.0f * v1 - st[0]; st[1] = 2.0f * v2 - st[1];
+            o = (v1 * 1.6f + sum * 0.25f) * (0.7f + 0.3f * shape);
+        }
+        else if (eng == 4)
+        {   /* LOG DRUM (Amapiano): a sine that drops an octave into the note, a wooden knock on top, a little push */
+            const float pe = std::exp (-v.age / (0.035f * sr)), kn = std::exp (-v.age / (0.012f * sr));
+            const float d = std::min (0.45f, dt * (1.0f + (1.0f + det) * pe));
+            const float body = std::sin (2.0f * PI * ph[0]);
+            const float knock = std::sin (2.0f * PI * ph[1]) * kn * (0.3f + 0.4f * shape);
+            o = tanhF ((body + knock) * (1.2f + 1.5f * shape)) * 0.8f;
+            ph[0] = wrap1 (ph[0] + d); ph[1] = wrap1 (ph[1] + std::min (0.45f, d * 2.76f));
         }
         else if (eng == 2)
         {   /* WAVE (DURST-style): SHAPE morphs the frames, DETUNE bends the phase (WARP) */
@@ -472,6 +561,109 @@ private:
         return lp + hp * (u - 4.0f * v.y[0] + 6.0f * v.y[1] - 4.0f * v.y[2] + v.y[3] - lp);
     }
 
+    void grid (float beat, int rate)
+    {
+        static const float per[4] = { 2.0f, 4.0f, 8.0f, 6.0f };   /* steps per beat: 1/8, 1/16, 1/32, triplet 1/16 */
+        const double sb = songBeat.load();
+        gridPos += 1.0 / beat;
+        if (sb >= 0.0 && std::abs (gridPos - sb) > 0.25) gridPos = sb;   /* the song jumped: follow it */
+        const int st = (int) std::floor (gridPos * per[std::clamp (rate, 0, 3)]);
+        newStep = st != step; step = st;
+        stepLen = beat / per[std::clamp (rate, 0, 3)];
+        stepFrac = (float) (gridPos * per[std::clamp (rate, 0, 3)] - std::floor (gridPos * per[std::clamp (rate, 0, 3)]));
+        if (newStep)
+        {
+            uint32_t rs = (uint32_t) (step * 2654435761u) ^ 0x5bd1e995u;
+            const float r1 = rndf (rs), r2 = rndf (rs), r3 = rndf (rs);
+            static const float jumps[5] = { 12, -12, 7, 5, -5 };
+            stepPitch = r1 < sm[PSTEP] ? jumps[(int) (r2 * 4.99f)] : 0.0f;
+            /* GLITCH: this step repeats a short piece of the last one, stuttering */
+            if (r3 < sm[GLITCH] * 0.7f) { glActive = 1; static const float lens[3] = { 0.5f, 0.25f, 0.125f }; glLen = std::max (64, (int) (stepLen * lens[(int) (r2 * 2.99f)])); glRead = 0; glStart = (glW - (int) stepLen + (int) glBuf[0].size()) % (int) glBuf[0].size(); }
+            else glActive = 0;
+            vowel = (vowel + 1 + (int) (r1 * 3.0f)) % 5;
+        }
+    }
+    float stepLen = 1000, stepFrac = 0; int glStart = 0, vowel = 0; float vowelS = 0;
+
+    /* after the voices: the PHONK / LO-FI / CHOP pieces */
+    void post (float& l, float& r)
+    {
+        /* CLIPPER: the hard 808 clip */
+        if (sm[CLIP] > 1e-4f)
+        {
+            const float g = 1.0f + sm[CLIP] * 10.0f, c = 0.55f;
+            const float cl = std::clamp (l * g, -c, c), crr = std::clamp (r * g, -c, c);
+            const float m = std::min (1.0f, sm[CLIP] * 4.0f);
+            l += (cl * 1.1f - l) * m; r += (crr * 1.1f - r) * m;
+        }
+        /* FORMANT: two vowel resonances; on the chop grid it talks (a, e, i, o, u) */
+        if (sm[FORMANT] > 1e-4f)
+        {
+            static const float F1[5] = { 730, 530, 270, 570, 300 }, F2[5] = { 1090, 1840, 2290, 840, 870 };
+            const float target = sm[CHOP] > 0.01f ? (float) vowel : sm[FORMANT] * 4.0f;
+            vowelS += (target - vowelS) * 0.002f;
+            const int a = std::clamp ((int) vowelS, 0, 3); const float f = std::clamp (vowelS - (float) a, 0.0f, 1.0f);
+            const float f1 = F1[a] + f * (F1[a + 1] - F1[a]), f2 = F2[a] + f * (F2[a + 1] - F2[a]);
+            float io[2] = { l, r };
+            for (int c = 0; c < 2; ++c)
+            {
+                float y = 0;
+                for (int k = 0; k < 2; ++k)
+                {
+                    const float g = std::tan (PI * std::min (0.45f * sr, k ? f2 : f1) / sr), kq = 0.18f;
+                    const float a1 = 1.0f / (1.0f + g * (g + kq)), a2 = g * a1;
+                    float& s1 = fz[k * 2][c]; float& s2 = fz[k * 2 + 1][c];
+                    const float v3 = io[c] - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + g * v1;
+                    s1 = 2.0f * v1 - s1; s2 = 2.0f * v2 - s2;
+                    y += v1 * (k ? 0.6f : 1.0f) * kq * 4.0f;
+                }
+                io[c] += (y * 1.4f - io[c]) * std::min (1.0f, sm[FORMANT] * 2.5f);
+            }
+            l = io[0]; r = io[1];
+        }
+        /* CHOP: the 16-step gate, soft edges */
+        {
+            const int s16 = ((step % 16) + 16) % 16;
+            const bool open = ((chopPattern.load() >> (15 - s16)) & 1) != 0 && stepFrac < 0.72f;
+            chopG += ((open ? 1.0f : 0.0f) - chopG) * 0.012f;
+            const float g = 1.0f + sm[CHOP] * (chopG - 1.0f);
+            l *= g; r *= g;
+        }
+        /* GLITCH: stutters (from what just played) */
+        {
+            const int N = (int) glBuf[0].size();
+            glBuf[0][(size_t) glW] = l; glBuf[1][(size_t) glW] = r;
+            glMix += ((glActive ? 1.0f : 0.0f) - glMix) * 0.01f;
+            if (glMix > 1e-4f)
+            {
+                const int p = (glStart + glRead) % N;
+                const float w = std::min (1.0f, std::min ((float) glRead, (float) (glLen - glRead)) / 48.0f);
+                l += (glBuf[0][(size_t) p] * w - l) * glMix; r += (glBuf[1][(size_t) p] * w - r) * glMix;
+                if (++glRead >= glLen) glRead = 0;
+            }
+            glW = (glW + 1) % N;
+        }
+        /* CRUSH: fewer bits, lower rate */
+        if (sm[CRUSH] > 1e-4f)
+        {
+            const float c = sm[CRUSH], q = std::exp2 (12.0f - c * 8.5f);
+            if ((crushPh += 1.0f / (1.0f + c * 15.0f)) >= 1.0f) { crushPh -= 1.0f; crushL = std::round (l * q) / q; crushR = std::round (r * q) / q; }
+            const float m = std::min (1.0f, c * 3.0f);
+            l += (crushL - l) * m; r += (crushR - r) * m;
+        }
+        /* HAZE: VHS - the top goes soft, a little hiss while it plays */
+        if (sm[HAZE] > 1e-4f)
+        {
+            const float a = 1.0f - std::exp (-2.0f * PI * (18000.0f - 14500.0f * sm[HAZE]) / sr);
+            hazeLp[0] += (l - hazeLp[0]) * a; hazeLp[1] += (r - hazeLp[1]) * a;
+            const float act = std::min (1.0f, (std::abs (l) + std::abs (r)) * 20.0f);
+            uint32_t& s = hiss; s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+            const float n = ((float) (s >> 8) / 16777216.0f - 0.5f) * 0.006f * sm[HAZE] * act;
+            l = hazeLp[0] + n; r = hazeLp[1] - n;
+        }
+    }
+    uint32_t hiss = 22222;
+
     void fx (float& l, float& r, float beat, float dLen)
     {
         /* DRIVE (DRECKSCHLEUDER-style): tape-ish, a little lopsided, darker as it is pushed */
@@ -517,7 +709,7 @@ private:
         /* HALL (TIMEZONE-style): eight modulated delay lines in a Householder mix, damped */
         {
             const float h = sm[HALL];
-            if (h > 1e-4f || std::abs (fdnLp[0]) > 1e-6f)
+            if (h > 1e-4f || std::abs (fdnLp[0]) > 1e-6f || sm[SHIMMER] > 1e-4f)
             {
                 fdPh = wrap1 (fdPh + 0.3f / sr);
                 const float fbk = 0.72f + 0.26f * sm[HSIZE], damp = 1.0f - std::exp (-2.0f * PI * (2500.0f + 6000.0f * (1.0f - sm[HSIZE])) / sr);
@@ -532,7 +724,25 @@ private:
                     fdnLp[k] += (o[k] - fdnLp[k]) * damp;
                     sum += fdnLp[k];
                 }
-                const float in = (l + r) * 0.5f * h;
+                /* SHIMMER: the hall's own sound, an octave up, back into it */
+                float sh = 0;
+                if (sm[SHIMMER] > 1e-4f)
+                {
+                    const int N = (int) shBuf.size(), Wn = 2048;
+                    shBuf[(size_t) shW] = shimOut; shW = (shW + 1) % N;
+                    shPh += 1.0f; if (shPh >= (float) Wn) shPh -= (float) Wn;
+                    for (int k = 0; k < 2; ++k)
+                    {
+                        const float ph = std::fmod (shPh + k * Wn * 0.5f, (float) Wn);
+                        const float back = (float) Wn - ph;                    /* reads twice as fast: an octave up */
+                        float p = (float) shW - back - 2.0f; while (p < 0) p += (float) N;
+                        const int a = (int) p % N; const float fr = p - std::floor (p);
+                        const float w = std::sin (PI * ph / (float) Wn);
+                        sh += (shBuf[(size_t) a] * (1 - fr) + shBuf[(size_t) ((a + 1) % N)] * fr) * w * w;
+                    }
+                    sh *= sm[SHIMMER] * 0.55f;
+                }
+                const float in = (l + r) * 0.5f * h + sh;
                 for (int k = 0; k < 8; ++k)
                 {
                     const int N = (int) fdn[k].size();
@@ -540,12 +750,13 @@ private:
                     fdWk[k] = (fdWk[k] + 1) % N;
                 }
                 const float wl = (o[0] + o[2] + o[4] + o[6]) * 0.35f, wr = (o[1] + o[3] + o[5] + o[7]) * 0.35f;
+                shimOut = (wl + wr) * 0.5f;
                 l += wl * std::min (1.0f, h * 1.5f); r += wr * std::min (1.0f, h * 1.5f);
             }
         }
         /* PUMP: ducks on every beat and breathes back */
         {
-            beatPh += 1.0f / beat; if (beatPh >= 1.0f) beatPh -= 1.0f;
+            beatPh = (float) (gridPos - std::floor (gridPos));
             const float shapeP = std::min (1.0f, beatPh * 2.2f);
             const float tgt = 1.0f - sm[PUMP] * 0.9f * (1.0f - shapeP * shapeP * (3.0f - 2.0f * shapeP));
             pumpG += (tgt - pumpG) * 0.02f;

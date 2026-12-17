@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "FourAmView.h"
 #include "Views.h"
 
 using namespace theme;
@@ -977,9 +978,10 @@ void ChannelRack::filesDropped (const StringArray& files, int x, int y)
 /* ============================================================================== BeatView === */
 void DockedPlugin::show (te::Plugin* p)
 {
-    if (p == plugin.get() && editor != nullptr) return;
+    if (p == plugin.get() && (editor != nullptr || own != nullptr)) return;
     clear();
     plugin = p;
+    if (auto* fa = dynamic_cast<FourAmPlugin*> (p)) { own = std::make_unique<FourAmView> (*fa); addAndMakeVisible (*own); resized(); return; }
     auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
     if (inst == nullptr || ! inst->hasEditor()) return;
@@ -994,11 +996,13 @@ void DockedPlugin::clear()
         if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get()))
             if (auto* inst = ext->getAudioPluginInstance()) inst->editorBeingDeleted (editor.get());
     editor.reset();
+    own.reset();
     plugin = nullptr;
 }
 
 void DockedPlugin::resized()
 {
+    if (own != nullptr) { own->setBounds (getLocalBounds()); return; }
     if (editor == nullptr) return;
     auto area = getLocalBounds().reduced (8);
     /* fill the space if the editor can be resized, keep its own size and centre it if not */
@@ -1024,7 +1028,7 @@ void DockedPlugin::resized()
    cut off): then it is hidden, and the zone says why and offers its own window */
 void DockedPlugin::checkFit()
 {
-    if (editor == nullptr) { popBtn.setVisible (false); tooBig = false; return; }
+    if (editor == nullptr) { popBtn.setVisible (false); tooBig = false; return; }   /* (our own panels always fit: they scale) */
     const auto room = getScreenBounds().expanded (2);
     const auto need = editor->getScreenBounds();
     const bool fits = room.contains (need) || ! isShowing();
@@ -1037,6 +1041,7 @@ void DockedPlugin::checkFit()
 void DockedPlugin::paint (Graphics& g)
 {
     g.fillAll (theme::BG);
+    if (own != nullptr) return;
     if (editor == nullptr) theme::print (g, "This instrument has no editor", getLocalBounds().toFloat(), Justification::centred, 15.0f, theme::DIM);
     else if (tooBig)
         theme::print (g, (plugin != nullptr ? plugin->getName().toUpperCase() : String()) + " needs more room (" + String (editor->getWidth()) + " x " + String (editor->getHeight())
