@@ -483,6 +483,65 @@ Rectangle<float> ChannelRack::padRect (int ch, int step, int numSteps) const
     return { x0 + (float) step * stepW + (float) (step / 4) * groupGap, rowY (ch) + 3.0f, (float) stepW - 4.0f, (float) rowH - 6.0f };
 }
 
+/* the step look (D4WN night style): an empty step is only its outline, like the transport buttons; a set step is a
+   light pipe like the faders - a soft halo, a core that swells along its length, fine LED lines, a hot spot. The
+   light is the step's velocity; the playhead makes it flare. Half the size of the cell, the whole cell is clickable. */
+static Rectangle<float> stepFace (Rectangle<float> cell)
+{
+    const float d = jmax (8.0f, jmin (cell.getWidth(), cell.getHeight()) * 0.62f);   /* square, half the cell */
+    return cell.withSizeKeepingCentre (d, d);
+}
+static Path stepPath (Rectangle<float> r)
+{
+    const float c = jmin (4.0f, r.getHeight() * 0.3f);
+    Path p;
+    p.startNewSubPath (r.getX(), r.getY()); p.lineTo (r.getRight() - c, r.getY()); p.lineTo (r.getRight(), r.getY() + c);
+    p.lineTo (r.getRight(), r.getBottom()); p.lineTo (r.getX() + c, r.getBottom()); p.lineTo (r.getX(), r.getBottom() - c); p.closeSubPath();
+    return p;
+}
+static void drawStepOff (Graphics& g, Rectangle<float> r, bool alt)
+{
+    g.setColour (theme::GLOW.withAlpha (alt ? 0.22f : 0.34f));
+    g.strokePath (stepPath (r.reduced (0.5f)), PathStrokeType (1.0f));
+}
+static void drawStepOn (Graphics& g, Rectangle<float> r, float level, bool hot, uint32 seed, Colour light)
+{
+    const Colour tone = light.withSaturation (light.getSaturation() * 0.8f);
+    for (int k = 3; k >= 1; --k)   /* the halo */
+    {
+        g.setColour (tone.withAlpha ((hot ? 0.09f : 0.05f) * (float) (4 - k) * level));
+        g.fillPath (stepPath (r.expanded (2.2f * (float) k)));
+    }
+    ColourGradient gr (tone.interpolatedWith (Colours::white, hot ? 0.55f : 0.25f), r.getX(), r.getY(), tone.withAlpha (0.55f), r.getRight(), r.getBottom(), false);
+    for (int i = 1; i < 5; ++i)   /* the diffuser is not perfect: the light swells and fades along the step */
+        gr.addColour ((double) i / 5.0, tone.withMultipliedBrightness (theme::lampLevel (seed, i)).withAlpha (0.55f + 0.4f * level));
+    g.setGradientFill (gr);
+    g.fillPath (stepPath (r));
+    g.setColour (Colour (0x26000000));   /* the LED strip shows through as hairlines */
+    for (float x = r.getX() + 2.0f; x < r.getRight() - 1.0f; x += 2.5f) g.fillRect (x, r.getY() + 1.0f, 0.6f, r.getHeight() - 2.0f);
+    g.setGradientFill (ColourGradient (Colours::white.withAlpha (hot ? 0.75f : 0.4f * level), r.getX(), r.getCentreY(), Colours::transparentWhite, r.getX() + r.getWidth() * 0.6f, r.getCentreY(), false));
+    g.fillPath (stepPath (r));
+    g.setColour (Colours::white.withAlpha (hot ? 0.8f : 0.25f));
+    g.strokePath (stepPath (r.reduced (0.5f)), PathStrokeType (0.8f));
+}
+/* a value as a segmented HUD bar: name and number above, the segments below */
+static void drawValueBar (Graphics& g, Rectangle<float> br, const String& name, float v, Colour col)
+{
+    using namespace theme;
+    auto top = br.removeFromTop (br.getHeight() * 0.5f);
+    print (g, name, top.withTrimmedLeft (1), Justification::centredLeft, 9.0f, TEXT.withAlpha (0.75f));
+    print (g, String (roundToInt (v * 127)), top, Justification::centredRight, 9.5f, col);
+    auto bar = br.reduced (0, 1).withHeight (jmin (7.0f, br.getHeight() - 2));
+    const int n = 16;
+    const float sw = bar.getWidth() / (float) n;
+    for (int i = 0; i < n; ++i)
+    {
+        const bool lit = (float) i / (float) n < v - 0.001f;
+        g.setColour (lit ? col.withAlpha (0.55f + 0.45f * ((float) i / (float) n)) : col.withAlpha (0.1f));
+        g.fillRect (bar.getX() + (float) i * sw, bar.getY(), sw * 0.62f, bar.getHeight());
+    }
+}
+
 void ChannelRack::paint (Graphics& g)
 {
     using namespace theme;
@@ -513,13 +572,24 @@ void ChannelRack::paint (Graphics& g)
     if (chans.size() > visRows())
         print (g, String (firstRow + 1) + "-" + String (jmin (chans.size(), firstRow + visRows())) + " of " + String (chans.size()) + "  (scroll)",
                Rectangle<float> (60.0f, 46.0f, (float) nameW - 50.0f, 28.0f), Justification::centredLeft, 9.5f, DIM);
+    /* the step numbers over the grid, every beat brighter (as a HUD scale) */
+    if (rowShown (firstRow))
+        for (int st = 0; st < nSteps; ++st)
+        {
+            auto r = padRect (firstRow, st, nSteps);
+            if (r.isEmpty()) continue;
+            const int local = st % perPage();
+            print (g, String (st + 1).paddedLeft ('0', 2), r.withY (r.getY() - 13.0f).withHeight (11.0f), Justification::centred, 8.5f,
+                   local % 4 == 0 ? GLOW.withAlpha (0.8f) : DIM.withAlpha (0.6f));
+        }
     for (int ch = 0; ch < chans.size(); ++ch)
     {
         if (! rowShown (ch)) continue;
         /* the row: a band, the voice's code big and its name small (like the machine), M and S */
         const bool hit = now >= 0 && p.getNote (ch, now), sel = ch == s.beatLane, muted = s.laneMuted (ch);
         auto band = Rectangle<float> (6.0f, rowY (ch) + 1.0f, (float) (stepsRight() - 2), (float) rowH - 2.0f);
-        g.setColour (sel ? Colour (0xff1a1e25) : Colour (0xff121418)); g.fillRoundedRectangle (band, 4);
+        if (sel) { g.setColour (GLOW.withAlpha (0.05f)); g.fillRect (band); g.setColour (GLOW); g.fillRect (band.getX(), band.getY() + 3, 2.5f, band.getHeight() - 6); }
+        g.setColour (Colour (0x0fffffff)); g.fillRect (band.getX() + 4, band.getBottom(), band.getWidth() - 4, 1.0f);
         auto nr = nameRect (ch);
         const String full = chans[ch]->name.get().isNotEmpty() ? chans[ch]->name.get() : drumName (ch);
         print (g, TrigStrip::shortName (full), nr.withHeight (nr.getHeight() * 0.62f).withTrimmedLeft (6), Justification::bottomLeft, 15.0f,
@@ -529,8 +599,10 @@ void ChannelRack::paint (Graphics& g)
         {
             auto mr = muteRect (ch, k == 1);
             const bool lit = k == 0 ? muted : (! muted && [&] { for (int o = 0; o < chans.size(); ++o) if (o != ch && ! s.laneMuted (o)) return false; return chans.size() > 1; }());
-            g.setColour (lit ? (k == 0 ? WARN : GLOW).withAlpha (0.8f) : Colour (0xff24272e)); g.fillRoundedRectangle (mr, 3);
-            print (g, k == 0 ? "M" : "S", mr, Justification::centred, 10.0f, lit ? Colours::black : TEXT.withAlpha (0.6f));
+            const Colour mc = k == 0 ? WARN : GLOW;
+            if (lit) { g.setColour (mc.withAlpha (0.85f)); g.fillPath (stepPath (mr)); }
+            else { g.setColour (mc.withAlpha (0.35f)); g.strokePath (stepPath (mr.reduced (0.5f)), PathStrokeType (1.0f)); }
+            print (g, k == 0 ? "M" : "S", mr, Justification::centred, 10.0f, lit ? Colours::black : mc.withAlpha (0.8f));
         }
         /* the voice's knobs as value bars */
         for (int i = 0; i < numBars(); ++i)
@@ -543,11 +615,7 @@ void ChannelRack::paint (Graphics& g)
             const bool sm = stepMode (ch);
             bool locked = false;
             if (sm && s.linked() && i > 0) if (auto* ap = linkParam (ch, i - 1)) locked = s.lockAt (ch, stepSelSt, ap->paramID).has_value();
-            g.setColour (Colour (0xff1d2026)); g.fillRoundedRectangle (br, 3);
-            g.setColour ((sm ? (locked || i == 0 || ! s.linked() ? Colour (0xffffa53d) : Colour (0xff8a6a40)) : GLOW).withAlpha (0.6f));
-            g.fillRoundedRectangle (br.withWidth (jmax (3.0f, br.getWidth() * v)), 3);
-            print (g, nm, br.reduced (4, 0), Justification::centredLeft, 9.0f, Colours::white);
-            print (g, String (roundToInt (v * 127)), br.reduced (4, 0), Justification::centredRight, 9.5f, Colours::white.withAlpha (0.85f));
+            drawValueBar (g, br.reduced (2, 0), nm, v, sm ? (locked || i == 0 || ! s.linked() ? Colour (0xffffa53d) : Colour (0xff8a6a40)) : GLOW);
         }
 
         for (int st = 0; st < nSteps; ++st)
@@ -555,19 +623,17 @@ void ChannelRack::paint (Graphics& g)
             auto r = padRect (ch, st, nSteps);
             if (r.isEmpty()) continue;
             const bool on = p.getNote (ch, st);
-            /* every other group of four a shade lighter, as on the classic step sequencers */
-            if ((st / 4) % 2 == 1 && ! on) { g.setColour (Colour (0x0effffff)); g.fillRoundedRectangle (r.expanded (1.5f), 4); }
             const float vel = (float) p.getVelocity (ch, st) / 127.0f;
             if (lane == 0)
             {
-                /* HERZRASEN cells: flat dark keys, lit ones glow in the track colour, brighter on the playhead */
-                g.setColour (Colour (0xff23262d)); g.fillRoundedRectangle (r, 4);
+                const auto face = stepFace (r);
                 if (on)
                 {
-                    const float a = st == now ? 1.0f : 0.45f + 0.5f * (vel < 0 ? 1.0f : vel);
-                    g.setColour (GLOW.withAlpha (a * (s.laneMuted (ch) ? 0.35f : 1.0f))); g.fillRoundedRectangle (r.reduced (1.5f), 3.5f);
-                    if (st == now) { g.setColour (Colours::white.withAlpha (0.5f)); g.drawRoundedRectangle (r, 4, 1.2f); }
+                    const float lvl = (s.laneMuted (ch) ? 0.35f : 1.0f) * (0.5f + 0.5f * (vel < 0 ? 1.0f : vel));
+                    drawStepOn (g, face, lvl, st == now, (uint32) (ch * 131 + st * 7 + 3), GLOW);
                 }
+                else drawStepOff (g, face, (st / 4) % 2 == 1);
+                r = face.expanded (3.0f);   /* the marks below sit around the face */
                 if (on)
                 {
                     /* what was changed on this step, readable at a glance: length as a bar, chance as a number */
@@ -643,7 +709,7 @@ void ChannelRack::paint (Graphics& g)
                     }
                 }
             }
-            if (st == now && ! on) { g.setColour (GLOW.withAlpha (0.22f)); g.fillRoundedRectangle (r.reduced (2), 3); }
+            if (st == now && ! on) { g.setColour (GLOW.withAlpha (0.3f)); g.fillPath (stepPath (lane == 0 ? stepFace (padRect (ch, st, nSteps)) : r.reduced (2))); }
         }
     }
     paintPanel (g);
@@ -805,8 +871,7 @@ void ChannelRack::mouseDown (const MouseEvent& e)
                 if (tab > 0) lanePanel->update();
                 /* left toggles; a drag paints the same value (FL Studio style) */
                 paintValue = e.mods.isPopupMenu() ? 0 : (p.getNote (ch, st) ? 0 : 1);
-                p.setNote (ch, st, paintValue == 1);
-                if (paintValue == 1) preview (ch);
+                p.setNote (ch, st, paintValue == 1);   /* (silent: setting steps never plays the sound; click the lane's name to hear it) */
                 repaint();
                 return;
             }

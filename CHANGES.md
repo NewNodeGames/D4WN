@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- BEAT: setting a step no longer plays the sound (click the lane's name to hear it)
+- BEAT: a new look - empty steps are only their outline, set steps light up like the faders (brighter with velocity, flaring on the playhead), step numbers over the grid, the value bars on the right as clear segmented meters with name and number
 - 4AM has its own panel: click 4AM and it opens in the lower zone (night-city look, worn neon, two skins: CYAN and PURPLE), every knob on one page
 - 4AM: VOICES POLY / MONO / LEGATO with GLIDE (808 slides), two new oscillators COWBELL (phonk) and LOG DRUM (amapiano), CLIPPER
 - 4AM: LO-FI / DREAMCORE - WOBBLE (tape wow and flutter), CRUSH, SHIMMER (octave-up hall), HAZE (VHS)
