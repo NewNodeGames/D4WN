@@ -500,7 +500,7 @@ private:
     {
         using namespace theme;
         static const char* titles[] = { "BEATS", "SYNTHS", "VOICE", "GUITAR / BASS", "HARDWARE" };
-        static const char* subs[] = { "Step sequencer and the D4WN KIT drum machine",
+        static const char* subs[] = { "Step sequencer and the K1T drum machine",
                                       "Play instruments: every SWTD synth is built in",
                                       "Sing or rap into a mic: track ready, compressor on",
                                       "Plug in and record, compressor on",

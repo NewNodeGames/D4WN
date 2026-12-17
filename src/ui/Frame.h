@@ -252,7 +252,7 @@ private:
             auto* sc = s.stepClip();
             auto* ch = sc != nullptr ? sc->getChannels()[s.beatLane] : nullptr;
             title = ch != nullptr ? ch->name.get().toUpperCase() : String ("BEAT");
-            sub = s.kit() != nullptr ? "D4WN KIT  |  lane " + String (s.beatLane + 1) : "KIT: " + (s.beatInstrument() != nullptr ? s.beatInstrument()->getName() : String ("none"));
+            sub = s.kit() != nullptr ? "K1T  |  lane " + String (s.beatLane + 1) : "KIT: " + (s.beatInstrument() != nullptr ? s.beatInstrument()->getName() : String ("none"));
             colour = Colour (0xffff8a3d);
             if (lanes.page < 1) lanes.page = 1;
             lanes.update();

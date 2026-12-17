@@ -72,7 +72,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     random.onClick = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).randomiseSteps(); repaint(); } };
     addCh.onClick  = [this] {
         /* no beat yet (a song started with a synth only): + CHANNEL makes the BEAT track with its kit first */
-        if (s.beatTrack() == nullptr) { s.addBeatTrack(); s.say ("BEAT track made - 8 lanes with the D4WN KIT, click the steps"); s.changed(); return; }
+        if (s.beatTrack() == nullptr) { s.addBeatTrack(); s.say ("BEAT track made - 8 lanes with the K1T, click the steps"); s.changed(); return; }
         if (s.stepClip() == nullptr) { s.setUpBeatTrack (*s.beatTrack()); s.changed(); return; }
         auto* c = s.stepClip();
         if (c->getChannels().size() >= 16) { s.say ("The rack holds 16 lanes"); return; }
@@ -135,10 +135,10 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     for (auto* b : { &kitBtn, &pagePrev, &pageNext }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
     kitBtn.onClick = [this] {
         PopupMenu m;
-        m.addItem ("D4WN kit (built-in)", [this] { s.setBeatInstrument (nullptr); lockPage = 0; resized(); repaint(); });
+        m.addItem ("K1T (built-in)", [this] { s.setBeatInstrument (nullptr); lockPage = 0; resized(); repaint(); });
         if (auto* kp = s.kit(); kp != nullptr && s.beatInstrument() == nullptr)
         {
-            /* the D4WN KIT's sound for the first eight lanes: the ERROR KIT (LXR engine) or the FM KIT */
+            /* the K1T's sound for the first eight lanes: the ERROR KIT (LXR engine) or the FM KIT */
             PopupMenu er, st;
             for (int i = 0; i < Session::numErrorKits(); ++i)
                 er.addItem (Session::errorKitName (i), [this, i] {
@@ -185,8 +185,8 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     laneBtn[1].setTooltip ("Velocity per step: drag up and down on a step");
     laneBtn[2].setTooltip ("Chance per step: how often it plays (Elektron's trig probability)");
     laneBtn[3].setTooltip ("Length per step: short blips to long notes");
-    laneBtn[4].setTooltip ("Pan per step (D4WN KIT): the middle is the lane's own pan, up = right, down = left");
-    laneBtn[5].setTooltip ("Pitch per step (D4WN KIT): the middle is the lane's own tune, up to an octave up or down");
+    laneBtn[4].setTooltip ("Pan per step (K1T): the middle is the lane's own pan, up = right, down = left");
+    laneBtn[5].setTooltip ("Pitch per step (K1T): the middle is the lane's own tune, up to an octave up or down");
     steps16.setTooltip ("16 steps: one bar of 16ths");
     steps32.setTooltip ("32 steps: two bars");
     random.setTooltip ("Throw the dice on the whole pattern");
@@ -389,7 +389,7 @@ Rectangle<float> ChannelRack::barRect (int ch, int i) const
     return { x0 + (float) i * 64.0f, rowY (ch) + 5.0f, 60.0f, (float) rowH - 10.0f };
 }
 
-/* the bars: a linked machine's first knobs of the voice, else the D4WN KIT sound (machine or sample) */
+/* the bars: a linked machine's first knobs of the voice, else the K1T sound (machine or sample) */
 te::AutomatableParameter* ChannelRack::linkParam (int ch, int i) const
 {
     if (! s.linked() || ! isPositiveAndBelow (ch, (int) s.linkVoices().size())) return nullptr;
@@ -1001,7 +1001,7 @@ void ChannelRack::loadSampleTo (int ch, const File& file)
 {
     auto* c = s.stepClip();
     auto* k = s.ensureKit();
-    if (c == nullptr || k == nullptr) { s.say ("Samples go into the built-in D4WN KIT: switch KIT to \"D4WN kit\" first"); return; }
+    if (c == nullptr || k == nullptr) { s.say ("Samples go into the built-in K1T: switch KIT to \"K1T\" first"); return; }
     auto* chan = c->getChannels()[ch];
     if (chan == nullptr) return;
     const int note = chan->noteNumber.get();

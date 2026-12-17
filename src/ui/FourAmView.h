@@ -8,6 +8,8 @@
  * fixed per element, as no two knobs on a real panel are alike. Knobs the sheet has no room for (PM, F.MODE, H.SIZE,
  * D.TIME, VOLUME ...) are on 4AM's device card. */
 #pragma once
+#include "ShareCard.h"
+#include "NightLook.h"
 #include "../FourAmPlugin.h"
 #include "Theme.h"
 
@@ -29,11 +31,16 @@ public:
         const float sc = scale();
         const auto off = offset (sc);
         if (cache.isNull() || cacheScale != sc) renderStill (sc);
-        g.drawImageAt (cache, (int) off.x, (int) off.y);
-        g.saveState();
-        g.addTransform (AffineTransform::scale (sc).translated (off));
-        drawLive (g);
-        g.restoreState();
+        /* the whole panel, the live parts included, goes through the same "camera" as the sketch: VHS colour shift,
+           a few torn lines, grain and the neon's bloom - that is what makes it glow */
+        frame = cache.createCopy();
+        {
+            Graphics fg (frame);
+            fg.addTransform (AffineTransform::scale (sc));
+            drawLive (fg);
+        }
+        post (frame, sc);
+        g.drawImageAt (frame, (int) off.x, (int) off.y);
         if (glitchT > 0) glitchOverlay (g);
     }
 
@@ -84,12 +91,13 @@ public:
     void mouseExit (const MouseEvent&) override { hover = -1; repaint(); }
 
 private:
-    enum Kind { Knob, Big, Choice, Pattern, ChopOn, Preset, PrevNext, Save, Logo, Card, EngLabel };
+    enum Kind { Knob, Big, Choice, Pattern, ChopOn, Preset, PrevNext, Save, Share, Logo, Card, EngLabel };
     struct Ctl { Kind kind; int par; Rectangle<float> hit; float r = 0; int value = 0; String label; bool acc = false; int segs = 20; float th = 6; String tip; };
     FourAmPlugin* p;
     te::Plugin::Ptr keep { p };   /* (after p: members start in this order) */
     std::vector<Ctl> ctls;
-    Image cache; float cacheScale = 0;
+    Image cache, frame; float cacheScale = 0;
+    std::vector<uint8> grain;
     int skin = 0, drag = -1, hover = -1, glitchT = 0;
     float dragStart = 0;
     std::vector<float> lastVals;
@@ -145,6 +153,7 @@ private:
         ctls.push_back ({ PrevNext, -1, { 1082, 24, 24, 52 }, 0, 1, ">", false, 0, 0, "The next preset" });
         const char* vm[] = { "POLY", "MONO", "LEGATO" };
         for (int q = 0; q < 3; ++q) ctls.push_back ({ Choice, VMODE, { 1110.0f + q * 80, 30, 72, 34 }, 0, q, vm[q], false, 0, 0, "Voices" });
+        ctls.push_back ({ Share, -1, { 1436, 34, 74, 30 }, 0, 0, "SHARE", false, 0, 0, "Show this sound on Discord: a picture of the panel and the preset, ready to load" });
         ctls.push_back ({ Save, -1, { 1510, 34, 70, 30 }, 0, 0, "SAVE", false, 0, 0, "Save this sound as a preset" });
         const char* mac[] = { "TONE", "MOTION", "SPACE", "DIRT" };
         const char* mtip[] = { "Cutoff, envelope, resonance", "Detune, chorus, width", "Hall and delay", "Drive and filter drive" };
@@ -218,6 +227,14 @@ private:
             case Preset: p->presetMenu (this); break;
             case PrevNext: p->stepPreset (c.value < 0 ? -1 : 1); break;
             case Save: p->saveAs(); break;
+            case Share:
+            {
+                FourAmView still (*p);              /* the picture: the panel at its own size */
+                still.setSize ((int) DW, (int) DH);
+                const auto nm = p->presetName(), shown = nm.contains (" - ") ? nm.fromFirstOccurrenceOf (" - ", false, false) : nm;
+                share::open ("4AM", shown == "Init" ? String ("My sound") : shown, ".4am", p->presetText(), still.createComponentSnapshot (still.getLocalBounds(), true, 1.0f));
+                break;
+            }
             case Logo:
                 skin = 1 - skin;
                 skinFile().getParentDirectory().createDirectory();
@@ -339,23 +356,10 @@ private:
             }
             for (int i = 0; i < 3; ++i) { g.setColour (Colours::white.withAlpha (0.06f)); g.fillRect (0.0f, 100.0f + sr.nextFloat() * (DH - 160), DW, 2.0f + sr.nextFloat() * 4.0f); }
         }
-        Image::BitmapData bd (cache, Image::BitmapData::readWrite);
-        Random nr (5);
-        for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x)
-            {
-                const int n = nr.nextInt (24) - 8;
-                if (n <= 0) continue;
-                auto px = bd.getPixelColour (x, y);
-                bd.setPixelColour (x, y, Colour ((uint8) jmin (255, px.getRed() + n), (uint8) jmin (255, px.getGreen() + n), (uint8) jmin (255, px.getBlue() + n)));
-            }
-        const int sh = jmax (1, roundToInt (2.0f * sc));
-        for (int y = 0; y < h; ++y)
-        {
-            for (int x = w - 1; x >= sh; --x) { auto a = bd.getPixelColour (x, y), b = bd.getPixelColour (x - sh, y); bd.setPixelColour (x, y, Colour (b.getRed(), a.getGreen(), a.getBlue())); }
-            for (int x = 0; x < w - sh; ++x) { auto a = bd.getPixelColour (x, y), b = bd.getPixelColour (x + sh, y); bd.setPixelColour (x, y, Colour (a.getRed(), a.getGreen(), b.getBlue())); }
-        }
+        grain = nightGrain (w, h);
     }
+
+    void post (Image& im, float sc) const { nightPost (im, sc, grain); }
 
     void ring (Graphics& g, Point<float> c, float r, float v, Colour on, int segs, float th, int seed) const
     {
@@ -470,8 +474,9 @@ private:
                     txt (g, "SP " + Time::getCurrentTime().formatted ("%H:%M:%S"), c.hit.getRight() - 20, c.hit.getY() + 36, 14.0f, LEG(), 0, Justification::right);
                     break;
                 }
-                case PrevNext: txt (g, c.label, c.hit.getCentreX(), c.hit.getY() + 36, 24.0f, hov ? ON() : ON().withAlpha (0.5f), 0, Justification::horizontallyCentred); break;
+                case PrevNext: if (hov) txt (g, c.label, c.hit.getCentreX(), c.hit.getY() + 36, 24.0f, ON(), 0, Justification::horizontallyCentred); break;   /* the sketch shows no arrows: only on hover */
                 case Save: txt (g, c.label, c.hit.getCentreX(), c.hit.getY() + 20, 14.0f, ACC(), 0, Justification::horizontallyCentred); break;
+                case Share: txt (g, c.label, c.hit.getCentreX(), c.hit.getY() + 20, 14.0f, hov ? Colours::white : ON(), 0, Justification::horizontallyCentred); break;
                 case Logo: break;
             }
         }

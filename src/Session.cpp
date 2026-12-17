@@ -182,7 +182,7 @@ bool Session::load (const File& f)
     ensureChannelStrip (edit->getMasterPluginList());
     ensureMastering();
     connectLink (false);
-    ensureKit();                                    /* songs from before D4WN KIT: their sampler becomes one */
+    ensureKit();                                    /* songs from before K1T: their sampler becomes one */
     for (auto* t : tracks())
         for (auto* p : t->pluginList.getPlugins())
             if (auto* k = dynamic_cast<KitPlugin*> (p); k != nullptr && k->missing > 0)
@@ -3442,7 +3442,7 @@ te::Plugin* Session::streamPlugin() const
     return nullptr;
 }
 
-/* ------------------------------------------------------------------------------------ D4WN KIT --- */
+/* ------------------------------------------------------------------------------------ K1T --- */
 KitPlugin* Session::kit() const
 {
     auto* t = beatTrack();
@@ -3463,7 +3463,7 @@ te::Plugin::Ptr Session::newKit (bool withDrums)
     return p;
 }
 
-/* D4WN KIT sounds: five starting points, chart drums made with FM (pitch, decay, color, shape, sweep, contour per lane) */
+/* K1T sounds: five starting points, chart drums made with FM (pitch, decay, color, shape, sweep, contour per lane) */
 const char* Session::kitStyleName (int s) { static const char* n[5] = { "HOUSE", "TECH HOUSE", "FUTURE", "BIG ROOM", "AFRO" }; return n[jlimit (0, 4, s)]; }
 
 void Session::applyKitStyle (KitPlugin& k, int style)

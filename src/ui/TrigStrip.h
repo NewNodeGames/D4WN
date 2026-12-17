@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* SEQ: the HERZRASEN-style trig row under the BEAT rack. One voice at a time, 16 big trigs, pages of 16,
-   the voices of the machine (SWTD Link) or of the D4WN KIT on top. Works for every kit. */
+   the voices of the machine (SWTD Link) or of the K1T on top. Works for every kit. */
 #pragma once
 #include "../Session.h"
 #include "Theme.h"
@@ -65,7 +65,7 @@ public:
         g.setColour (mc.withAlpha (0.45f)); g.drawRoundedRectangle (r.reduced (0.5f), 8, 1);
         layout();
         auto* inst = s.beatInstrument();
-        print (g, "SEQ  |  " + (inst != nullptr ? inst->getName().toUpperCase() : String ("D4WN KIT")) + (s.linked() ? "  (SWTD LINK)" : ""),
+        print (g, "SEQ  |  " + (inst != nullptr ? inst->getName().toUpperCase() : String ("K1T")) + (s.linked() ? "  (SWTD LINK)" : ""),
                titleR, Justification::centredLeft, 11.5f, mc);
         /* the voices */
         for (int i = 0; i < nCh && i < (int) voiceR.size(); ++i)

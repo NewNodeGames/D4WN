@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* KitMachines - the synthesized voices of D4WN KIT: FM machines in the spirit of a six-machine FM groovebox,
+/* KitMachines - the synthesized voices of K1T: FM machines in the spirit of a six-machine FM groovebox,
  * tuned for EDM and house. Every lane can be a SAMPLE or one of the machines, each played by the same six knobs:
  *   PITCH    +-24 semitones around the machine's home note (four octaves, every machine)
  *   DECAY    how long it rings

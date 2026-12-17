@@ -2588,7 +2588,7 @@ struct SamplerTab : Component, public FileDragAndDropTarget, private ChangeListe
         if (s.beatTrack() == nullptr) s.addBeatTrack();
         auto* sc = s.stepClip();
         auto* k = s.ensureKit();
-        if (sc == nullptr || k == nullptr) { s.say ("Samples go into the built-in D4WN KIT: switch KIT to \"D4WN kit\" first"); repaint(); return; }
+        if (sc == nullptr || k == nullptr) { s.say ("Samples go into the built-in K1T: switch KIT to \"K1T\" first"); repaint(); return; }
         if (sc->getChannels().isEmpty()) { sc->insertNewChannel (0); if (auto* c0 = sc->getChannels()[0]) c0->noteNumber = s.freeLaneNote(); }
         auto* ch = sc->getChannels()[jlimit (0, sc->getChannels().size() - 1, s.beatLane)];
         if (ch == nullptr) return;

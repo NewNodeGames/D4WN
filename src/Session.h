@@ -36,7 +36,7 @@ public:
     int rackCount() const;
     te::AudioTrack* newDrumRack();                             /* another BEAT rack with its own kit and pattern (FL Studio) */
     void rackToChannels();
-    /* PAN and PITCH per step (D4WN KIT): 0..1, 0.5 = the lane's own; kept on the step channel, handed to the kit */
+    /* PAN and PITCH per step (K1T): 0..1, 0.5 = the lane's own; kept on the step channel, handed to the kit */
     float stepExtra (int ch, int st, bool pitch) const;
     void setStepExtra (int ch, int st, bool pitch, float v);
     void pushStepExtras();
@@ -160,9 +160,9 @@ public:
        step. Stored with the pattern, played as step automation written onto the parameter. */
     te::Plugin* beatInstrument() const;                               /* the BEAT track's sound source */
     void setBeatInstrument (const PluginDescription*);                /* null: back to the built-in kit */
-    /* D4WN KIT: the built-in drum sampler of the BEAT track (a pad per lane) */
+    /* K1T: the built-in drum sampler of the BEAT track (a pad per lane) */
     KitPlugin* kit() const;
-    static void applyKitStyle (KitPlugin&, int style);                /* D4WN KIT sounds: HOUSE, TECH HOUSE, FUTURE, BIG ROOM, AFRO */
+    static void applyKitStyle (KitPlugin&, int style);                /* K1T sounds: HOUSE, TECH HOUSE, FUTURE, BIG ROOM, AFRO */
     static const char* kitStyleName (int);
     static void applyErrorKit (KitPlugin&, int which);                /* ERROR KIT (LXR engine): ERROR HOUSE, 808, TECHNO, ELECTRO, GLITCH */
     static int numErrorKits();

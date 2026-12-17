@@ -116,12 +116,29 @@ public:
         if (xml == nullptr) return;
         applyValues ([&xml] (int p) { return (float) xml->getDoubleAttribute (fouram::info (p).id, fouram::info (p).def); }, f.getFileNameWithoutExtension());
     }
-    void saveUser (const String& name)
+    String presetText() const
     {
         XmlElement x ("FOURAM");
         for (int p = 0; p < fouram::NPAR; ++p) x.setAttribute (fouram::info (p).id, params[p]->getCurrentValue());
+        return x.toString();
+    }
+    /* a .4am from somewhere else (Discord): copied into your presets, then loaded */
+    void importFile()
+    {
+        auto fc = std::make_shared<FileChooser> ("Load a 4AM preset", File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads"), "*.4am");
+        fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, fc, keep = te::Plugin::Ptr (this)] (const FileChooser& f) {
+            const auto src = f.getResult();
+            if (! src.existsAsFile() || parseXML (src) == nullptr) return;
+            userFolder().createDirectory();
+            const auto dst = userFolder().getNonexistentChildFile (src.getFileNameWithoutExtension(), ".4am", false);
+            src.copyFileTo (dst);
+            loadUser (dst);
+        });
+    }
+    void saveUser (const String& name)
+    {
         userFolder().createDirectory();
-        x.writeTo (userFolder().getChildFile (File::createLegalFileName (name) + ".4am"));
+        userFolder().getChildFile (File::createLegalFileName (name) + ".4am").replaceWithText (presetText());
         state.setProperty ("presetName", name, getUndoManager());
     }
     void presetMenu (Component* near)
@@ -139,6 +156,7 @@ public:
         }
         m.addSeparator();
         m.addItem ("Save as ...", [this] { saveAs(); });
+        m.addItem ("Load a preset file ... (from Discord)", [this] { importFile(); });
         m.addItem ("Open the presets folder", [] { userFolder().createDirectory(); userFolder().startAsProcess(); });
         m.showMenuAsync (near != nullptr ? PopupMenu::Options().withTargetComponent (near) : PopupMenu::Options());
     }

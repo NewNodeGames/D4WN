@@ -443,7 +443,7 @@ public:
 private:
     Session& s;
     static constexpr int headH = 82, nameW = 150, knobW = 0;   /* two header rows: tools, then SEQ pages (HERZRASEN style) */
-    /* the panel's pages: STEP (the selected step) and the selected lane's sound (D4WN KIT) */
+    /* the panel's pages: STEP (the selected step) and the selected lane's sound (K1T) */
     CapButton tabBtn[4] { { "STEP", 56 }, { "SAMPLE", 57 }, { "SHAPE", 58 }, { "PLAY", 59 } };
     int tab = 0;
     std::unique_ptr<LanePanel> lanePanel;
@@ -740,7 +740,7 @@ public:
     }
     ~DockedPlugin() override { clear(); }
     std::function<void()> onGone;        /* the plugin was taken off its track (or went to its own window) */
-    Session* session = nullptr;          /* for the D4WN KIT's own panel */
+    Session* session = nullptr;          /* for the K1T's own panel */
     void checkFit();
     void show (te::Plugin*);
     void clear();

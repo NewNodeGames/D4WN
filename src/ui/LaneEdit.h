@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* The rack's lane editor (one lane of D4WN KIT: SAMPLE, SHAPE, PLAY) and the slicer window.
+/* The rack's lane editor (one lane of K1T: SAMPLE, SHAPE, PLAY) and the slicer window.
  * FL Studio's channel settings, cut down to what gets used and laid out in one panel. */
 #pragma once
 #include "Theme.h"
@@ -430,7 +430,7 @@ public:
                r.withTop (24).withHeight (14), Justification::centredLeft, 10.0f, DIM);
         if (s.kit() == nullptr)
         {
-            print (g, "SAMPLE, SHAPE and PLAY edit the sounds of the built-in D4WN KIT. The KIT now is a plugin with its own panel: switch KIT to \"D4WN kit\" to edit samples here.",
+            print (g, "SAMPLE, SHAPE and PLAY edit the sounds of the built-in K1T. The KIT now is a plugin with its own panel: switch KIT to \"K1T\" to edit samples here.",
                    r.withTop (showTitle ? 60.0f : 20.0f).withHeight (100), Justification::topLeft, 12.0f, TEXT.withAlpha (0.6f), 5);
             return;
         }

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* The D4WN KIT's big panel in the lower zone, in 4AM's night look (worn neon, flickering segments, grain, VHS shift):
+/* The K1T's big panel in the lower zone, in 4AM's night look (worn neon, flickering segments, grain, VHS shift):
  * the lanes as tabs on top, then MACHINE (ERROR KIT, D4WN, FM KIT), SOUND (the machine's knobs or the sample with its
  * wave), PLAY (choke, one shot / gate, swing, duplicate, own track), SHAPE (envelope and filter, or the ERROR KIT's
  * deeper knobs) and LFO | VELOCITY. Everything the inspector's lane editor did, on one page - the inspector stays free.
@@ -8,6 +8,8 @@
 #pragma once
 #include "LaneEdit.h"
 #include "TrigStrip.h"
+#include "ShareCard.h"
+#include "NightLook.h"
 
 class KitView : public Component, private Timer, public SettableTooltipClient
 {
@@ -45,12 +47,15 @@ public:
         const float sc = scale();
         const auto off = offset (sc);
         if (cache.isNull() || cacheScale != sc) renderStill (sc);
-        g.drawImageAt (cache, (int) off.x, (int) off.y);
-        g.saveState();
-        g.addTransform (AffineTransform::scale (sc).translated (off));
-        build();
-        drawLive (g);
-        g.restoreState();
+        auto frame = cache.createCopy();
+        {
+            Graphics fg (frame);
+            fg.addTransform (AffineTransform::scale (sc));
+            build();
+            drawLive (fg);
+        }
+        nightPost (frame, sc, grain, { 82, 344, 396, 612 });
+        g.drawImageAt (frame, (int) off.x, (int) off.y);
     }
     void mouseDown (const MouseEvent& e) override
     {
@@ -101,6 +106,7 @@ private:
     LanePanel lp;
     std::vector<Ctl> ctls;
     Image cache; float cacheScale = 0;
+    std::vector<uint8> grain;
     int drag = -1, hover = -1;
     float dragStart = 0;
     String lastSig;
@@ -151,7 +157,7 @@ private:
         if (auto* c = s.stepClip())
         {
             const int n = jmin (12, c->getChannels().size());
-            const float w = 1270.0f / (float) jmax (1, n);
+            const float w = 1130.0f / (float) jmax (1, n);
             for (int i = 0; i < n; ++i)
             {
                 const auto full = c->getChannels()[i]->name.get();
@@ -160,6 +166,8 @@ private:
             }
         }
         if (kit() == nullptr) return;
+        ctls.push_back ({ Btn, { 1456, 24, 124, 22 }, 0, 0, "SHARE", false, "Show this kit on Discord: a picture of the panel and the kit file, ready to load", 20 });
+        ctls.push_back ({ Btn, { 1456, 50, 124, 22 }, 0, 0, "LOAD", false, "Load a K1T kit file (from Discord)", 21 });
         /* MACHINE */
         const int r1[] = { M_SAMPLE, M_EDRUM, M_ESNARE, M_ECYMBAL, M_EHAT };
         for (int i = 0; i < 5; ++i) ctls.push_back ({ Machine, { 36.0f + (float) i * 88, 150, 82, 34 }, r1[i], 0, machineName (r1[i]), false, i == 0 ? "SAMPLE: the lane plays a sample file" : "ERROR KIT: a voice of the LXR engine" });
@@ -237,11 +245,40 @@ private:
                     case 10: lp.gateBtn.onClick(); break;
                     case 11: lp.dupBtn.onClick(); break;
                     case 12: lp.ownBtn.onClick(); break;
+                    case 20: shareKit(); break;
+                    case 21: loadKit(); break;
                     default: break;
                 }
                 break;
         }
         repaint();
+    }
+    void shareKit()
+    {
+        auto* k = kit();
+        if (k == nullptr) return;
+        int samples = 0;
+        const auto text = k->kitText (&samples);
+        auto pic = createComponentSnapshot (getLocalBounds(), true, 1.0f);
+        const float sc = scale(); const auto off = offset (sc);
+        pic = pic.getClippedImage (Rectangle<float> (0, 0, DW, DH).transformedBy (AffineTransform::scale (sc).translated (off)).toNearestInt().getIntersection (pic.getBounds()));
+        share::open ("K1T", "My kit", ".k1t", text, pic,
+                     samples > 0 ? String (samples) + (samples == 1 ? " lane plays a sample" : " lanes play samples") + " - not included, only the names" : String());
+    }
+    void loadKit()
+    {
+        auto fc = std::make_shared<FileChooser> ("Load a K1T kit", File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads"), "*.k1t");
+        SafePointer<KitView> safe (this);
+        fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [safe, fc] (const FileChooser& f) {
+            if (safe == nullptr || ! f.getResult().existsAsFile()) return;
+            if (auto* k = safe->kit())
+            {
+                if (! k->loadKitText (f.getResult().loadFileAsString())) { safe->s.say ("That is no K1T kit file"); return; }
+                safe->s.say ("K1T: " + f.getResult().getFileNameWithoutExtension() + " loaded");
+                safe->s.changed();
+                safe->lp.update(); safe->placeWave(); safe->repaint();
+            }
+        });
     }
     void placeWave()
     {
@@ -351,15 +388,15 @@ private:
                 txt (g, sct.name, sct.r.getX() + 16, sct.r.getY() + 20, 15.0f, LEG(), 1, Justification::left, 1.5f);
             }
             {
-                GlyphArrangement ga; ga.addLineOfText (theme::fontPt (60.0f, 1), "KIT", 26.0f, 72.0f);
+                GlyphArrangement ga; ga.addLineOfText (theme::fontPt (60.0f, 1), "K1T", 26.0f, 72.0f);
                 Path lp2; ga.createPath (lp2);
                 ColourGradient cg (Colours::white, 0, 22, Colour (0xfff2b3d9), 0, 74, false);
                 cg.addColour (0.48, Colour (0xffb8b8cc)); cg.addColour (0.52, Colour (0xff40334d));
                 g.setGradientFill (cg); g.fillPath (lp2);
                 g.setColour (ACC()); g.strokePath (lp2, PathStrokeType (1.5f));
             }
-            txt (g, "D4WN  .  DRUMS", 140, 44, 14.0f, ACC(), 1, Justification::left, 3.0f);
-            txt (g, "ERROR KIT // FM KIT", 140, 66, 10.0f, LEG(), 0, Justification::left, 2.0f);
+            txt (g, "D4WN  .  DRUMS", 150, 44, 14.0f, ACC(), 1, Justification::left, 3.0f);
+            txt (g, "ERROR KIT // FM KIT", 150, 66, 10.0f, LEG(), 0, Justification::left, 2.0f);
             txt (g, "ERROR KIT", 124, 143, 10.0f, LEG());
             txt (g, "D4WN", 36, 211, 10.0f, LEG());
             txt (g, "FM KIT", 36, 279, 10.0f, LEG());
@@ -374,22 +411,7 @@ private:
             }
             for (int i = 0; i < 3; ++i) { g.setColour (Colours::white.withAlpha (0.06f)); g.fillRect (0.0f, 100.0f + sr.nextFloat() * (DH - 160), DW, 2.0f + sr.nextFloat() * 4.0f); }
         }
-        Image::BitmapData bd (cache, Image::BitmapData::readWrite);
-        Random nr (6);
-        for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x)
-            {
-                const int n = nr.nextInt (24) - 8;
-                if (n <= 0) continue;
-                auto px = bd.getPixelColour (x, y);
-                bd.setPixelColour (x, y, Colour ((uint8) jmin (255, px.getRed() + n), (uint8) jmin (255, px.getGreen() + n), (uint8) jmin (255, px.getBlue() + n)));
-            }
-        const int sh = jmax (1, roundToInt (2.0f * sc));
-        for (int y = 0; y < h; ++y)
-        {
-            for (int x = w - 1; x >= sh; --x) { auto a = bd.getPixelColour (x, y), b = bd.getPixelColour (x - sh, y); bd.setPixelColour (x, y, Colour (b.getRed(), a.getGreen(), a.getBlue())); }
-            for (int x = 0; x < w - sh; ++x) { auto a = bd.getPixelColour (x, y), b = bd.getPixelColour (x + sh, y); bd.setPixelColour (x, y, Colour (a.getRed(), a.getGreen(), b.getBlue())); }
-        }
+        grain = nightGrain (w, h, 0.35f);   /* K1T: much less grain than 4AM - it is a working page */
     }
     void drawLive (Graphics& g)
     {

@@ -585,10 +585,23 @@ private:
                 FourAmView::skinFile().replaceWithText (args.contains ("fourampurple") ? "1" : "0");
                 for (auto* t : v.session.tracks())
                     for (auto* p : t->pluginList) if (dynamic_cast<FourAmPlugin*> (p) != nullptr) { v.session.selectTrack (t); openPluginWindow (*p); break; }
+                if (auto raw = SystemStats::getEnvironmentVariable ("D4WN_4AMRAW", {}); raw.isNotEmpty())   /* the panel alone at its design size */
+                    for (auto* t : v.session.tracks())
+                        for (auto* p : t->pluginList)
+                            if (auto* fa = dynamic_cast<FourAmPlugin*> (p))
+                            {
+                                if (args.contains ("concrete")) fa->loadFactory (3);
+                                FourAmView fv (*fa);
+                                fv.setSize (1600, 640);
+                                auto im = fv.createComponentSnapshot (fv.getLocalBounds(), true, 1.0f);
+                                File (raw).deleteFile();
+                                FileOutputStream os (File { raw });
+                                PNGImageFormat().writeImageToStream (im, os);
+                            }
             }
             if (auto kf = SystemStats::getEnvironmentVariable ("D4WN_LXRKIT", {}); kf.isNotEmpty())   /* self-test: an LXR-02 kit loaded */
                 Logger::writeToLog ("LXR kit: " + v.session.importLxrKit (File (kf)));
-            if (args.contains ("kitpanel") || args.contains ("kiterr") || args.contains ("kitsample"))   /* the D4WN KIT's big panel (kiterr: lane 1 on the ERROR KIT's drum) */
+            if (args.contains ("kitpanel") || args.contains ("kiterr") || args.contains ("kitsample"))   /* the K1T's big panel (kiterr: lane 1 on the ERROR KIT's drum) */
                 if (auto* k = v.session.ensureKit())
                 {
                     if (args.contains ("kitsample")) k->setFlag (v.session.laneNote (0), "machine", 0);

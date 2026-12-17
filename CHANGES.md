@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- 4AM and the drum kit glow like the original sketch: the neon blooms, VHS colour shift, a few torn lines, fine grain
+- The drum kit is now called K1T
+- SHARE on 4AM and K1T: your sound goes straight to the Discord presets channel - a picture of the panel and the preset file
+- 4AM: "Load a preset file ..." in the preset menu, K1T: LOAD - for sounds you got from Discord
 
 ## 1.0.17
 - The D4WN KIT has its own big panel in the lower zone, in the 4AM night look: lanes as tabs, machine, sound, play, shape, LFO and velocity on one page. The inspector is free again.

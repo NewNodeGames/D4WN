@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* D4WN KIT: the BEAT track's built-in drum sampler. One PAD per lane (by its MIDI note), each a region of a sample
+/* K1T: the BEAT track's built-in drum sampler. One PAD per lane (by its MIDI note), each a region of a sample
  * file with its own knobs (KitDsp). Slices of a loop are pads that share one file. Saved in the song. */
 #pragma once
 #include "Common.h"
@@ -13,10 +13,10 @@ public:
     ~KitPlugin() override { state.removeListener (&watch); notifyListenersOfDeletion(); }
     static const char* getPluginName() { return "D4WN Kit"; }
     static inline const char* xmlTypeName = "d4wnKit";
-    String getName() const override { return "D4WN KIT"; }
+    String getName() const override { return "K1T"; }
     String getPluginType() override { return xmlTypeName; }
     String getShortName (int) override { return "KIT"; }
-    String getSelectableDescription() override { return "D4WN kit"; }
+    String getSelectableDescription() override { return "K1T"; }
     bool isSynth() override { return true; }
     bool takesMidiInput() override { return true; }
     bool takesAudioInput() override { return false; }
@@ -125,6 +125,39 @@ public:
         for (int c = 0; c < s->buf.getNumChannels(); ++c) s->peak = std::max (s->peak, s->buf.getMagnitude (c, 0, n));
         cache[key] = s;
         return s;
+    }
+
+    /* K1T kits to share: every pad's sound (machine, knobs, flags). Samples travel by their file name only - never a
+       full path (it would show the user's folders); on loading, a sample is looked for in Documents/D4WN/Samples */
+    String kitText (int* samples = nullptr) const
+    {
+        ValueTree k ("K1T");
+        int n = 0;
+        for (auto c : state)
+            if (c.hasType (padType))
+            {
+                auto p = c.createCopy();
+                if (p.hasProperty ("file")) { p.setProperty ("file", File (p["file"].toString()).getFileName(), nullptr); ++n; }
+                k.appendChild (p, nullptr);
+            }
+        if (samples != nullptr) *samples = n;
+        return k.toXmlString();
+    }
+    bool loadKitText (const String& text)
+    {
+        auto k = ValueTree::fromXml (text);
+        if (! k.hasType ("K1T")) return false;
+        if (auto* u = getUndoManager()) u->beginNewTransaction();
+        for (int i = state.getNumChildren(); --i >= 0;) if (state.getChild (i).hasType (padType)) state.removeChild (i, getUndoManager());
+        for (auto c : k)
+            if (c.hasType (padType))
+            {
+                auto p = c.createCopy();
+                if (p.hasProperty ("file")) p.setProperty ("file", samplesFolder().getChildFile (File::createLegalFileName (p["file"].toString())).getFullPathName(), nullptr);
+                state.appendChild (p, getUndoManager());
+            }
+        refresh();
+        return true;
     }
 
     /* the state into the engine (message thread) */
