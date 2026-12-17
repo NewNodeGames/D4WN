@@ -8,7 +8,7 @@ const shared = new Map();  // ip -> [timestamps] for /share
 // SHARE (4AM, K1T): {kind, name, who, line, note, version, fileName, file (base64), image (base64 png)} -> a post in the
 // Discord presets channel with the panel picture and the preset file. Webhook: env.DISCORD_PRESETS_WEBHOOK (secret).
 async function share(req, env, ip) {
-  if (!env.DISCORD_PRESETS_WEBHOOK) return new Response("sharing is not set up", { status: 501 });
+  if (!env.DISCORD_PRESETS_WEBHOOK && !env.DISCORD_BOT_TOKEN) return new Response("sharing is not set up", { status: 501 });
   const now = Date.now(), hour = 3600_000;
   const list = (shared.get(ip) || []).filter(t => now - t < hour);
   if (list.length >= 10) return new Response("too many shares, try again later", { status: 429 });
@@ -34,17 +34,23 @@ async function share(req, env, ip) {
     `by ${clip(r.who, 40).trim() || "anonymous"}  ·  D4WN ${clip(r.version, 20)}`,
     kind === "4AM" ? "_Load it: 4AM preset menu → Load a preset file ..._" : "_Load it: K1T panel → LOAD_",
   ].filter(Boolean);
+  // the forum's post for this instrument ("4AM", "K1T"): shared sounds land there as replies
+  const thread = kind === "4AM" ? env.PRESETS_THREAD_4AM : env.PRESETS_THREAD_K1T;
   const post = async (asThread) => {
     const form = new FormData();
     const payload = { content: lines.join("\n").slice(0, 1990), allowed_mentions: { parse: [] } };
-    if (asThread) payload.thread_name = `${kind} · ${name}`.slice(0, 100);
+    if (asThread && !thread) payload.thread_name = `${kind} · ${name}`.slice(0, 100);
     form.append("payload_json", JSON.stringify(payload));
     form.append("files[0]", new Blob([file], { type: "application/octet-stream" }), fileName);
     if (image) form.append("files[1]", new Blob([image], { type: "image/png" }), fileName.replace(/\.\w+$/, ".png"));
-    return fetch(env.DISCORD_PRESETS_WEBHOOK + "?wait=true", { method: "POST", body: form });
+    if (env.DISCORD_PRESETS_WEBHOOK)
+      return fetch(env.DISCORD_PRESETS_WEBHOOK + "?wait=true" + (thread ? "&thread_id=" + thread : ""), { method: "POST", body: form });
+    // no webhook: the bot posts (it needs a thread to post into)
+    if (!thread) return new Response("no thread", { status: 501 });
+    return fetch(`https://discord.com/api/v10/channels/${thread}/messages`, { method: "POST", body: form, headers: { Authorization: "Bot " + env.DISCORD_BOT_TOKEN } });
   };
-  let res = await post(true);              // a forum channel: one thread per sound
-  if (res.status === 400) res = await post(false);   // a normal text channel: just the post
+  let res = await post(true);
+  if (res.status === 400 && !thread) res = await post(false);   // a normal text channel: just the post
   return new Response(res.ok ? "ok" : "discord said " + res.status, { status: res.ok ? 200 : 502 });
 }
 

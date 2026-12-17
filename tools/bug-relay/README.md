@@ -14,7 +14,7 @@ Without a relay, the 🐞 window copies the report and opens Discord instead.
 The same worker takes `/share`: the SHARE button sends the panel picture and the preset file, the worker posts both into
 the presets channel (a forum channel gets one thread per sound, a text channel a plain post).
 
-1. In Discord: the presets channel → Edit Channel → Integrations → Webhooks → New Webhook → copy URL.
+1. Easiest: homepage repo -> Actions -> "D4WN share setup" (needs the secret CLOUDFLARE_API_TOKEN there). It finds the presets forum, makes the posts 4AM and K1T, a webhook, and deploys this worker. By hand instead:
 2. Worker → Settings → Variables → add secret `DISCORD_PRESETS_WEBHOOK` = that URL.
 3. Paste the new `worker.js` and deploy.
 
