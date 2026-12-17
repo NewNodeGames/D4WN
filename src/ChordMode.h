@@ -209,8 +209,8 @@ struct Shared
     bool isLive (uint32_t id) const { for (auto& l : liveIds) if (l.load() != 0 && l.load() == id) return true; return false; }
     /* PERFORM pads from a controller (Launchkey pads etc.): which note/CC holds which pad; learned in LIVE.
        code: 0 none, 0x100 | note, 0x200 | cc. The audio side sets the pad's flag in 'performHeld'. */
-    std::array<std::atomic<int>, 6> padMap {};
-    std::array<std::atomic<bool>, 6> padHeld {};               /* read by the PERFORM plugin on the master */
+    std::array<std::atomic<int>, 12> padMap {};
+    std::array<std::atomic<bool>, 12> padHeld {};               /* read by the PERFORM plugin on the master */
     std::atomic<int> lastLive { 0 };                           /* the last live note/CC (same code), for learning */
     std::atomic<uint32_t> liveCount { 0 };
     std::atomic<bool> needed { false };                         /* the input plugin is on the track (chord mode or mapped pads) */

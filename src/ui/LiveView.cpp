@@ -66,7 +66,7 @@ LiveView::~LiveView() { s.removeChangeListener (this); }
 
 void LiveView::resized()
 {
-    const int gridBottom = (int) stopCell (0).getBottom() + 14 + padH + 10;
+    const int gridBottom = (int) stopCell (0).getBottom() + 14 + 2 * padH + 8 + 10;
     editor.setBounds (getLocalBounds().withTop (jmin (gridBottom, getHeight() - 160)));
     auto r = getLocalBounds().reduced (12, 10).removeFromTop (34);
     backToArr.setBounds (r.removeFromRight (220));
@@ -100,9 +100,9 @@ Rectangle<float> LiveView::sceneBtn (int scene) const
 /* the PERFORM pads, under the grid: hold to play */
 Rectangle<float> LiveView::pad (int i) const
 {
-    const float y = stopCell (0).getBottom() + 14;
+    const float y = stopCell (0).getBottom() + 14 + (float) (i / 6) * (padH + 8);   /* two rows: the classics, then MUTATE */
     const float w = jmin (140.0f, ((float) getWidth() - 24) / 6.0f);
-    return { 12.0f + (float) i * w, y, w - 8, (float) padH };
+    return { 12.0f + (float) (i % 6) * w, y, w - 8, (float) padH };
 }
 
 te::ClipSlot* LiveView::slot (te::AudioTrack& t, int scene) const
@@ -250,8 +250,11 @@ void LiveView::paint (Graphics& g)
     /* PERFORM pads: hold to play */
     if (! ts.isEmpty())
     {
-        static const char* names[] = { "FILTER", "STUTTER", "TAPE STOP", "ECHO", "WASH", "RISER" };
-        static const char* subs[] = { "sweep down", "1/16 repeat", "slow to a halt", "dotted 1/8", "reverb throw", "2 bar build" };
+        static const char* names[] = { "FILTER", "STUTTER", "TAPE STOP", "ECHO", "WASH", "RISER",
+                                       "ERODE", "MORPH", "ENTANGLE", "RIPPLE", "GATE", "CRUSH" };
+        static const char* subs[] = { "sweep down", "1/16 repeat", "slow to a halt", "dotted 1/8", "reverb throw", "2 bar build",
+                                      "eats 1/16s, spreads", "toy > glass > rubber > brutal", "swaps the 1/16s", "hits echo out",
+                                      "1/16 chop", "bits and rate" };
         auto* pf = s.perform();
         for (int i = 0; i < PerformFx::numFx; ++i)
         {
@@ -268,6 +271,7 @@ void LiveView::paint (Graphics& g)
                    r.withTop (r.getBottom() - r.getHeight() * 0.42f), Justification::centred, 10.0f, learn ? WARN : DIM);
         }
         print (g, "PERFORM  -  hold  |  right-click: learn a controller pad", pad (5).translated (pad (5).getWidth() + 16, 0).withWidth (300), Justification::centredLeft, 10.5f, DIM);
+        print (g, "MUTATE  -  most go deeper the longer you hold", pad (11).translated (pad (11).getWidth() + 16, 0).withWidth (300), Justification::centredLeft, 10.5f, DIM);
     }
     if (ts.isEmpty()) print (g, "Add a track first (TRACK > + TRACK)", getLocalBounds().toFloat(), Justification::centred, 16.0f, DIM);
 }
