@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.0.18
 - 4AM and the drum kit glow like the original sketch: the neon blooms, VHS colour shift, a few torn lines, fine grain
 - The drum kit is now called K1T
 - 4AM: "Load a preset file ..." in the preset menu, K1T: LOAD - for sounds you got from someone else
