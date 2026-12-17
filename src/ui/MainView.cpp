@@ -172,6 +172,9 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     swtdScan->onDone = [this] (int n) { session.ensureMastering(); session.changed(); Logger::writeToLog ("SWTD plugins found: " + String (n)); };
     top.onTour = [this] { startTour (1); };
     offerTour();
+    const auto cmd = JUCEApplicationBase::getCommandLineParameters();
+    if (! cmd.contains ("--shot") && ! cmd.contains ("--export") && ! cmd.contains ("--render"))
+        Timer::callAfterDelay (2500, [sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr) sp->offerCrashReport(); });
 }
 
 static FileSearchPath swtdFolders()
@@ -586,6 +589,18 @@ private:
         close();
     }
 };
+
+/* D4WN crashed last time and the crash wasn't reported yet: the bug card opens by itself with it (one click) */
+void MainView::offerCrashReport()
+{
+    const auto crash = logFile().getSiblingFile ("crash.txt"), seen = logFile().getSiblingFile ("crash-offered.txt");
+    if (! crash.existsAsFile() || (seen.existsAsFile() && seen.getLastModificationTime() >= crash.getLastModificationTime())) return;
+    seen.replaceWithText (crash.getLastModificationTime().toISO8601 (true));
+    if (Time::getCurrentTime() - crash.getLastModificationTime() > RelativeTime::days (3)) return;
+    reportBug();
+    if (auto* c = dynamic_cast<BugReportCard*> (bugCard.get()))
+        c->prefill ("Crash", "D4WN closed by itself last time. What did you do just before? (e.g. changed the audio device, opened a plugin)\n\n");
+}
 
 void MainView::reportBug()
 {

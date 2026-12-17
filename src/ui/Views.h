@@ -1008,6 +1008,7 @@ public:
     void demoMeters() { mix.demoMeters(); }
     void demoScan() { setView (2); mix.demoScan(); }
     void reportBug();
+    void offerCrashReport();
     void lowerZone (int w) { track.setLower (w); }
     void askMode();
     void applyMode();

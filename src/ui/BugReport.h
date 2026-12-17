@@ -31,7 +31,8 @@ public:
         body.setMultiLine (true, true);
         body.setReturnKeyStartsNewLine (true);
         body.setTextToShowWhenEmpty ("What happened? What did you expect? Steps to make it happen again.", theme::DIM);
-        name.setTextToShowWhenEmpty ("Your Discord name (optional, so I can answer)", theme::DIM);
+        name.setTextToShowWhenEmpty ("Your Discord name - without it I can't ask you anything back", theme::DIM);
+        name.setText (nameFile().loadFileAsString().trim(), false);   /* remembered from the last report */
         title.setInputRestrictions (80);
         body.setInputRestrictions (1500);
         name.setInputRestrictions (40);
@@ -43,6 +44,9 @@ public:
     ~BugReportCard() override { stopThread (8000); }
 
     std::function<void()> onClose;
+    static File nameFile() { return logFile().getSiblingFile ("discord-name.txt"); }
+    /* after a crash: the card opens by itself with the crash already in it */
+    void prefill (const String& t, const String& b) { title.setText (t, false); body.setText (b, false); }
 
     void paint (Graphics& g) override
     {
@@ -117,6 +121,7 @@ private:
         o->setProperty ("title", title.getText().trim());
         o->setProperty ("body", body.getText().trim());
         o->setProperty ("name", name.getText().trim());
+        if (name.getText().trim().isNotEmpty()) nameFile().replaceWithText (name.getText().trim());
         o->setProperty ("version", String (DAW_VERSION));
         o->setProperty ("os", SystemStats::getOperatingSystemName() + ", " + SystemStats::getCpuModel());
         o->setProperty ("log", logTail());
