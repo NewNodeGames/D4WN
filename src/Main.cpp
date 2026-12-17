@@ -67,6 +67,7 @@ public:
         engine->getPluginManager().createBuiltInType<SafetyPlugin>();
         engine->getPluginManager().createBuiltInType<MasterPlugin>();
         engine->getPluginManager().createBuiltInType<StripEqPlugin>();
+        engine->getPluginManager().createBuiltInType<ConsolePlugin>();
         engine->getPluginManager().createBuiltInType<VcaGainPlugin>();
         engine->getPluginManager().createBuiltInType<ChordModePlugin>();
         engine->getPluginManager().createBuiltInType<PerformPlugin>();

@@ -128,6 +128,8 @@ Session::~Session()
     surfaceOff();
 }
 
+static const Identifier consoleSongID ("d4wnConsoleSound");   /* this song has the console sound */
+
 void Session::newSong()
 {
     if (edit != nullptr) edit->getTransport().stop (false, true);
@@ -137,6 +139,7 @@ void Session::newSong()
     file = songsFolder().getChildFile ("Untitled.d4wn");
     edit = te::createEmptyEdit (engine, file);
     edit->playInStopEnabled = true;
+    edit->state.setProperty (consoleSongID, true, nullptr);   /* new songs sound like the console */
     buildDefaultSong();
     ensureMastering();
     enableInputs();
@@ -921,13 +924,16 @@ bool Session::isStripPlugin (const te::Plugin& p) { return p.state.getProperty (
 
 void Session::ensureChannelStrip (te::PluginList& list)
 {
-    bool hasEq = false, hasComp = false;
+    bool hasEq = false, hasComp = false, hasConsole = false;
     for (auto* p : list)
         if (isStripPlugin (*p))
         {
             hasEq |= dynamic_cast<StripEqPlugin*> (p) != nullptr;
             hasComp |= dynamic_cast<te::CompressorPlugin*> (p) != nullptr;
+            hasConsole |= dynamic_cast<ConsolePlugin*> (p) != nullptr;
         }
+    /* the console sound: on in every song made since it exists; older songs keep their clean sound */
+    const bool console = (bool) edit->state.getProperty (consoleSongID, false);
     /* before the volume fader (or at the start of the master chain) */
     int at = 0;
     for (int i = 0; i < list.size(); ++i)
@@ -938,6 +944,7 @@ void Session::ensureChannelStrip (te::PluginList& list)
         if (auto p = edit->getPluginCache().createNewPlugin (StripEqPlugin::xmlTypeName, {}))
         {
             p->state.setProperty (stripID, true, nullptr);
+            if (console) p->state.setProperty (StripEqPlugin::consoleID, true, nullptr);
             p->setEnabled (false);
             list.insertPlugin (p, at++, nullptr);
         }
@@ -948,6 +955,18 @@ void Session::ensureChannelStrip (te::PluginList& list)
             p->setEnabled (false);
             list.insertPlugin (p, at, nullptr);
             if (auto* c = dynamic_cast<te::CompressorPlugin*> (p.get())) setComp (*c, glue, 0.3f);
+        }
+    if (! hasConsole)
+        if (auto p = edit->getPluginCache().createNewPlugin (ConsolePlugin::xmlTypeName, {}))
+        {
+            p->state.setProperty (stripID, true, nullptr);
+            p->setEnabled (console);
+            /* after EQ and dynamics, right before the fader (on the master: at the start, the mix bus amp) */
+            int pos = 0;
+            for (int i = 0; i < list.size(); ++i)
+                if (dynamic_cast<te::VolumeAndPanPlugin*> (list[i]) != nullptr) { pos = i; break; }
+                else if (isStripPlugin (*list[i])) pos = i + 1;
+            list.insertPlugin (p, pos, nullptr);
         }
 }
 

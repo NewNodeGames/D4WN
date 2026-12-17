@@ -1,5 +1,7 @@
 // D4WN MASTER: louder with drive, never above its ceiling, finite, bass in mono.
 #include "../src/MasterDsp.h"
+#define D4WN_CONSOLE_DSP_ONLY
+#include "../src/Console.h"
 #include <cstdio>
 #include <random>
 static int fails = 0;
@@ -122,6 +124,30 @@ int main()
             char msg[64]; std::snprintf (msg, sizeof msg, "%s turned fast does not click", names[k]);
             CHECK (moving < std::max (0.004f, still * 2.0f), msg);
         }
+    }
+    {   /* the console: nearly clean at normal levels, a little colour near 0 dBFS, soft above it, never wild */
+        auto thd = [] (float amp, float& peak) {
+            ConsoleDsp c; c.prepare (48000);
+            const int N = 48000; std::vector<float> x (N);
+            for (int i = 0; i < N; ++i) x[(size_t) i] = amp * (float) std::sin (2 * 3.14159265358979 * 1000.0 * i / 48000.0);
+            float* ch[1] = { x.data() }; c.process (ch, 1, N);
+            double h[6] {};
+            for (int k = 1; k <= 5; ++k)
+            {
+                double re = 0, im = 0;
+                for (int i = 24000; i < N; ++i) { const double ph = 2 * 3.14159265358979 * 1000.0 * k * i / 48000.0; re += x[(size_t) i] * std::cos (ph); im += x[(size_t) i] * std::sin (ph); }
+                h[k] = std::sqrt (re * re + im * im);
+            }
+            peak = 0; for (int i = 24000; i < N; ++i) peak = std::max (peak, std::abs (x[(size_t) i]));
+            return 100.0 * std::sqrt (h[2] * h[2] + h[3] * h[3] + h[4] * h[4] + h[5] * h[5]) / h[1];
+        };
+        float pk;
+        const double t18 = thd (0.126f, pk), t0 = thd (1.0f, pk);
+        thd (4.0f, pk);
+        std::printf ("console: THD %.4f %% at -18 dBFS, %.3f %% at 0 dBFS, peak %.2f at +12 dBFS in\n", t18, t0, pk);
+        CHECK (t18 < 0.05 && t18 > 0.001, "console nearly clean at -18 dBFS");
+        CHECK (t0 < 0.5 && t0 > 0.05, "console a little colour at 0 dBFS");
+        CHECK (pk < 2.1f, "console rounds off above +3.5 dBFS");
     }
     if (fails == 0) std::printf ("master: all good\n");
     return fails ? 1 : 0;

@@ -148,3 +148,9 @@ cmake --build build -j
   background scan + lazy waveform peaks, preview via its own AudioSourcePlayer on the device manager, drag = external file drag).
 - Mac: d4wnHome() = ~/Music/D4WN (Documents is TCC-protected), elsewhere Documents/D4WN.
 - Asked for next: sample slicing in the SAMPLER with slices playable as MIDI steps, audio clips cut/move like MIDI clips, stretch shown as a clip.
+
+## 17.12.2026
+- MASTER: every knob and on/off glides sample by sample (MasterDsp sm[]); master_test turns each knob between its extremes every block and checks for clicks.
+- LIVE: 12 PERFORM pads in two rows (PerformFx): ERODE, MORPH, ENTANGLE, RIPPLE (COLLAPSE's MUTATE ideas on the mix audio), GATE, CRUSH; STUTTER/TAPE STOP crossfade in and out. perform_test checks press/release for clicks. padMap/padHeld now 12.
+- MIX console sound (Console.h + StripEq console curves): hidden ConsolePlugin in every strip before the fader and at the start of the master chain; song flag d4wnConsoleSound set in newSong(), old songs stay clean (console plugin added disabled, EQ without "console" property). No UI switch yet. Channel compressor is still Tracktion's (next: G-series style channel dynamics + 18 dB/oct HPF).
+- Earlier today/16.12 (not in the section above): ERROR KIT LXR .SND import, FM DRUM + PHYS machines, knob smoothing in KIT voices, 4OSC renamed 4AM, crash report offer (crash.txt).

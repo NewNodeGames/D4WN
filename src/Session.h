@@ -8,6 +8,7 @@
 #include "SwtdLink.h"
 #include "StripEq.h"
 #include "Vca.h"
+#include "Console.h"
 #include "ChordModePlugin.h"
 #include "PerformPlugin.h"
 #include "Gate.h"

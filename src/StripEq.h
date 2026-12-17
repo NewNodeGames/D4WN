@@ -2,7 +2,10 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* The channel strip's EQ: low shelf, two bells, high shelf. Built on state-variable filters (trapezoidal, after
  * A. Simper) whose settings glide sample by sample, so dragging a node on the curve never clicks or crackles
- * (the engine's 4-band EQ swaps its filter coefficients once per block, which does). */
+ * (the engine's 4-band EQ swaps its filter coefficients once per block, which does).
+ * With the console sound on (every new song) it curves like a classic British 80s console EQ: the bells get narrower
+ * the more they boost or cut (gentle and wide for small moves, focused for big ones), the shelves dip a little
+ * before they lift (and the other way round). */
 #pragma once
 #include "Common.h"
 
@@ -95,7 +98,7 @@ public:
                 cur[b][0] *= std::pow (target[b][0] / cur[b][0], glide);     /* frequency glides on a log scale */
                 cur[b][1] += (target[b][1] - cur[b][1]) * glide;
                 cur[b][2] += (target[b][2] - cur[b][2]) * glide;
-                c[b] = coef (typeOf (b), cur[b][0], cur[b][1], cur[b][2], sr);
+                c[b] = coef (typeOf (b), cur[b][0], cur[b][1], cur[b][2], sr, isConsole());
             }
             for (int ch = 0; ch < nch; ++ch)
             {
@@ -130,7 +133,7 @@ public:
             const float gain = jlimit (minGain, maxGain, band[b].g->getCurrentValue());
             if (std::abs (gain) < 0.005f) continue;
             const auto k = coef (typeOf (b), jlimit (minFreq, maxFreq, band[b].f->getCurrentValue()), gain,
-                                 jlimit (minQ, maxQ, band[b].q->getCurrentValue()), 48000.0);
+                                 jlimit (minQ, maxQ, band[b].q->getCurrentValue()), 48000.0, isConsole());
             const double w = std::tan (MathConstants<double>::pi * jmin ((double) f, 23900.0) / 48000.0) / k.g;
             /* s = jw: LP = 1/(s^2+ks+1), BP = s/(...) */
             const double dr = 1.0 - w * w, di = k.k * w, den = dr * dr + di * di;
@@ -142,6 +145,9 @@ public:
         }
         return (float) (10.0 * std::log10 (jmax (1.0e-12, re * re + im * im)));
     }
+
+    static inline const Identifier consoleID { "console" };
+    bool isConsole() const { return (bool) state.getProperty (consoleID, false); }
 
     te::AutomatableParameter::Ptr loFreq, loGain, loQ, midFreq1, midGain1, midQ1, midFreq2, midGain2, midQ2, hiFreq, hiGain, hiQ;
 
@@ -158,9 +164,14 @@ private:
 
     static Type typeOf (int b) { return b == 0 ? lowShelf : (b == 3 ? highShelf : bell); }
 
-    static Coef coef (Type t, float freq, float db, float q, double sampleRate)
+    static Coef coef (Type t, float freq, float db, float q, double sampleRate, bool console = false)
     {
         Coef c;
+        if (console)
+        {
+            if (t == bell) q = jlimit (0.2f, 8.0f, q * (0.6f + 0.08f * std::abs (db)));   /* proportional Q */
+            else q = jlimit (0.2f, 2.0f, q * 1.3f);                                          /* the shelf's dip and bump */
+        }
         const float A = std::pow (10.0f, db / 40.0f);
         const float w = (float) std::tan (MathConstants<double>::pi * jmin ((double) freq, sampleRate * 0.49) / sampleRate);
         switch (t)
