@@ -124,15 +124,25 @@ Session::~Session()
 {
     linkPoll.reset();
     countTimer.reset();
-    if (edit != nullptr) edit->getTransport().stop (false, true);
+    retireSong();
     surfaceOff();
 }
 
 static const Identifier consoleSongID ("d4wnConsoleSound");   /* this song has the console sound */
 
+/* before a song is freed: stop it and close the automation being written. The engine keeps listening to every
+   parameter it records, and frees that only after the plugins are gone - reading freed memory (bug #178: a new song
+   while the old one played and AUTO was writing). */
+void Session::retireSong()
+{
+    if (edit == nullptr) return;
+    edit->getTransport().stop (false, true);
+    edit->getAutomationRecordManager().punchOut (false);
+}
+
 void Session::newSong()
 {
-    if (edit != nullptr) edit->getTransport().stop (false, true);
+    retireSong();
     for (auto& f : beforeSongChange) f();
     releaseSongPointers();
     edit.reset();
@@ -172,7 +182,7 @@ bool Session::load (const File& f)
 {
     auto loaded = te::loadEditFromFile (engine, f);
     if (loaded == nullptr) return false;
-    if (edit != nullptr) edit->getTransport().stop (false, true);
+    retireSong();
     for (auto& fn : beforeSongChange) fn();
     releaseSongPointers();
     edit = std::move (loaded);

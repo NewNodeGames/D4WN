@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Plugins are scanned in a helper process: a plugin that crashes while being scanned (seen with Loopcloud Sounds and Scaler 2 on Mac) is skipped and D4WN keeps running
+- Fixed a crash when starting a new song (or opening one) while the old song played and AUTO was writing automation
 
 ## 1.0.19
 - Crash with old graphics drivers (old Intel HD): after a crash inside the graphics driver D4WN draws without the graphics card from then on. SETUP has a switch "Draw with the graphics card"

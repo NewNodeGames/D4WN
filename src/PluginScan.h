@@ -1,0 +1,164 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* Plugin scanning in a helper process (like JUCE's AudioPluginHost): D4WN starts a second copy of itself that only
+ * loads each plugin to read its description. A plugin that crashes while being looked at (seen with Loopcloud Sounds
+ * and Scaler 2 on macOS) takes down the helper, not D4WN - it is marked as failed and the scan goes on.
+ * A plugin that hangs is given up on after a while. */
+#pragma once
+#include "Common.h"
+#include <condition_variable>
+#include <mutex>
+#include <queue>
+
+namespace pluginscan
+{
+inline constexpr const char* uid = "d4wnscan";
+
+/* the helper process: answers "format + file" with the plugin descriptions it found */
+class Worker final : private ChildProcessWorker, private AsyncUpdater
+{
+public:
+    Worker() { addDefaultFormatsToManager (formats); }
+    using ChildProcessWorker::initialiseFromCommandLine;
+
+private:
+    void handleMessageFromCoordinator (const MemoryBlock& mb) override
+    {
+        if (mb.isEmpty()) return;
+        const std::lock_guard<std::mutex> lock (mutex);
+        if (const auto r = scan (mb); ! r.isEmpty()) send (r);
+        else { pending.emplace (mb); triggerAsyncUpdate(); }   /* some formats must be created on the message thread */
+    }
+    void handleConnectionLost() override { JUCEApplicationBase::quit(); }
+    void handleAsyncUpdate() override
+    {
+        for (;;)
+        {
+            const std::lock_guard<std::mutex> lock (mutex);
+            if (pending.empty()) return;
+            send (scan (pending.front()));
+            pending.pop();
+        }
+    }
+    OwnedArray<PluginDescription> scan (const MemoryBlock& block)
+    {
+        MemoryInputStream in (block, false);
+        const auto formatName = in.readString(), id = in.readString();
+        PluginDescription pd;
+        pd.fileOrIdentifier = id;
+        pd.uniqueId = pd.deprecatedUid = 0;
+        OwnedArray<PluginDescription> out;
+        for (auto* f : formats.getFormats())
+            if (f->getName() == formatName
+                && (MessageManager::getInstance()->isThisTheMessageThread() || f->requiresUnblockedMessageThreadDuringCreation (pd)))
+                f->findAllTypesForFile (out, id);
+        return out;
+    }
+    void send (const OwnedArray<PluginDescription>& r)
+    {
+        XmlElement xml ("LIST");
+        for (auto* d : r) xml.addChildElement (d->createXml().release());
+        const auto s = xml.toString();
+        sendMessageToCoordinator ({ s.toRawUTF8(), s.getNumBytesAsUTF8() });
+    }
+    std::mutex mutex;
+    std::queue<MemoryBlock> pending;
+    AudioPluginFormatManager formats;
+};
+
+/* D4WN's side: one helper for the whole scan, a new one after a plugin killed it */
+class Helper final : private ChildProcessCoordinator
+{
+public:
+    Helper() { ok = launchWorkerProcess (File::getSpecialLocation (File::currentExecutableFile), uid, 0, 0); }
+    bool ok = false;
+    enum class State { timeout, result, lost };
+    State wait (std::unique_ptr<XmlElement>& xml)
+    {
+        std::unique_lock<std::mutex> lock (mutex);
+        if (! cv.wait_for (lock, std::chrono::milliseconds (50), [this] { return got || lost; })) return State::timeout;
+        const auto s = lost ? State::lost : State::result;
+        lost = got = false;
+        xml = std::move (reply);
+        return s;
+    }
+    using ChildProcessCoordinator::sendMessageToWorker;
+
+private:
+    void handleMessageFromWorker (const MemoryBlock& mb) override
+    {
+        const std::lock_guard<std::mutex> lock (mutex);
+        reply = parseXML (mb.toString());
+        got = true;
+        cv.notify_one();
+    }
+    void handleConnectionLost() override
+    {
+        const std::lock_guard<std::mutex> lock (mutex);
+        lost = true;
+        cv.notify_one();
+    }
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::unique_ptr<XmlElement> reply;
+    bool got = false, lost = false;
+};
+
+class Scanner final : public KnownPluginList::CustomScanner
+{
+public:
+    bool findPluginTypesFor (AudioPluginFormat& format, OwnedArray<PluginDescription>& result, const String& id) override
+    {
+        if (! format.canScanForPlugins())    /* D4WN's own built-in types: nothing to load */
+        {
+            format.findAllTypesForFile (result, id);
+            return true;
+        }
+        if (helper == nullptr) helper = std::make_unique<Helper>();
+        if (! helper->ok)                    /* no helper possible (sandbox?): scan here as before */
+        {
+            helper = nullptr;
+            format.findAllTypesForFile (result, id);
+            return true;
+        }
+        MemoryBlock block;
+        {
+            MemoryOutputStream out (block, false);
+            out.writeString (format.getName());
+            out.writeString (id);
+        }
+        if (! helper->sendMessageToWorker (block)) { helper = nullptr; return false; }
+        const auto until = Time::getMillisecondCounter() + 60000;   /* a plugin that hangs for a minute is given up on */
+        for (;;)
+        {
+            if (shouldExit()) return true;
+            std::unique_ptr<XmlElement> xml;
+            const auto s = helper->wait (xml);
+            if (s == Helper::State::timeout)
+            {
+                if (Time::getMillisecondCounter() < until) continue;
+                Logger::writeToLog ("Plugin scan: gave up on " + id + " (no answer for a minute)");
+                helper = nullptr;
+                return false;
+            }
+            if (xml != nullptr)
+                for (auto* item : xml->getChildIterator())
+                {
+                    auto d = std::make_unique<PluginDescription>();
+                    if (d->loadFromXml (*item)) result.add (std::move (d));
+                }
+            if (s == Helper::State::lost)
+            {
+                Logger::writeToLog ("Plugin scan: " + id + " crashed while being scanned - skipped (D4WN is fine)");
+                helper = nullptr;
+                return false;
+            }
+            return true;
+        }
+    }
+    void scanFinished() override { helper = nullptr; }
+
+private:
+    std::unique_ptr<Helper> helper;
+};
+}

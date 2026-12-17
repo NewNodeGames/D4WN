@@ -90,3 +90,8 @@ std::string windowsCrashReport (void* info)
     return r;
 }
 #endif
+
+#ifdef _WIN32
+/* the plugin-scan helper: a plugin that crashes there must not pop up Windows' error box */
+void quietCrashDialogs() { SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX); }
+#endif

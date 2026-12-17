@@ -12,9 +12,13 @@
 #include "BinaryData.h"
 #include "ui/Hologram.h"
 #include "ui/BugReport.h"
+#include "PluginScan.h"
 
 #if JUCE_WINDOWS
 std::string windowsCrashReport (void* exceptionPointers);   /* WinKeys.cpp */
+#if JUCE_WINDOWS
+void quietCrashDialogs();
+#endif
 #endif
 
 File logFile() { return d4wnHome().getChildFile ("d4wn.log"); }
@@ -30,11 +34,28 @@ public:
     bool moreThanOneInstanceAllowed() override
     {
         const auto cmd = JUCEApplicationBase::getCommandLineParameters();
-        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon");
+        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon")
+            || cmd.contains (pluginscan::uid);   /* the plugin-scan helper is a second copy of D4WN */
     }
 
     void initialise (const String& cmd) override
     {
+        /* started as the plugin-scan helper: only that, no window, no engine */
+        if (cmd.contains (pluginscan::uid))
+        {
+            auto w = std::make_unique<pluginscan::Worker>();
+            if (w->initialiseFromCommandLine (cmd, pluginscan::uid))
+            {
+               #if JUCE_MAC
+                Process::setDockIconVisible (false);
+               #endif
+               #if JUCE_WINDOWS
+                quietCrashDialogs();   /* a plugin that crashes here: no Windows error box */
+               #endif
+                scanWorker = std::move (w);
+                return;
+            }
+        }
         LookAndFeel::setDefaultLookAndFeel (&look);
         logFile().getParentDirectory().createDirectory();
         if (logFile().getSize() > 2000000) logFile().deleteFile();
@@ -89,6 +110,8 @@ public:
         }
         audioMark.deleteFile();
 
+        /* plugins are looked at in a helper process: one that crashes there doesn't take D4WN down */
+        engine->getPluginManager().knownPluginList.setCustomScanner (std::make_unique<pluginscan::Scanner>());
         engine->getPluginManager().createBuiltInType<SafetyPlugin>();
         engine->getPluginManager().createBuiltInType<MasterPlugin>();
         engine->getPluginManager().createBuiltInType<StripEqPlugin>();
@@ -194,6 +217,7 @@ public:
 
     void shutdown() override
     {
+        if (scanWorker != nullptr) { scanWorker.reset(); return; }
         window.reset();
         engine.reset();
         theme::releaseCaches();
@@ -1094,6 +1118,30 @@ private:
                 for (auto* tr : te::getAllTracks (*v.session.edit)) allRead = allRead && tr->automationMode.get() == te::AutomationMode::read;
                 expect (allWrite && allRead, "AUTO: tracks write while AUTO is lit, read when it is off");
             }
+            if (args.contains ("newwhilerec"))
+            {
+                /* bug #178: a new song while the old one plays and writes automation - must not crash */
+                for (int round = 0; round < 3; ++round)
+                {
+                    auto& arm = v.session.edit->getAutomationRecordManager();
+                    arm.setWritingAutomation (true);
+                    v.session.surfaceTick();
+                    v.session.edit->getTransport().play (false);
+                    MessageManager::getInstance()->runDispatchLoopUntil (400);
+                    for (auto* tr : v.session.tracks())
+                        for (auto* pl : tr->pluginList.getPlugins())
+                            for (auto* prm : pl->getAutomatableParameters())
+                            {
+                                prm->parameterChangeGestureBegin();
+                                prm->setParameter (prm->getCurrentValue() * 0.5f + 0.1f, sendNotification);
+                            }
+                    MessageManager::getInstance()->runDispatchLoopUntil (400);
+                    v.session.newSong();
+                    v.session.setupSong (Session::beats | Session::synths, Session::Mode::pro);
+                    MessageManager::getInstance()->runDispatchLoopUntil (300);
+                }
+                std::printf ("newwhilerec: survived\n");
+            }
             if (args.contains ("learn"))
             {
                 /* LEARN: a knob moved in the plugin + controller knob 3 turned = knob 3 drives that parameter */
@@ -1214,6 +1262,7 @@ private:
 
     D4wnLook look;
     std::unique_ptr<te::Engine> engine;
+    std::unique_ptr<pluginscan::Worker> scanWorker;
     std::unique_ptr<Window> window;
     std::unique_ptr<FileLogger> logger;
 };
