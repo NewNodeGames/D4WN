@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.3
 - Recording: the notes you play now show live in the take while REC runs (the engine was never told which song is open)
 - REC modes (right-click REC): MERGE plays over what is there, REPLACE overwrites it, STACKED puts every take in its own lane under the track and the newest plays
 - Loop recording: with LOOP on, REC starts at the left loop marker and records round after round; in MERGE every round is heard in the next one right away
