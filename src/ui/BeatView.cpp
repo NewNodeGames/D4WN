@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "FourAmView.h"
+#include "KitView.h"
 #include "Views.h"
 
 using namespace theme;
@@ -1047,6 +1048,7 @@ void DockedPlugin::show (te::Plugin* p)
     clear();
     plugin = p;
     if (auto* fa = dynamic_cast<FourAmPlugin*> (p)) { own = std::make_unique<FourAmView> (*fa); addAndMakeVisible (*own); resized(); return; }
+    if (dynamic_cast<KitPlugin*> (p) != nullptr && session != nullptr) { own = std::make_unique<KitView> (*session); addAndMakeVisible (*own); resized(); return; }
     auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
     if (inst == nullptr || ! inst->hasEditor()) return;
@@ -1188,6 +1190,7 @@ void DockedPlugin::paint (Graphics& g)
 
 BeatView::BeatView (Session& se, Host& h) : s (se), rack (se), playlist (se, h)
 {
+    docked.session = &s;
     playlist.compact = true;
     rack.onTogglePlaylist = [this] { showPlaylist = ! showPlaylist; playlist.setVisible (showPlaylist); bar.setVisible (showPlaylist); resized(); };
     rack.playlistShown = [this] { return showPlaylist; };

@@ -462,6 +462,7 @@ public:
     }
 
 private:
+    friend class KitView;                              /* the big KIT panel in the lower zone uses this one's logic */
     Session& s;
     WaveView wave;
     OwnedArray<ArtKnob> knobs;

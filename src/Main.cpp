@@ -588,6 +588,14 @@ private:
             }
             if (auto kf = SystemStats::getEnvironmentVariable ("D4WN_LXRKIT", {}); kf.isNotEmpty())   /* self-test: an LXR-02 kit loaded */
                 Logger::writeToLog ("LXR kit: " + v.session.importLxrKit (File (kf)));
+            if (args.contains ("kitpanel") || args.contains ("kiterr") || args.contains ("kitsample"))   /* the D4WN KIT's big panel (kiterr: lane 1 on the ERROR KIT's drum) */
+                if (auto* k = v.session.ensureKit())
+                {
+                    if (args.contains ("kitsample")) k->setFlag (v.session.laneNote (0), "machine", 0);
+                    if (args.contains ("kiterr")) k->setFlag (v.session.laneNote (0), "machine", (int) kit::M_EDRUM);
+                    v.session.beatLane = 0;
+                    openPluginWindow (*k);
+                }
             if (args.contains ("errshape") || args.contains ("errsound") || args.contains ("errplay"))   /* ERROR KIT: the lane panel of the kick, SHAPE or SOUND page */
             {
                 std::function<ChannelRack* (Component*)> find = [&find] (Component* c) -> ChannelRack* {

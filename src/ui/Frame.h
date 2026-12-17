@@ -19,6 +19,7 @@ public:
     std::function<int()> view;                 /* 0 BEAT, 1 TRACK, 2 MIX, ... */
     std::function<void (int)> setView;
     std::function<void (const File&)> openSlicer;
+    std::function<void()> onEditKit;           /* opens the KIT panel in the lower zone */
 
     explicit Inspector (Session& se) : s (se), lanes (se)
     {
@@ -117,7 +118,7 @@ public:
         auto r = getLocalBounds().reduced (14, 10);
         r.removeFromTop (64);
         const int top = r.getY();
-        if (mode == Mode::lane)
+        if (false)
         {
             auto tabs = r.removeFromTop (26);
             const int tw = (tabs.getWidth() - 4) / 3;
@@ -158,7 +159,7 @@ public:
         }
         auto free = Rectangle<int> (0, used, getWidth() - 1, nextArea().getY() - 8 - used);
         holo.setBounds (free);
-        holo.setVisible (mode != Mode::lane && free.getHeight() > 160);
+        holo.setVisible (free.getHeight() > 160);
         holo.toBack();
     }
 
@@ -238,8 +239,8 @@ private:
         routing = false;
         const auto notes = selectedNotes();
         mode = v == 0 ? Mode::lane : clip != nullptr && v == 1 ? (notes.isEmpty() ? Mode::clip : Mode::notes) : t != nullptr ? Mode::track : Mode::none;
-        lanes.setVisible (mode == Mode::lane);
-        for (auto& b : pageBtn) b.setVisible (mode == Mode::lane);
+        lanes.setVisible (false);                 /* the lane's sound is edited in the KIT panel down below */
+        for (auto& b : pageBtn) b.setVisible (false);
         auto next = [this] (const String& text, std::initializer_list<std::pair<const char*, std::function<void()>>> acts) {
             nextText = text;
             int i = 0;
@@ -256,12 +257,20 @@ private:
             if (lanes.page < 1) lanes.page = 1;
             lanes.update();
             auto* k = s.kit();
+            if (k != nullptr && ch != nullptr)
+            {
+                const int nt = ch->noteNumber.get(), m = (int) k->flag (nt, "machine", 0), ck = (int) k->flag (nt, "choke", 0);
+                facts.add ({ "MACHINE", kit::machineName (m) });
+                facts.add ({ "NOTE", MidiMessage::getMidiNoteName (nt, true, true, 3) });
+                facts.add ({ "CHOKE", ck == 0 || ck > 4 ? String ("off") : String (ck) });
+            }
             if (k != nullptr && ch != nullptr && (int) k->flag (ch->noteNumber.get(), "machine", 0) == 0 && ! k->padFile (ch->noteNumber.get()).existsAsFile())
                 next ("This lane has no sound yet.", { { "LOAD SAMPLE", [this] { lanes.onLoad(); } } });
             else if (k != nullptr && ch != nullptr && (int) k->flag (ch->noteNumber.get(), "choke", 0) == 7)
                 next ("The loop is sliced into lanes. Flip it:", { { "VARY PATTERN", [this] { vary(); } }, { "MAKE A FILL", [this] { fill(); } } });
             else if (sc != nullptr)
-                next ("Give the pattern a twist:", { { "MAKE A FILL", [this] { fill(); } }, { "SWING 16THS", [this] { swingAll(); } } });
+                next ("Shape the sound in the KIT panel, or give the pattern a twist:", { { "EDIT SOUND", [this] { if (onEditKit) onEditKit(); } }, { "MAKE A FILL", [this] { fill(); } },
+                                                                                            { "SWING 16THS", [this] { swingAll(); } } });
         }
         else if (mode == Mode::clip)
         {

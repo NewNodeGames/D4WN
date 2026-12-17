@@ -740,6 +740,7 @@ public:
     }
     ~DockedPlugin() override { clear(); }
     std::function<void()> onGone;        /* the plugin was taken off its track (or went to its own window) */
+    Session* session = nullptr;          /* for the D4WN KIT's own panel */
     void checkFit();
     void show (te::Plugin*);
     void clear();

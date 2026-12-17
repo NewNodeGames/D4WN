@@ -23,6 +23,7 @@ void openPluginWindow (te::Plugin& p)
         o.launchAsync();
         return;
     }
+    if (dynamic_cast<KitPlugin*> (&p) != nullptr) { if (pluginDock()) pluginDock() (p); return; }   /* the KIT's panel lives in the lower zone */
     if (pluginsDocked() && pluginDock() && pluginDock() (p)) return;
     p.showWindowExplicitly();
 }
@@ -2729,6 +2730,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     samplesTab.setTooltip ("SAMPLES: your samples like on Splice - play, DOWN: the next one plays, LEFT: stop, star = FAVOURITES, drag onto a track or lane  |  double-click: big");
     modTab.setTooltip ("MODS: LFOs, steps, random, follow and keys that move any knob (like Bitwig)");
     addChildComponent (docked);
+    docked.session = &s;
     docked.onGone = [this] { closePlugin(); };
     for (auto* b : { &plugTab, &popOut }) { addChildComponent (b); b->textHeight = 11.0f; }
     plugTab.isOn = [this] { return lower == pluginT; };
@@ -2851,7 +2853,7 @@ bool TrackView::showPlugin (te::Plugin& p)
 {
     auto* ext = dynamic_cast<te::ExternalPlugin*> (&p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
-    const bool ours = dynamic_cast<FourAmPlugin*> (&p) != nullptr;
+    const bool ours = dynamic_cast<FourAmPlugin*> (&p) != nullptr || dynamic_cast<KitPlugin*> (&p) != nullptr;
     if (! ours && (inst == nullptr || ! inst->hasEditor())) return false;   /* nothing to dock: its own window */
     docked.show (&p);
     plugTab.text = p.getName().toUpperCase();

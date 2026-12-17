@@ -74,7 +74,12 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     };
     inspector.onAddEffect = addFx;
     devices.onAddEffect = addFx;
-    devices.onEditKit = [this] { setView (0); };
+    devices.onEditKit = [this] {
+        /* the KIT's big panel in the lower zone (PLUGIN tab) - the inspector stays free for D4WN */
+        if (auto* k = session.kit()) { if (top.view == 2) setView (1); openPluginWindow (*k); }
+        else setView (0);
+    };
+    inspector.onEditKit = [this] { devices.onEditKit(); };
     /* plugins dock: the beat's instrument in BEAT's plugin view, every other one in TRACK's lower zone */
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
     session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); inspector.forget(); devices.forget(); });
