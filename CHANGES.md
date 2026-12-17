@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- 4AM: the preset menu opens right under the preset display, not in the top corner
 
 ## 1.0.18
 - 4AM and the drum kit glow like the original sketch: the neon blooms, VHS colour shift, a few torn lines, fine grain

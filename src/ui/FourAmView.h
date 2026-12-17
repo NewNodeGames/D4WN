@@ -223,7 +223,12 @@ private:
                 if (val (CHOP) < 0.001f) param (CHOP)->setParameter (0.8f, sendNotification);   /* touching the pattern switches CHOP on */
                 break;
             }
-            case Preset: p->presetMenu (this); break;
+            case Preset:
+            {   /* the menu opens right under the preset display, not at the panel's corner */
+                const float sc = scale(); const auto off = offset (sc);
+                p->presetMenu (this, localAreaToGlobal (ctls[(size_t) i].hit.transformedBy (AffineTransform::scale (sc).translated (off)).toNearestInt()));
+                break;
+            }
             case PrevNext: p->stepPreset (c.value < 0 ? -1 : 1); break;
             case Save: p->saveAs(); break;
             case Share:

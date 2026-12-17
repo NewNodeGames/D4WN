@@ -141,7 +141,7 @@ public:
         userFolder().getChildFile (File::createLegalFileName (name) + ".4am").replaceWithText (presetText());
         state.setProperty ("presetName", name, getUndoManager());
     }
-    void presetMenu (Component* near)
+    void presetMenu (Component* near, Rectangle<int> screenArea = {})   /* screenArea: open right under that spot */
     {
         PopupMenu m;
         m.addSectionHeader ("4AM  -  " + presetName());
@@ -158,7 +158,8 @@ public:
         m.addItem ("Save as ...", [this] { saveAs(); });
         m.addItem ("Load a preset file ... (from Discord)", [this] { importFile(); });
         m.addItem ("Open the presets folder", [] { userFolder().createDirectory(); userFolder().startAsProcess(); });
-        m.showMenuAsync (near != nullptr ? PopupMenu::Options().withTargetComponent (near) : PopupMenu::Options());
+        m.showMenuAsync (! screenArea.isEmpty() ? PopupMenu::Options().withTargetScreenArea (screenArea)
+                         : near != nullptr ? PopupMenu::Options().withTargetComponent (near) : PopupMenu::Options());
     }
 
     void saveAs()
