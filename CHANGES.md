@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.4
 - Start screen: hover a song under PROJECTS and click its X to take it off the list; right-click for Open, Show in folder, Remove from the list or Delete the song (moves it to the trash)
 
 ## 1.3
