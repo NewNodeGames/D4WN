@@ -29,6 +29,7 @@ namespace theme
     Colour trackColour (int index);          /* the palette new tracks get */
 
     Font font (float height, bool bold = true);
+    Font poster (float height);
     Font mono (float height);                /* numbers */
 
     Path chamfer (Rectangle<float>, float cut);   /* top-right and bottom-left corners cut */

@@ -87,7 +87,7 @@ public:
     static File skinFile() { return d4wnHome().getChildFile ("4am-skin.txt"); }
 
 private:
-    enum Kind { Knob, Big, Choice, Pattern, Preset, PrevNext, Save, SkinBtn, EngineBtn };
+    enum Kind { Knob, Big, Choice, Pattern, Preset, PrevNext, Save, SkinBtn, EngineBtn, Card, EngLabel };
     struct Ctl { Kind kind; int par; Rectangle<float> hit; float r = 0; int value = 0; String label; bool acc = false; };
     FourAmPlugin* p;
     te::Plugin::Ptr keep { p };   /* (after p: members start in this order) */
@@ -150,22 +150,21 @@ private:
         const char* mac[] = { "TONE", "MOTION", "SPACE", "DIRT" };
         for (int i = 0; i < 4; ++i) knob (TONE + i, 80 + i * 113, 205, 44, mac[i], i % 2 == 1, Big);
         /* OSC A | OSC B */
-        choiceRow (OSCA, 512, 214, 326, 20, { "ANALOG", "S-SAW", "WAVE", "BELL", "LOG" });
-        choiceRow (OSCB, 512, 238, 326, 20, { "ANALOG", "S-SAW", "WAVE", "BELL", "LOG" });
+        ctls.push_back ({ EngLabel, OSCA, { 520, 204, 150, 22 }, 0, 0, "OSC A" });   /* click: the next engine, right-click: the one before */
+        ctls.push_back ({ EngLabel, OSCB, { 688, 204, 150, 22 }, 0, 0, "OSC B" });
         const int oscK[] = { SHAPE, DETUNE, BTUNE, MIX, PMENV, PMOSC };
         const char* oscN[] = { "SHAPE", "DETUNE", "B TUNE", "A / B", "PM ENV", "PM B" };
-        for (int i = 0; i < 6; ++i) knob (oscK[i], 538 + i * 55, 290, 16, oscN[i], i >= 4);
+        for (int i = 0; i < 6; ++i) knob (oscK[i], 538 + i * 55, 262, 18, oscN[i], i >= 2 && i < 4);
         /* FILTER */
         choiceRow (FILTER, 878, 228, 314, 22, { "CRUISE", "K-73", "PROB-6", "OB-SEM" });
         const int fK[] = { CUTOFF, RESO, ENVAMT, FDRIVE, FMODE };
         const char* fN[] = { "CUTOFF", "RESO", "ENV", "DRIVE", "MODE" };
         for (int i = 0; i < 5; ++i) knob (fK[i], 902 + i * 66, 290, 18, fN[i], i == 2);
         /* PHONK | AFRO */
-        ctls.push_back ({ EngineBtn, OSCA, { 1240, 126, 152, 52 }, 0, 3, "COWBELL" });
-        ctls.push_back ({ EngineBtn, OSCA, { 1408, 126, 152, 52 }, 0, 4, "LOG DRUM" });
-        knob (GLIDE, 1290, 248, 28, "808 GLIDE", true);
-        knob (CLIP, 1400, 248, 28, "CLIPPER");
-        knob (VELO, 1510, 248, 28, "VELOCITY");
+        ctls.push_back ({ Card, GLIDE, { 1240, 122, 320, 46 }, 0, 0, "808 GLIDE" });
+        ctls.push_back ({ Card, OSCA, { 1240, 174, 320, 46 }, 0, 3, "COWBELL" });
+        ctls.push_back ({ Card, OSCA, { 1240, 226, 320, 46 }, 0, 4, "LOG DRUM" });
+        ctls.push_back ({ Card, CLIP, { 1240, 278, 320, 46 }, 0, 0, "CLIPPER" });
         /* ENVELOPES */
         const char* adsr[] = { "A", "D", "S", "R" };
         for (int i = 0; i < 4; ++i) knob (FATT + i, 62 + i * 42, 548, 14, adsr[i]);
@@ -173,7 +172,7 @@ private:
         /* LO-FI | DREAMCORE */
         const char* lf[] = { "WOBBLE", "CRUSH", "SHIMMER", "HAZE" };
         const int lfK[] = { WOBBLE, CRUSH, SHIMMER, HAZE };
-        for (int i = 0; i < 4; ++i) knob (lfK[i], 482 + i * 88, 435, 28, lf[i], i % 2 == 1);
+        for (int i = 0; i < 4; ++i) knob (lfK[i], 482 + i * 88, 435, 28, lf[i], i == 1 || i == 3);
         /* CHOP | GLITCHPOP */
         ctls.push_back ({ Pattern, -1, { 850, 400, 336, 34 }, 0, 0, "" });
         const char* cg[] = { "CHOP", "GLITCH", "PITCH", "FORMANT" };
@@ -181,10 +180,11 @@ private:
         for (int i = 0; i < 4; ++i) knob (cgK[i], 873 + i * 85, 500, 24, cg[i], i % 2 == 1);
         choiceRow (CRATE, 840, 582, 340, 24, { "1/8", "1/16", "1/32", "TRIP" });
         /* FX */
-        const char* fxN[] = { "DRIVE", "CHORUS", "DELAY", "HALL", "H.SIZE", "PUMP", "WIDTH", "VOLUME" };
-        const int fxK[] = { DRIVE, CHORUS, DELAY, HALL, HSIZE, PUMP, SPREAD, VOLUME };
-        for (int i = 0; i < 8; ++i) knob (fxK[i], 1250 + (i % 4) * 92, 425 + (i / 4) * 92, 22, fxN[i], i % 2 == 1);
-        choiceRow (DTIME, 1214, 590, 352, 22, { "1/16", "1/8", "1/8 D", "1/4", "1/4 D" });
+        const char* fxN[] = { "DRIVE", "CHORUS", "DELAY", "HALL", "PUMP", "WIDTH" };
+        const int fxK[] = { DRIVE, CHORUS, DELAY, HALL, PUMP, SPREAD };
+        for (int i = 0; i < 6; ++i) knob (fxK[i], 1272 + (i % 3) * 118, 400 + (i / 3) * 92, 26, fxN[i], i % 2 == 1);
+        knob (HSIZE, 1240, 582, 10, "H.SIZE"); knob (VOLUME, 1294, 582, 10, "VOL", true); knob (VELO, 1348, 582, 10, "VELO");
+        choiceRow (DTIME, 1380, 588, 186, 20, { "1/16", "1/8", "1/8D", "1/4", "1/4D" });
     }
 
     void click (int i, Point<float> d, const MouseEvent& e)
@@ -196,6 +196,23 @@ private:
                 drag = i; dragStart = norm (c.par);
                 if (auto* prm = param (c.par)) prm->parameterChangeGestureBegin();
                 if (e.mods.isPopupMenu()) { drag = -1; param (c.par)->setParameter (fouram::info (c.par).def, sendNotification); }
+                break;
+            case EngLabel:
+            {
+                const int n = fouram::info (c.par).choices;
+                param (c.par)->setParameter ((float) ((choice (c.par) + (e.mods.isPopupMenu() ? n - 1 : 1)) % n), sendNotification);
+                break;
+            }
+            case Card:
+                if (c.par == fouram::OSCA) param (fouram::OSCA)->setParameter (choice (fouram::OSCA) == c.value ? 1.0f : (float) c.value, sendNotification);
+                else
+                {
+                    const bool glide = c.par == fouram::GLIDE;
+                    const bool on = val (c.par) > 0.001f && (! glide || choice (fouram::VMODE) > 0);
+                    if (d.x > c.hit.getRight() - 64 && on) { drag = i; dragStart = norm (c.par); break; }   /* the amount: drag the number */
+                    if (glide) param (fouram::VMODE)->setParameter (on ? 0.0f : 2.0f, sendNotification);
+                    param (c.par)->setParameter (on ? 0.0f : (glide ? 0.35f : 0.4f), sendNotification);
+                }
                 break;
             case Choice: case EngineBtn:
                 param (c.par)->setParameter ((float) c.value, sendNotification);
@@ -280,6 +297,12 @@ private:
         return { { r.getX() + c, r.getY() }, { r.getRight(), r.getY() }, { r.getRight(), r.getBottom() - c }, { r.getRight() - c, r.getBottom() },
                  { r.getX(), r.getBottom() }, { r.getX(), r.getY() + c }, { r.getX() + c, r.getY() } };
     }
+    void poster (Graphics& g, const String& s, Rectangle<float> r, float size, Colour c, Justification j = Justification::centredLeft, float spacing = 1.5f) const
+    {
+        g.setColour (c);
+        g.setFont (theme::poster (size).withExtraKerningFactor (spacing / size));
+        g.drawText (s, r, j, false);
+    }
     void text (Graphics& g, const String& s, Rectangle<float> r, float size, Colour c, Justification j = Justification::centred, bool bold = true) const
     {
         g.setColour (c);
@@ -311,24 +334,24 @@ private:
             g.fillPath (chamferPath (s.r, 14));
             worn (g, chamferPts (s.r, 14), ON().withAlpha (0.55f), 1.7f, ++seed);
             g.setColour (ACC()); g.fillRect (s.r.getX(), s.r.getY(), 6.0f, 26.0f);
-            text (g, s.name, { s.r.getX() + 16, s.r.getY() + 4, 300, 20 }, 15.0f, LEG(), Justification::centredLeft);
+            poster (g, s.name, { s.r.getX() + 16, s.r.getY() + 3, 300, 22 }, 17.0f, LEG());
         }
         /* the logo: chrome with a thin neon edge */
         {
-            GlyphArrangement ga; ga.addLineOfText (theme::font (76.0f, true), "4AM", 26.0f, 80.0f);
+            GlyphArrangement ga; ga.addLineOfText (theme::poster (104.0f).withExtraKerningFactor (0.02f), "4AM", 24.0f, 84.0f);
             Path lp; ga.createPath (lp);
             ColourGradient cg (Colours::white, 0, 14, Colour (0xfff2b8d8), 0, 82, false);
             cg.addColour (0.48, Colour (0xffb8b8cc)); cg.addColour (0.52, Colour (0xff40323c));
             g.setGradientFill (cg); g.fillPath (lp);
             g.setColour (ACC()); g.strokePath (lp, PathStrokeType (1.4f));
         }
-        text (g, "DRIFT  .  PHONK  .  NIGHT", { 178, 30, 320, 20 }, 15.0f, ACC(), Justification::centredLeft);
-        text (g, "D4WN // FRANKENSTEIN SYNTH", { 178, 54, 320, 18 }, 11.5f, LEG(), Justification::centredLeft);
+        poster (g, "DRIFT  .  PHONK  .  NIGHT", { 186, 30, 330, 22 }, 17.0f, ACC(), Justification::centredLeft, 1.8f);
+        text (g, "D4WN // EST. 2026", { 186, 54, 320, 18 }, 11.5f, LEG(), Justification::centredLeft);
         /* labels that never change */
         text (g, "FILTER ENV", { 40, 498, 170, 16 }, 11.0f, LEG()); text (g, "AMP ENV", { 225, 498, 170, 16 }, 11.0f, LEG());
         text (g, "PITCH DRIFT", { 440, 594, 350, 16 }, 10.0f, LEG());
         text (g, "CHOP PATTERN  -  click a step", { 850, 380, 336, 16 }, 10.5f, LEG(), Justification::centredLeft);
-        text (g, "D.TIME", { 1214, 572, 352, 16 }, 10.0f, LEG());
+        text (g, "DELAY TIME", { 1380, 572, 186, 14 }, 9.0f, LEG());
         const char* sub[] = { "tape wow & flutter", "bits and rate", "octave-up hall", "VHS: soft top, hiss" };
         for (int i = 0; i < 4; ++i) text (g, sub[i], { 482.0f + i * 88 - 44, 492, 88, 14 }, 8.5f, OFF().withAlpha (0.9f).brighter (1.2f), Justification::centred, false);
         /* scratches and grime on the glass, grain over everything */
@@ -350,6 +373,13 @@ private:
                 auto px = bd.getPixelColour (x, y);
                 bd.setPixelColour (x, y, Colour ((uint8) jmin (255, px.getRed() + n), (uint8) jmin (255, px.getGreen() + n), (uint8) jmin (255, px.getBlue() + n)));
             }
+        /* the VHS colour shift: red a pixel or two right, blue left */
+        const int sh = jmax (1, roundToInt (1.6f * sc));
+        for (int y = 0; y < h; ++y)
+        {
+            for (int x = w - 1; x >= sh; --x) { auto a = bd.getPixelColour (x, y), b = bd.getPixelColour (x - sh, y); bd.setPixelColour (x, y, Colour (b.getRed(), a.getGreen(), a.getBlue())); }
+            for (int x = 0; x < w - sh; ++x) { auto a = bd.getPixelColour (x, y), b = bd.getPixelColour (x + sh, y); bd.setPixelColour (x, y, Colour (a.getRed(), a.getGreen(), b.getBlue())); }
+        }
     }
 
     /* ------------------------------------------------------------------------------- the live layer --- */
@@ -364,6 +394,7 @@ private:
             const float flick = lit ? (std::array<float, 6> { 1, 1, 1, 0.85f, 0.6f, 0.38f })[(size_t) rnd.nextInt (6)] : 1.0f;
             const float jr = rnd.nextFloat() * 1.6f - 0.8f;
             Path s; s.addCentredArc (c.x, c.y, r + jr, r + jr, 0, a - da + MathConstants<float>::halfPi, a + da + MathConstants<float>::halfPi, true);
+            if (lit) { g.setColour (on.withMultipliedAlpha (0.16f * flick)); g.strokePath (s, PathStrokeType (th + 5.0f)); }   /* the glow */
             g.setColour (lit ? on.withMultipliedAlpha (flick) : OFF());
             g.strokePath (s, PathStrokeType (th));
         }
@@ -442,11 +473,29 @@ private:
                 {
                     g.setColour (Colours::black.withAlpha (0.7f)); g.fillRect (c.hit);
                     const String n = (p->presetName().contains (" - ") ? p->presetName().fromFirstOccurrenceOf (" - ", false, false) : p->presetName());
-                    text (g, "PLAY >  " + n.toUpperCase(), c.hit.reduced (16, 0), 26.0f, Colours::white.withAlpha (0.92f), Justification::centredLeft);
-                    text (g, p->presetName().upToFirstOccurrenceOf (" - ", false, false).toUpperCase(), c.hit.reduced (12, 0), 11.0f, LEG(), Justification::centredRight);
+                    poster (g, "PLAY >  " + n.toUpperCase(), c.hit.reduced (16, 0), 30.0f, Colours::white.withAlpha (0.92f), Justification::centredLeft, 2.0f);
+                    const auto now = Time::getCurrentTime();
+                    text (g, "SP " + now.formatted ("%H:%M:%S"), c.hit.reduced (12, 0), 13.0f, LEG(), Justification::centredRight);
                     break;
                 }
                 case PrevNext: text (g, c.label, c.hit, 26.0f, ON()); break;
+                case EngLabel:
+                    text (g, c.label + "  " + String (fouram::choiceName (c.par, choice (c.par))) + "  >", c.hit, 13.0f, LEG());
+                    break;
+                case Card:
+                {
+                    bool on = false; String desc, amount;
+                    if (c.par == fouram::OSCA) { on = choice (fouram::OSCA) == c.value; desc = c.value == 3 ? "the Memphis bell as an oscillator" : "amapiano bass, the pitch drops in"; }
+                    else if (c.par == fouram::GLIDE) { on = val (fouram::GLIDE) > 0.001f && choice (fouram::VMODE) > 0; desc = "mono, slides between notes"; }
+                    else { on = val (c.par) > 0.001f; desc = "hard 808 clip, loud and dirty"; }
+                    if (on && c.par != fouram::OSCA) amount = String (roundToInt (norm (c.par) * 100));
+                    g.setColour (on ? ACC().withAlpha (0.22f) : Colours::black.withAlpha (0.45f)); g.fillPath (chamferPath (c.hit, 9));
+                    worn (g, chamferPts (c.hit, 9), on ? ACC() : ON().withAlpha (0.22f), 1.5f, ++seed);
+                    poster (g, c.label, { c.hit.getX() + 14, c.hit.getY() + 3, 220, 22 }, 17.0f, on ? ACC() : LEG(), Justification::centredLeft, 1.2f);
+                    text (g, desc, { c.hit.getX() + 14, c.hit.getY() + 25, 240, 14 }, 10.0f, on ? LEG() : ON().withAlpha (0.3f), Justification::centredLeft, false);
+                    if (amount.isNotEmpty()) seven (g, c.hit.getRight() - 50, c.hit.getY() + 11, 22, amount.paddedLeft ('0', 2), ACC());
+                    break;
+                }
                 case Save: worn (g, chamferPts (c.hit, 7), ACC(), 1.3f, ++seed); text (g, c.label, c.hit, 14.0f, ACC()); break;
                 case SkinBtn:
                     worn (g, chamferPts (c.hit, 7), ON().withAlpha (0.6f), 1.3f, ++seed);

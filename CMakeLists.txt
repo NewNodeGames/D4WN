@@ -50,6 +50,7 @@ juce_add_binary_data(D4wnData SOURCES
     fonts/ChakraPetch-SemiBold.ttf
     fonts/ChakraPetch-Medium.ttf
     fonts/ChakraPetch-Bold.ttf
+    fonts/Anton-Regular.ttf
     res/swtdr34mz-tag.png
     res/hologram.png
     res/hologram_glow.png

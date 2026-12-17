@@ -26,6 +26,7 @@ namespace
         Typeface::Ptr bold = Typeface::createSystemTypefaceFor (BinaryData::ChakraPetchSemiBold_ttf, BinaryData::ChakraPetchSemiBold_ttfSize);
         Typeface::Ptr semi = Typeface::createSystemTypefaceFor (BinaryData::ChakraPetchMedium_ttf, BinaryData::ChakraPetchMedium_ttfSize);
         Typeface::Ptr heavy = Typeface::createSystemTypefaceFor (BinaryData::ChakraPetchBold_ttf, BinaryData::ChakraPetchBold_ttfSize);
+        Typeface::Ptr anton = Typeface::createSystemTypefaceFor (BinaryData::AntonRegular_ttf, BinaryData::AntonRegular_ttfSize);
         Image tag = ImageCache::getFromMemory (BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize);
     };
     Res* res = nullptr;
@@ -41,6 +42,7 @@ Colour trackColour (int i)
 
 Font font (float h, bool bold) { return Font (FontOptions (bold ? R().bold : R().semi).withHeight (h)); }
 Font mono (float h) { return Font (FontOptions (R().heavy).withHeight (h)); }
+Font poster (float h) { return Font (FontOptions (R().anton).withHeight (h)); }   /* Anton: the condensed poster type (4AM's night look) */
 
 void releaseCaches() { delete res; res = nullptr; }
 
