@@ -85,19 +85,28 @@ public:
         if (listen != nullptr && listen->active) analyse (ch[0], ch[1], n, *listen);
         float* L = ch[0]; float* R = ch[1];
         float peak = 0, grMax = 0;
-        const float dyn = p.dynamics.load(), glue = p.glue.load(), exc = p.exciter.load(), width = p.width.load();
-        const float drive = std::pow (10.0f, p.drive.load() / 20.0f), ceiling = std::pow (10.0f, p.ceilingDb.load() / 20.0f);
-        const bool onEq = p.on[0], onDyn = p.on[1], onGlue = p.on[2], onExc = p.on[3], onWidth = p.on[4], onMax = p.on[5];
+        /* every knob and on/off glides to its new value over ~10 ms, sample by sample: turning a knob fast
+           during playback never steps the gain or the filters (that was the crackle) */
+        const float tgt[NSM] = { p.lowEnd.load(), p.air.load(), p.dynamics.load(), p.glue.load(), p.exciter.load(), p.width.load(),
+                                 std::pow (10.0f, p.drive.load() / 20.0f), std::pow (10.0f, p.ceilingDb.load() / 20.0f),
+                                 p.on[0] ? 1.0f : 0.0f, p.on[1] ? 1.0f : 0.0f, p.on[2] ? 1.0f : 0.0f, p.on[3] ? 1.0f : 0.0f, p.on[4] ? 1.0f : 0.0f };
+        if (! smSet) { for (int k = 0; k < NSM; ++k) sm[k] = tgt[k]; smSet = true; eqCoefs(); }
+        const bool onMax = p.on[5];
+        float& dyn = sm[2]; float& glue = sm[3]; float& width = sm[5]; float& drive = sm[6]; float& ceiling = sm[7];
 
         for (int i = 0; i < n; ++i)
         {
+            for (int k = 0; k < NSM; ++k) sm[k] += (tgt[k] - sm[k]) * smK;
+            if ((i & 15) == 0) eqCoefs();
+            const float mEq = sm[8], mDyn = sm[9], mGlue = sm[10] * std::min (1.0f, glue * 50.0f), exc = sm[4] * sm[11], mWidth = sm[12];
             float x[2] = { L[i], R[i] };
 
             /* 1 EQ */
             for (int c = 0; c < 2; ++c)
             {
                 x[c] = lowCut[c].run (x[c], cLowCut);
-                if (onEq) { x[c] = lowShelf[c].run (x[c], cLow); x[c] = highShelf[c].run (x[c], cHigh); }
+                const float y = highShelf[c].run (lowShelf[c].run (x[c], cLow), cHigh);
+                x[c] += mEq * (y - x[c]);
             }
 
             /* split into three bands (LR4 = two Butterworth stages each) */
@@ -111,7 +120,7 @@ public:
             }
 
             /* 2 DYNAMICS: each band levelled gently (2:1, 6 dB soft knee, RMS-ish detector, smoothed gain) */
-            if (onDyn && dyn > 0.001f)
+            if (mDyn > 1e-4f)
                 for (int b = 0; b < 3; ++b)
                 {
                     const float sq = 0.5f * (band[b][0] * band[b][0] + band[b][1] * band[b][1]);
@@ -125,11 +134,11 @@ public:
                     else if (over > -knee * 0.5f) { const float k = over + knee * 0.5f; grDb = (1.0f - 1.0f / ratio) * k * k / (2.0f * knee); }
                     const float target = std::min (6.0f, grDb) - dyn * 2.0f;   /* at most 6 dB, a little make-up */
                     bandGr[b] += (target - bandGr[b]) * 0.002f;                 /* no zipper, no pumping on single hits */
-                    const float g = std::pow (10.0f, -bandGr[b] / 20.0f);
+                    const float g = 1.0f + mDyn * (std::pow (10.0f, -bandGr[b] / 20.0f) - 1.0f);
                     band[b][0] *= g; band[b][1] *= g;
                 }
             /* 4 EXCITER on the top band, before summing */
-            if (onExc && exc > 0.001f)
+            if (exc > 1e-5f)
                 for (int c = 0; c < 2; ++c)
                 {
                     const float h = band[2][c];
@@ -138,7 +147,6 @@ public:
             for (int c = 0; c < 2; ++c) x[c] = band[0][c] + band[1][c] + band[2][c];
 
             /* 3 GLUE: SSL-style bus compressor, side chain without the lowest end, gain smoothed in dB */
-            if (onGlue && glue > 0.001f)
             {
                 const float h0 = glueHp[0].run (x[0], cGlueHp), h1 = glueHp[1].run (x[1], cGlueHp);
                 const float sq = 0.5f * (h0 * h0 + h1 * h1);
@@ -151,14 +159,14 @@ public:
                 if (over > knee * 0.5f) grDb = over * (1.0f - 1.0f / ratio);
                 else if (over > -knee * 0.5f) { const float k = over + knee * 0.5f; grDb = (1.0f - 1.0f / ratio) * k * k / (2.0f * knee); }
                 glueGr += (std::min (8.0f, grDb) - glueGr) * 0.003f;
-                const float g = std::pow (10.0f, (-glueGr + glue * 2.5f) / 20.0f);
+                const float g = 1.0f + mGlue * (std::pow (10.0f, (-glueGr + glue * 2.5f) / 20.0f) - 1.0f);
                 x[0] *= g; x[1] *= g;
             }
             /* 5 WIDTH, bass in mono */
-            if (onWidth)
             {
                 float mid = 0.5f * (x[0] + x[1]), side = 0.5f * (x[0] - x[1]);
-                side = monoLo[1].run (monoLo[0].run (side, cMono), cMono) * width;   /* high-passed side: no stereo bass */
+                const float hs = monoLo[1].run (monoLo[0].run (side, cMono), cMono) * width;   /* high-passed side: no stereo bass */
+                side += mWidth * (hs - side);
                 x[0] = mid + side; x[1] = mid - side;
             }
 
@@ -208,8 +216,8 @@ public:
         }
         m.peakDb = 20.0f * std::log10 (std::max (1e-6f, peak));
         m.gainReductionDb = grMax;
-        for (int b = 0; b < 3; ++b) { m.bandGrDb[b] = onDyn ? std::max (0.0f, bandGr[b]) : 0.0f; m.bandLvlDb[b] = 10.0f * std::log10 (std::max (1e-10f, bandEnv[b])); }
-        m.glueGrDb = onGlue ? std::max (0.0f, glueGr) : 0.0f;
+        for (int b = 0; b < 3; ++b) { m.bandGrDb[b] = p.on[1] ? std::max (0.0f, bandGr[b]) : 0.0f; m.bandLvlDb[b] = 10.0f * std::log10 (std::max (1e-10f, bandEnv[b])); }
+        m.glueGrDb = p.on[2] ? std::max (0.0f, glueGr) : 0.0f;
         m.topLvlDb = m.bandLvlDb[2].load();
         {
             int sp = m.scopePos.load();
@@ -301,9 +309,16 @@ private:
             glueAtt = tc (fs, 10); glueRel = tc (fs, 300);
             limAtt = 1.0f - tc (fs, 1.2); limRel = 1.0f - tc (fs, 120); limRelEnv = tc (fs, 40);
         }
-        if (p.lowEnd != lastLow) { lastLow = p.lowEnd; cLow = shelf (true, 70, lastLow); }
-        if (p.air != lastHigh) { lastHigh = p.air; cHigh = shelf (false, 10000, lastHigh); }
+        smK = 1.0f - tc (fs, 10);
     }
+    void eqCoefs()
+    {
+        if (std::abs (sm[0] - lastLow) > 1e-3f) { lastLow = sm[0]; cLow = shelf (true, 70, lastLow); }
+        if (std::abs (sm[1] - lastHigh) > 1e-3f) { lastHigh = sm[1]; cHigh = shelf (false, 10000, lastHigh); }
+    }
+    static constexpr int NSM = 13;
+    float sm[NSM] {}, smK = 0.01f;
+    bool smSet = false;
 };
 
 /* what the assistant decides after listening: the settings a mastering engineer would start from for this mix */

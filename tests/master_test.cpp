@@ -37,6 +37,43 @@ static Result run (float drive, float amp, bool stereoBass)
     return { peak, m.loudness.load(), finite, sideLow };
 }
 
+
+/* knob turned fast while music plays: setting a knob between two extremes on every block must not click.
+   Clicks show up as a jump in the second difference of the output; a smooth sine mix has tiny ones. */
+static float roughness (int which, float a, float b, bool toggle)
+{
+    MasterDsp d; d.prepare (48000); MasterParams p; MasterMeters m;
+    std::vector<float> l (256), r (256);
+    float worst = 0, y1[2] = {}, y2[2] = {};
+    for (int blk = 0; blk < 400; ++blk)
+    {
+        const float v = toggle ? ((blk & 1) ? a : b) : a;
+        switch (which)
+        {
+            case 0: p.lowEnd = v; break;   case 1: p.air = v; break;     case 2: p.dynamics = v; break;
+            case 3: p.glue = v; break;     case 4: p.exciter = v; break; case 5: p.width = v; break;
+            case 6: p.drive = v; break;    case 7: p.ceilingDb = v; break;
+            default: p.on[which - 8] = v > 0.5f; break;
+        }
+        for (int i = 0; i < 256; ++i)
+        {
+            const float t = (float) (blk * 256 + i) / 48000.0f;
+            l[i] = 0.25f * std::sin (6.2831853f * 110.0f * t) + 0.08f * std::sin (6.2831853f * 1760.0f * t);
+            r[i] = 0.25f * std::sin (6.2831853f * 165.0f * t) + 0.08f * std::sin (6.2831853f * 2640.0f * t);
+        }
+        float* ch[2] = { l.data(), r.data() };
+        d.process (ch, 2, 256, p, m);
+        for (int i = 0; i < 256; ++i)
+            for (int c = 0; c < 2; ++c)
+            {
+                const float y = ch[c][i];
+                if (blk > 40) worst = std::max (worst, std::abs (y - 2 * y1[c] + y2[c]));
+                y2[c] = y1[c]; y1[c] = y;
+            }
+    }
+    return worst;
+}
+
 int main()
 {
     const float ceiling = std::pow (10.0f, -3.2f / 20.0f);
@@ -72,6 +109,19 @@ int main()
         CHECK (sug.air > 1.0f, "dull mix gets air");
         CHECK (sug.drive > 4.0f, "quiet mix gets drive");
         CHECK (sug.width > 1.15f, "mono mix gets opened up");
+    }
+    {
+        const char* names[] = { "LOW END", "AIR", "DYNAMICS", "GLUE", "EXCITER", "WIDTH", "DRIVE", "CEILING",
+                                "EQ on/off", "DYN on/off", "GLUE on/off", "EXC on/off", "WIDTH on/off" };
+        const float lo[] = { -6, -6, 0, 0, 0, 0, 0, -12, 0, 0, 0, 0, 0 }, hi[] = { 6, 6, 1, 1, 1, 2, 12, -0.3f, 1, 1, 1, 1, 1 };
+        for (int k = 0; k < 13; ++k)
+        {
+            const float still = std::max (roughness (k, lo[k], 0, false), roughness (k, hi[k], 0, false));
+            const float moving = roughness (k, lo[k], hi[k], true);
+            std::printf ("turn %-12s still %.5f moving %.5f\n", names[k], still, moving);
+            char msg[64]; std::snprintf (msg, sizeof msg, "%s turned fast does not click", names[k]);
+            CHECK (moving < std::max (0.004f, still * 2.0f), msg);
+        }
     }
     if (fails == 0) std::printf ("master: all good\n");
     return fails ? 1 : 0;

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- MASTER: turning a knob or switching a stage on or off during playback no longer crackles; every setting glides over about 10 ms
 - New voices FM DRUM (the FM drum of DRUMFRUIT) and PHYS (a struck resonator: strings, wood, metal, bells) - in the ERROR kits they take the Rim and Bell lanes
 - ERROR KIT: load LXR-02 kits (.SND) from the KIT menu - seven voices, every setting as on the hardware, LFO and velocity modulation included
 - ERROR KIT lanes: LEVEL and VELO on SHAPE, LFO and velocity modulation on PLAY
