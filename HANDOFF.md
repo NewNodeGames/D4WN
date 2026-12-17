@@ -1,5 +1,11 @@
 # HANDOFF - D4WN
 
+> **Bugs from Discord:** at the start of every session, list the open D4WN bugs the bug bot logged:
+> `gh api "repos/swtdr34mz-afk/swtdr34mz-afk.github.io/issues?labels=bug&state=open&per_page=50" --jq '.[]|select(.title|test("D4WN";"i"))|[.number,.title]'`
+> The diagnosis is in each issue's comments. Fix them first; put `Fixes swtdr34mz-afk/swtdr34mz-afk.github.io#N` in the
+> commit or PR text, the bot then closes the issue and tells the reporter on Discord.
+
+
 ## Latest (16.12.2026 night) - ERROR KIT
 - New default drum engine: ERROR KIT = the voices of the open-source Erica Synths LXR-02 firmware (GPL-3.0-only, github.com/erica-synths/lxr-desktop-app). Name "LXR"/"Erica Synths" must not appear as a product name (NOTICE.md trademark term); credit line in README + third_party/lxr/README.md is fine.
 - third_party/lxr: firmware sound modules unchanged (src/, inc/), shims (shim/: STM32 header with ARM intrinsics in C, config.h at 44.1 kHz), d4wn/lxrVoice.c = one voice per object (DRUM, SN/CLP, CYMBAL, HIHAT) following DrumVoice.c/Snare.c/CymbalVoice.c/HiHat.c, no LFO. CMake target D4wnLxr (C11).
