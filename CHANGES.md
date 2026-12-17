@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- MIX: a fifth compressor character, CHANNEL: the one-knob channel compressor of a modern compact British desk (2:1, attack 8 to 30 ms depending on the material, release about 300 ms)
 - MIX: an 18 dB/oct high-pass in every channel EQ (the small triangle at the bottom left of the curve: drag it right, double-click turns it off)
 - MIX: in new songs the channel compressor has the console's dynamics (soft knee, release that slows down under sustained squeeze); turning AMOUNT during playback no longer steps the level
 - LIVE: every PERFORM pad has its own settings (right-click a pad > Settings): time, size, feedback, speed, depth and more. They are kept for all songs, so everyone can tune the pads to their own style

@@ -916,8 +916,8 @@ static const Identifier stripID ("d4wnStrip"), compTypeID ("d4wnComp"), amountID
 
 const char* Session::compTypeName (int t)
 {
-    static const char* n[] = { "GLUE", "DRUMS", "SYNTH", "VOX/GTR" };
-    return n[jlimit (0, 3, t)];
+    static const char* n[] = { "GLUE", "DRUMS", "SYNTH", "VOX/GTR", "CHANNEL" };
+    return n[jlimit (0, (int) numCompTypes - 1, t)];
 }
 
 bool Session::isStripPlugin (const te::Plugin& p) { return p.state.getProperty (stripID); }
@@ -987,13 +987,16 @@ float Session::compAmount (te::CompressorPlugin& c) { return (float) c.state.get
    DRUMS - punch: 6:1, fast attack, short release
    SYNTH - gentle levelling: 2:1, slow attack and release
    VOX/GTR - smooth and present: 3:1, medium attack, medium release
+   CHANNEL - the one-knob channel compressor of a modern compact British desk: 2:1, attack 8-30 ms depending on the
+             material (big hits fast, small moves slow; with the console sound), release about 300 ms
    AMOUNT lowers the threshold and adds make-up so the level stays about the same */
 void Session::setComp (te::CompressorPlugin& c, int type, float amount)
 {
     struct Ch { float ratio, attack, release, maxDepthDb; };
     static const Ch ch[] = { { 1.0f / 4, 30.0f, 120.0f, 24.0f }, { 1.0f / 6, 3.0f, 60.0f, 30.0f },
-                             { 1.0f / 2, 40.0f, 250.0f, 24.0f }, { 1.0f / 3, 10.0f, 100.0f, 28.0f } };
-    type = jlimit (0, 3, type);
+                             { 1.0f / 2, 40.0f, 250.0f, 24.0f }, { 1.0f / 3, 10.0f, 100.0f, 28.0f },
+                             { 1.0f / 2, 8.0f, 300.0f, 24.0f } };
+    type = jlimit (0, (int) numCompTypes - 1, type);
     amount = jlimit (0.0f, 1.0f, amount);
     c.state.setProperty (compTypeID, type, nullptr);
     c.state.setProperty (amountID, amount, nullptr);

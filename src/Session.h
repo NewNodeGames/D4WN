@@ -143,7 +143,7 @@ public:
     MasterPlugin* masterPlugin() const;
 
     /* every channel has a built-in strip: a parametric EQ and a compressor with four characters, off until switched on */
-    enum CompType { glue = 0, drums, synth, vox, numCompTypes };
+    enum CompType { glue = 0, drums, synth, vox, channel, numCompTypes };
     static const char* compTypeName (int);
     void ensureChannelStrip (te::PluginList&);
     StripEqPlugin* eqOf (te::AudioTrack*) const;           /* null track: the master */

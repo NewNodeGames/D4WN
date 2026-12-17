@@ -65,6 +65,8 @@ struct ConsoleCompDsp
 
     /* thrDb, ratio as 1/ratio (like the engine stores it), attack/release in ms, make-up in dB; sc = an optional
        side chain (mono) that is heard instead of the signal */
+    bool progAttack = false;   /* CHANNEL: the attack runs from attMs (big overshoot) up to ~3.75x (barely over) */
+
     void process (float* L, float* R, int n, float thrDb, float ratioInv, float attMs, float relMs, float outDb, const float* sc = nullptr, float scGain = 1.0f)
     {
         if (! set) { thr = thrDb; inv = ratioInv; mk = outDb; set = true; }
@@ -81,7 +83,11 @@ struct ConsoleCompDsp
             float tgt = 0.0f;
             if (over > knee * 0.5f) tgt = over * slope;
             else if (over > -knee * 0.5f) { const float k = over + knee * 0.5f; tgt = slope * k * k / (2.0f * knee); }
-            if (tgt > gr) { gr += (tgt - gr) * kA; grSlow += (gr - grSlow) * kRs; }
+            if (tgt > gr)
+            {
+                const float ka = progAttack ? kA / (1.0f + 2.75f * (1.0f - std::min (1.0f, (tgt - gr) / 8.0f))) : kA;
+                gr += (tgt - gr) * ka; grSlow += (gr - grSlow) * kRs;
+            }
             else
             {
                 grSlow += (tgt - grSlow) * kRs;                       /* the slow part of the release */
@@ -140,6 +146,7 @@ public:
         auto& b = *fc.destBuffer;
         float* L = b.getWritePointer (0, fc.bufferStartSample);
         float* R = b.getNumChannels() > 1 ? b.getWritePointer (1, fc.bufferStartSample) : L;
+        dsp.progAttack = (int) state.getProperty ("d4wnComp", 0) == 4;
         const float* sc = useSidechainTrigger.get() && b.getNumChannels() > 2 ? b.getReadPointer (2, fc.bufferStartSample) : nullptr;
         dsp.process (L, R, fc.bufferNumSamples, Decibels::gainToDecibels (thresholdGain.getCurrentValue(), -60.0f), ratio.getCurrentValue(),
                      attackMs.getCurrentValue(), releaseMs.getCurrentValue(), outputDb.getCurrentValue(), sc, Decibels::decibelsToGain (sidechainDb.getCurrentValue()));
