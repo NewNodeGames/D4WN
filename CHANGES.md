@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.1
 - SPACE plays also when a docked plugin (e.g. HERZRASEN's panel) holds the keyboard on Windows - D4WN now watches the key itself
 
 ## 1.0.22
