@@ -35,7 +35,8 @@ inline void setGpuDrawing (bool on) { if (on) noGpuFile().deleteFile(); else { n
 /* the audio guard: this file exists while an audio interface is being opened (the start, the Audio and MIDI window).
    Found at the next start = D4WN died while opening it (an ASIO driver crash): it then starts with the default device. */
 inline File audioOpeningFile() { return d4wnHome().getChildFile ("audio-opening.txt"); }
-void installPluginSpaceHook (std::function<void()>);   /* Windows: Space is PLAY even inside a plugin's panel */
+void installPluginSpaceHook (std::function<void()>);
+void pollPluginSpace();   /* WinKeys.cpp: SPACE while a plugin window holds the focus */   /* Windows: Space is PLAY even inside a plugin's panel */
 void removePluginSpaceHook();
 inline std::function<bool (te::Plugin&)>& pluginDock() { static std::function<bool (te::Plugin&)> f; return f; }
 

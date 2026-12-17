@@ -82,6 +82,11 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     inspector.onEditKit = [this] { devices.onEditKit(); };
     /* plugins dock: the beat's instrument in BEAT's plugin view, every other one in TRACK's lower zone */
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
+    {   /* and the second way (see pollPluginSpace) */
+        struct SpacePoll : Timer { void timerCallback() override { pollPluginSpace(); } };
+        static SpacePoll poll;
+        poll.startTimerHz (60);
+    }
     session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); inspector.forget(); devices.forget(); });
     pluginDock() = [this] (te::Plugin& p) {
         if (top.view == 2) return false;   /* in the MIX room a plugin opens in its own window: the room stays */

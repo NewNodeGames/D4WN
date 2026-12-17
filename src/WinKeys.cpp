@@ -13,6 +13,7 @@
 
 static std::function<void()> spaceAction;
 static HHOOK hook = nullptr;
+static ULONGLONG lastHookSpace = 0;
 
 static bool isTextBox (HWND w)
 {
@@ -32,6 +33,7 @@ static LRESULT CALLBACK getMsg (int code, WPARAM wp, LPARAM lp)
             && (GetKeyState (VK_CONTROL) & 0x8000) == 0 && (GetKeyState (VK_MENU) & 0x8000) == 0)
         {
             m->message = WM_NULL;   /* the plugin does not get it ... */
+            lastHookSpace = GetTickCount64();
             if (spaceAction) spaceAction();   /* ... D4WN plays */
         }
         else if (m != nullptr && m->message == WM_KEYUP && m->wParam == VK_SPACE && m->hwnd != nullptr && ! isTextBox (m->hwnd)
@@ -39,6 +41,31 @@ static LRESULT CALLBACK getMsg (int code, WPARAM wp, LPARAM lp)
             m->message = WM_NULL;
     }
     return CallNextHookEx (hook, code, wp, lp);
+}
+
+/* the second way, for plugins whose window never lets the key through the message queue (a docked HERZRASEN that
+   holds the focus): D4WN looks at the key itself, 60 times a second. While D4WN is in front and the focus sits in a
+   window of another module (a plugin, not a text box), a fresh press of SPACE that the hook did not see plays. */
+void pollPluginSpace()
+{
+    const SHORT st = GetAsyncKeyState (VK_SPACE);
+    static bool wasDown = false;
+    const bool down = (st & 0x8000) != 0;
+    const bool fresh = down && ! wasDown;
+    wasDown = down;
+    if (! fresh || ! spaceAction) return;
+    HWND fg = GetForegroundWindow();
+    DWORD pid = 0;
+    GetWindowThreadProcessId (fg, &pid);
+    if (pid != GetCurrentProcessId()) return;
+    GUITHREADINFO gi { sizeof (GUITHREADINFO) };
+    HWND focus = GetGUIThreadInfo (0, &gi) ? gi.hwndFocus : GetFocus();
+    if (focus == nullptr || isTextBox (focus)) return;
+    if ((HINSTANCE) GetWindowLongPtrW (focus, GWLP_HINSTANCE) == GetModuleHandleW (nullptr)) return;   /* D4WN's own: JUCE has it */
+    if ((GetKeyState (VK_CONTROL) & 0x8000) != 0 || (GetKeyState (VK_MENU) & 0x8000) != 0) return;
+    if (GetTickCount64() - lastHookSpace < 250) return;   /* the hook had it already */
+    lastHookSpace = GetTickCount64();
+    spaceAction();
 }
 
 void installPluginSpaceHook (std::function<void()> action)
@@ -55,6 +82,7 @@ void removePluginSpaceHook()
 #else
 /* macOS / Linux: the plugin's view lives in D4WN's own window, the keys come through JUCE (PluginWindow, focus) */
 void installPluginSpaceHook (std::function<void()>) {}
+void pollPluginSpace() {}
 void removePluginSpaceHook() {}
 #endif
 

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SPACE plays also when a docked plugin (e.g. HERZRASEN's panel) holds the keyboard on Windows - D4WN now watches the key itself
 
 ## 1.0.22
 - BEAT with a SWTD drum machine (HERZRASEN): steps clicked in D4WN now also show up on the machine's panel and SEQ view - both sides stay the same
