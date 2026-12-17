@@ -1103,9 +1103,81 @@ void DockedPlugin::checkFit()
     tooBig = ! fits;
 }
 
+/* behind a docked plugin: the surface of a device - dark gunmetal powder coat, a fine "+" grid, vent slots, screws,
+   serial numbers and a few worn neon hairlines (the D4WN night style). Drawn once per size. */
+static Image deviceSurface (int w, int h)
+{
+    Image im (Image::RGB, jmax (1, w), jmax (1, h), true);
+    Graphics g (im);
+    g.setGradientFill (ColourGradient (Colour (0xff0d1116), 0, 0, Colour (0xff06080b), 0, (float) h, false));
+    g.fillAll();
+    Random r (12);
+    /* the powder coat: fine speckle */
+    for (int i = 0; i < w * h / 40; ++i)
+    {
+        g.setColour (Colours::white.withAlpha (0.012f + 0.02f * r.nextFloat()));
+        g.fillRect ((float) r.nextInt (jmax (1, w)), (float) r.nextInt (jmax (1, h)), 1.0f, 1.0f);
+    }
+    /* the + grid */
+    g.setColour (theme::GLOW.withAlpha (0.07f));
+    for (int x = 40; x < w; x += 80)
+        for (int y = 30; y < h; y += 80) { g.fillRect ((float) x - 3, (float) y, 7.0f, 1.0f); g.fillRect ((float) x, (float) y - 3, 1.0f, 7.0f); }
+    /* vent slots along both sides, in blocks */
+    for (int side = 0; side < 2; ++side)
+    {
+        const float x0 = side == 0 ? 26.0f : (float) w - 26.0f - 70.0f;
+        for (float y = 40; y < (float) h - 60; y += 120)
+            for (int k = 0; k < 6; ++k)
+            {
+                auto sl = Rectangle<float> (x0, y + (float) k * 11, 70, 5);
+                g.setColour (Colour (0xff020304)); g.fillRoundedRectangle (sl, 2.5f);
+                g.setColour (Colours::white.withAlpha (0.05f)); g.drawHorizontalLine ((int) sl.getBottom(), sl.getX() + 2, sl.getRight() - 2);
+            }
+    }
+    /* screws in the corners */
+    for (auto pt : { Point<float> (14, 14), Point<float> ((float) w - 14, 14), Point<float> (14, (float) h - 14), Point<float> ((float) w - 14, (float) h - 14) })
+    {
+        g.setGradientFill (ColourGradient (Colour (0xff3a4048), pt.x - 3, pt.y - 3, Colour (0xff101317), pt.x + 3, pt.y + 3, false));
+        g.fillEllipse (pt.x - 5, pt.y - 5, 10, 10);
+        g.setColour (Colour (0xff050607)); g.drawLine (pt.x - 3.5f, pt.y + 1.0f, pt.x + 3.5f, pt.y - 1.0f, 1.2f);
+    }
+    /* serial numbers and a hazard tag, small */
+    g.setFont (theme::font (9.0f, false));
+    g.setColour (theme::GLOW.withAlpha (0.22f));
+    for (int i = 0; i < 6; ++i)
+        g.drawText ("D4WN-" + String (1000 + r.nextInt (8999)) + "  " + String (r.nextFloat() * 9.0f, 4) + "   0 . " + String (r.nextInt (9)) + "  " + String (r.nextInt (9)),
+                    (i % 2 == 0 ? 110 : w - 330), 60 + (i / 2) * 140, 220, 12, Justification::left);
+    for (int i = 0; i < 6; ++i)
+    {
+        g.setColour (Colour (0xffff2a4f).withAlpha (0.35f));
+        g.fillRect ((float) w - 120.0f + (float) i * 14.0f, (float) h - 34.0f, 8.0f, 6.0f);
+    }
+    /* worn neon hairlines */
+    for (int i = 0; i < 4; ++i)
+    {
+        const float y = 20.0f + r.nextFloat() * ((float) h - 40.0f);
+        float x = 0;
+        while (x < (float) w)
+        {
+            const float run = 20.0f + r.nextFloat() * 160.0f;
+            if (r.nextFloat() > 0.25f) { g.setColour (theme::GLOW.withAlpha (0.05f + 0.08f * r.nextFloat())); g.fillRect (x, y, run, 1.0f); }
+            x += run + r.nextFloat() * 60.0f;
+        }
+    }
+    /* scratches */
+    for (int i = 0; i < w * h / 9000; ++i)
+    {
+        const float x = r.nextFloat() * (float) w, y = r.nextFloat() * (float) h, l = 6.0f + r.nextFloat() * 50.0f, a = r.nextFloat() - 0.5f;
+        g.setColour (Colours::white.withAlpha (0.02f + 0.04f * r.nextFloat()));
+        g.drawLine (x, y, x + l * std::cos (a), y + l * std::sin (a), 0.6f);
+    }
+    return im;
+}
+
 void DockedPlugin::paint (Graphics& g)
 {
-    g.fillAll (theme::BG);
+    if (surface.getWidth() != getWidth() || surface.getHeight() != getHeight()) surface = deviceSurface (getWidth(), getHeight());
+    g.drawImageAt (surface, 0, 0);
     if (own != nullptr) return;
     if (editor == nullptr) theme::print (g, "This instrument has no editor", getLocalBounds().toFloat(), Justification::centred, 15.0f, theme::DIM);
     else if (tooBig)

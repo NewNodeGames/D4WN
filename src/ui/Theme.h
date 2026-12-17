@@ -30,6 +30,7 @@ namespace theme
 
     Font font (float height, bool bold = true);
     Font poster (float height);
+    Font fontPt (float pointHeight, int style);
     Font mono (float height);                /* numbers */
 
     Path chamfer (Rectangle<float>, float cut);   /* top-right and bottom-left corners cut */

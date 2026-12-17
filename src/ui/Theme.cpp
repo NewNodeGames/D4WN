@@ -42,6 +42,8 @@ Colour trackColour (int i)
 
 Font font (float h, bool bold) { return Font (FontOptions (bold ? R().bold : R().semi).withHeight (h)); }
 Font mono (float h) { return Font (FontOptions (R().heavy).withHeight (h)); }
+/* fonts by point size (as a drawing program sizes them): 0 Chakra Petch SemiBold, 1 Anton */
+Font fontPt (float pt, int style) { return Font (FontOptions (style == 1 ? R().anton : R().bold).withPointHeight (pt)); }
 Font poster (float h) { return Font (FontOptions (R().anton).withHeight (h)); }   /* Anton: the condensed poster type (4AM's night look) */
 
 void releaseCaches() { delete res; res = nullptr; }

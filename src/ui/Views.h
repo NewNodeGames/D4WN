@@ -750,6 +750,7 @@ private:
     te::Plugin::Ptr plugin;
     std::unique_ptr<AudioProcessorEditor> editor;
     std::unique_ptr<Component> own;      /* our own instruments' panels (4AM) */
+    Image surface;                       /* the device surface behind (drawn once per size) */
     bool tooBig = false;
     CapButton popBtn { "OWN WINDOW", 88 };
     void timerCallback() override

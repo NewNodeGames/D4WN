@@ -1,16 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* 4AM's own panel in the lower zone: a night-city screen (Blade Runner meets phonk) with worn neon lines, flickering
- * segments, scratches and grain. Two skins: CYAN and PURPLE. Everything on one page: MACROS, OSC A | OSC B, FILTER,
- * PHONK | AFRO, ENVELOPES, LO-FI | DREAMCORE, CHOP | GLITCHPOP, FX.
- * Drawn on a 1600 x 640 design and scaled to the zone. The still parts (frames, labels, the city, grain) are drawn once
- * into an image; only knobs and displays are drawn on change. The wear is random but fixed per element, as no two
- * knobs on a real panel are alike. */
+/* 4AM's own panel in the lower zone, drawn exactly as its design sheet (4AM-B3): a night-city screen with worn neon
+ * lines, flickering segments, scratches, VHS colour shift and grain. Two skins: CYAN (cyan with red) and PURPLE (red
+ * with violet); click the 4AM logo to switch.
+ * All positions are the sheet's (1600 x 640, text at its baseline, sizes in points); the panel scales to the zone.
+ * The still parts are drawn once into an image; only knobs and displays are drawn on change. The wear is random but
+ * fixed per element, as no two knobs on a real panel are alike. Knobs the sheet has no room for (PM, F.MODE, H.SIZE,
+ * D.TIME, VOLUME ...) are on 4AM's device card. */
 #pragma once
 #include "../FourAmPlugin.h"
 #include "Theme.h"
 
-class FourAmView : public Component, private Timer
+class FourAmView : public Component, private Timer, public SettableTooltipClient
 {
 public:
     explicit FourAmView (FourAmPlugin& plug) : p (&plug)
@@ -19,17 +20,15 @@ public:
         lastPreset = p->presetName();   /* (the glitch is for a change, not for opening) */
         build();
         startTimerHz (30);
-        setWantsKeyboardFocus (false);
     }
+    static File skinFile() { return d4wnHome().getChildFile ("4am-skin.txt"); }
 
     void resized() override { cache = {}; }
     void paint (Graphics& g) override
     {
-        using namespace fouram;
         const float sc = scale();
         const auto off = offset (sc);
         if (cache.isNull() || cacheScale != sc) renderStill (sc);
-        g.fillAll (Colours::black);
         g.drawImageAt (cache, (int) off.x, (int) off.y);
         g.saveState();
         g.addTransform (AffineTransform::scale (sc).translated (off));
@@ -42,36 +41,31 @@ public:
     {
         const auto d = toDesign (e.position);
         drag = -1;
-        for (int i = 0; i < (int) ctls.size(); ++i)
+        for (int i = (int) ctls.size(); --i >= 0;)
             if (ctls[(size_t) i].hit.contains (d)) { click (i, d, e); return; }
     }
     void mouseDrag (const MouseEvent& e) override
     {
         if (drag < 0) return;
         auto& c = ctls[(size_t) drag];
-        auto* prm = param (c.par);
         const auto& in = fouram::info (c.par);
-        const float span = e.mods.isShiftDown() ? 900.0f : 220.0f;
-        const float v = jlimit (0.0f, 1.0f, dragStart - (float) e.getDistanceFromDragStartY() / span);
-        prm->setParameter (in.lo + v * (in.hi - in.lo), sendNotification);
+        const float v = jlimit (0.0f, 1.0f, dragStart - (float) e.getDistanceFromDragStartY() / (e.mods.isShiftDown() ? 900.0f : 220.0f));
+        param (c.par)->setParameter (in.lo + v * (in.hi - in.lo), sendNotification);
     }
-    void mouseUp (const MouseEvent&) override { if (drag >= 0) if (auto* prm = param (ctls[(size_t) drag].par)) prm->parameterChangeGestureEnd(); drag = -1; }
+    void mouseUp (const MouseEvent&) override { if (drag >= 0) param (ctls[(size_t) drag].par)->parameterChangeGestureEnd(); drag = -1; }
     void mouseDoubleClick (const MouseEvent& e) override
     {
         const auto d = toDesign (e.position);
-        for (auto& c : ctls)
-            if (c.kind == Knob && c.hit.contains (d)) { param (c.par)->setParameter (fouram::info (c.par).def, sendNotification); return; }
+        for (auto& c : ctls) if ((c.kind == Knob || c.kind == Big) && c.hit.contains (d)) { param (c.par)->setParameter (fouram::info (c.par).def, sendNotification); return; }
     }
     void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
     {
         const auto d = toDesign (e.position);
         for (auto& c : ctls)
-            if (c.kind == Knob && c.hit.contains (d))
+            if ((c.kind == Knob || c.kind == Big) && c.hit.contains (d))
             {
                 const auto& in = fouram::info (c.par);
-                auto* prm = param (c.par);
-                const float v = jlimit (0.0f, 1.0f, norm (c.par) + w.deltaY * 0.08f);
-                prm->setParameter (in.lo + v * (in.hi - in.lo), sendNotification);
+                param (c.par)->setParameter (in.lo + jlimit (0.0f, 1.0f, norm (c.par) + w.deltaY * 0.08f) * (in.hi - in.lo), sendNotification);
                 return;
             }
     }
@@ -79,16 +73,19 @@ public:
     {
         const auto d = toDesign (e.position);
         int h = -1;
-        for (int i = 0; i < (int) ctls.size(); ++i) if (ctls[(size_t) i].kind == Knob && ctls[(size_t) i].hit.contains (d)) h = i;
-        if (h != hover) { hover = h; repaint(); }
+        for (int i = 0; i < (int) ctls.size(); ++i) if (ctls[(size_t) i].hit.contains (d)) h = i;
+        if (h != hover)
+        {
+            hover = h;
+            setTooltip (h >= 0 ? ctls[(size_t) h].tip : String());
+            repaint();
+        }
     }
     void mouseExit (const MouseEvent&) override { hover = -1; repaint(); }
 
-    static File skinFile() { return d4wnHome().getChildFile ("4am-skin.txt"); }
-
 private:
-    enum Kind { Knob, Big, Choice, Pattern, Preset, PrevNext, Save, SkinBtn, EngineBtn, Card, EngLabel };
-    struct Ctl { Kind kind; int par; Rectangle<float> hit; float r = 0; int value = 0; String label; bool acc = false; };
+    enum Kind { Knob, Big, Choice, Pattern, ChopOn, Preset, PrevNext, Save, Logo, Card, EngLabel };
+    struct Ctl { Kind kind; int par; Rectangle<float> hit; float r = 0; int value = 0; String label; bool acc = false; int segs = 20; float th = 6; String tip; };
     FourAmPlugin* p;
     te::Plugin::Ptr keep { p };   /* (after p: members start in this order) */
     std::vector<Ctl> ctls;
@@ -98,24 +95,33 @@ private:
     std::vector<float> lastVals;
     String lastPreset;
     int lastPattern = -1;
+    uint32 lastSecond = 0;
 
     static constexpr float DW = 1600, DH = 640;
     float scale() const { return jmax (0.2f, jmin ((float) getWidth() / DW, (float) getHeight() / DH)); }
     Point<float> offset (float sc) const { return { std::round (((float) getWidth() - DW * sc) * 0.5f), std::round (((float) getHeight() - DH * sc) * 0.5f) }; }
     Point<float> toDesign (Point<float> q) const { const float sc = scale(); return (q - offset (sc)) / sc; }
 
-    /* ------------------------------------------------------------------------------------- colours --- */
     Colour ON() const   { return skin == 0 ? Colour (0xff19f2ff) : Colour (0xffff2a4f); }
     Colour ACC() const  { return skin == 0 ? Colour (0xffff2a4f) : Colour (0xffb45cff); }
-    Colour LEG() const  { return skin == 0 ? Colour (0xffbff6ff) : Colour (0xfff4c8d6); }
-    Colour OFF() const  { return ON().withAlpha (0.09f); }
+    Colour LEG() const  { return skin == 0 ? Colour (0xe6bff6ff) : Colour (0xe6f4c8d6); }
+    Colour OFF() const  { return ON().withAlpha (0.08f); }
+    Colour DIM() const  { return Colours::black.withAlpha (0.55f); }
 
     te::AutomatableParameter* param (int k) const { return p->params[k].get(); }
     float val (int k) const { return param (k)->getCurrentValue(); }
     float norm (int k) const { const auto& in = fouram::info (k); return (val (k) - in.lo) / (in.hi - in.lo); }
     int choice (int k) const { return roundToInt (val (k)); }
 
-    /* ------------------------------------------------------------------------------------- layout --- */
+    /* text the way the sheet sets it: at its baseline, size in points, optional letter spacing */
+    void txt (Graphics& g, const String& s, float x, float base, float pt, Colour c, int style = 0, Justification j = Justification::left, float spacing = 0.0f) const
+    {
+        auto f = theme::fontPt (pt, style);
+        if (spacing != 0.0f) f = f.withExtraKerningFactor (spacing / pt);
+        g.setFont (f); g.setColour (c);
+        g.drawSingleLineText (s, roundToInt (x), roundToInt (base), j);
+    }
+
     struct Sec { Rectangle<float> r; const char* name; };
     static const std::vector<Sec>& sections()
     {
@@ -125,109 +131,94 @@ private:
             { { 820, 352, 370, 268 }, "CHOP  |  GLITCHPOP" }, { { 1200, 352, 380, 268 }, "FX" } };
         return s;
     }
-    void knob (int par, float x, float y, float r, const String& label, bool acc = false, Kind k = Knob)
+    void knob (int par, float cx, float cy, float r, int segs, float th, const String& label, bool acc, Kind k = Knob, const String& tip = {})
     {
-        ctls.push_back ({ k, par, Rectangle<float> (x - r - 6, y - r - 6, r * 2 + 12, r * 2 + 30), r, 0, label, acc });
-    }
-    void choiceRow (int par, float x, float y, float w, float h, std::initializer_list<const char*> names)
-    {
-        int i = 0;
-        const float bw = w / (float) names.size();
-        for (auto* n : names) { ctls.push_back ({ Choice, par, { x + i * bw + 2, y, bw - 4, h }, 0, i, n }); ++i; }
+        ctls.push_back ({ k, par, { cx - r - 8, cy - r - 8, r * 2 + 16, r * 2 + 16 }, r, 0, label, acc, segs, th, tip });
     }
     void build()
     {
         using namespace fouram;
         ctls.clear();
-        /* header */
-        ctls.push_back ({ PrevNext, -1, { 520, 24, 34, 52 }, 0, -1, "<" });
-        ctls.push_back ({ Preset, -1, { 556, 24, 488, 52 }, 0, 0, "" });
-        ctls.push_back ({ PrevNext, -1, { 1046, 24, 34, 52 }, 0, 1, ">" });
-        choiceRow (VMODE, 1108, 30, 246, 34, { "POLY", "MONO", "LEGATO" });
-        ctls.push_back ({ SkinBtn, -1, { 1372, 30, 110, 34 }, 0, 0, "" });
-        ctls.push_back ({ Save, -1, { 1496, 30, 84, 34 }, 0, 0, "SAVE" });
-        /* MACROS */
+        ctls.push_back ({ Logo, -1, { 20, 14, 150, 72 }, 0, 0, "", false, 0, 0, "Click: skin CYAN / PURPLE" });
+        ctls.push_back ({ PrevNext, -1, { 486, 24, 32, 52 }, 0, -1, "<", false, 0, 0, "The preset before" });
+        ctls.push_back ({ Preset, -1, { 520, 24, 560, 52 }, 0, 0, "", false, 0, 0, "Presets: load, save your own" });
+        ctls.push_back ({ PrevNext, -1, { 1082, 24, 24, 52 }, 0, 1, ">", false, 0, 0, "The next preset" });
+        const char* vm[] = { "POLY", "MONO", "LEGATO" };
+        for (int q = 0; q < 3; ++q) ctls.push_back ({ Choice, VMODE, { 1110.0f + q * 80, 30, 72, 34 }, 0, q, vm[q], false, 0, 0, "Voices" });
+        ctls.push_back ({ Save, -1, { 1510, 34, 70, 30 }, 0, 0, "SAVE", false, 0, 0, "Save this sound as a preset" });
         const char* mac[] = { "TONE", "MOTION", "SPACE", "DIRT" };
-        for (int i = 0; i < 4; ++i) knob (TONE + i, 80 + i * 113, 205, 44, mac[i], i % 2 == 1, Big);
-        /* OSC A | OSC B */
-        ctls.push_back ({ EngLabel, OSCA, { 520, 204, 150, 22 }, 0, 0, "OSC A" });   /* click: the next engine, right-click: the one before */
-        ctls.push_back ({ EngLabel, OSCB, { 688, 204, 150, 22 }, 0, 0, "OSC B" });
-        const int oscK[] = { SHAPE, DETUNE, BTUNE, MIX, PMENV, PMOSC };
-        const char* oscN[] = { "SHAPE", "DETUNE", "B TUNE", "A / B", "PM ENV", "PM B" };
-        for (int i = 0; i < 6; ++i) knob (oscK[i], 538 + i * 55, 262, 18, oscN[i], i >= 2 && i < 4);
-        /* FILTER */
-        choiceRow (FILTER, 878, 228, 314, 22, { "CRUISE", "K-73", "PROB-6", "OB-SEM" });
-        const int fK[] = { CUTOFF, RESO, ENVAMT, FDRIVE, FMODE };
-        const char* fN[] = { "CUTOFF", "RESO", "ENV", "DRIVE", "MODE" };
-        for (int i = 0; i < 5; ++i) knob (fK[i], 902 + i * 66, 290, 18, fN[i], i == 2);
-        /* PHONK | AFRO */
-        ctls.push_back ({ Card, GLIDE, { 1240, 122, 320, 46 }, 0, 0, "808 GLIDE" });
-        ctls.push_back ({ Card, OSCA, { 1240, 174, 320, 46 }, 0, 3, "COWBELL" });
-        ctls.push_back ({ Card, OSCA, { 1240, 226, 320, 46 }, 0, 4, "LOG DRUM" });
-        ctls.push_back ({ Card, CLIP, { 1240, 278, 320, 46 }, 0, 0, "CLIPPER" });
-        /* ENVELOPES */
-        const char* adsr[] = { "A", "D", "S", "R" };
-        for (int i = 0; i < 4; ++i) knob (FATT + i, 62 + i * 42, 548, 14, adsr[i]);
-        for (int i = 0; i < 4; ++i) knob (AATT + i, 247 + i * 42, 548, 14, adsr[i], true);
-        /* LO-FI | DREAMCORE */
+        const char* mtip[] = { "Cutoff, envelope, resonance", "Detune, chorus, width", "Hall and delay", "Drive and filter drive" };
+        for (int i = 0; i < 4; ++i) knob (TONE + i, 80.0f + i * 113, 200, 44, 28, 9, mac[i], i % 2 == 1, Big, mtip[i]);
+        ctls.push_back ({ EngLabel, OSCA, { 520, 216, 150, 24 }, 0, 0, "OSC A", false, 0, 0, "Click: next engine (right-click: back)" });
+        ctls.push_back ({ EngLabel, OSCB, { 688, 216, 150, 24 }, 0, 0, "OSC B", false, 0, 0, "Click: next engine (right-click: back)" });
+        knob (SHAPE, 558, 285, 22, 18, 5, "SHAPE", false); knob (DETUNE, 632, 285, 22, 18, 5, "DETUNE", false);
+        knob (MIX, 726, 285, 22, 18, 5, "A / B", true); knob (BTUNE, 800, 285, 22, 18, 5, "B TUNE", true);
+        const char* ft[] = { "CRUISE", "K-73", "PROB-6", "OB-SEM" };
+        for (int q = 0; q < 4; ++q) ctls.push_back ({ Choice, FILTER, { 880.0f + q * 78, 255, 72, 22 }, 0, q, ft[q], false, 0, 0, "The filter" });
+        const int fK[] = { CUTOFF, RESO, ENVAMT, FDRIVE };
+        const char* fN[] = { "CUTOFF", "RESO", "ENV", "DRIVE" };
+        for (int q = 0; q < 4; ++q) knob (fK[q], 920.0f + q * 78, 307, 18, 16, 5, fN[q], false);
+        ctls.push_back ({ Card, GLIDE, { 1240, 128, 320, 42 }, 0, 0, "808 GLIDE", false, 0, 0, "Click: on/off (legato). Drag the number: the glide time" });
+        ctls.push_back ({ Card, OSCA, { 1240, 180, 320, 42 }, 0, 3, "COWBELL", false, 0, 0, "Click: OSC A becomes the bell" });
+        ctls.push_back ({ Card, OSCA, { 1240, 232, 320, 42 }, 0, 4, "LOG DRUM", false, 0, 0, "Click: OSC A becomes the log drum" });
+        ctls.push_back ({ Card, CLIP, { 1240, 284, 320, 42 }, 0, 0, "CLIPPER", false, 0, 0, "Click: on/off. Drag the number: how hard" });
+        for (int q = 0; q < 4; ++q) knob (FATT + q, 62.0f + q * 42, 540, 14, 12, 4, String::charToString ((juce_wchar) "ADSR"[q]), false);
+        for (int q = 0; q < 4; ++q) knob (AATT + q, 247.0f + q * 42, 540, 14, 12, 4, String::charToString ((juce_wchar) "ADSR"[q]), true);
         const char* lf[] = { "WOBBLE", "CRUSH", "SHIMMER", "HAZE" };
         const int lfK[] = { WOBBLE, CRUSH, SHIMMER, HAZE };
-        for (int i = 0; i < 4; ++i) knob (lfK[i], 482 + i * 88, 435, 28, lf[i], i == 1 || i == 3);
-        /* CHOP | GLITCHPOP */
-        ctls.push_back ({ Pattern, -1, { 850, 400, 336, 34 }, 0, 0, "" });
-        const char* cg[] = { "CHOP", "GLITCH", "PITCH", "FORMANT" };
-        const int cgK[] = { CHOP, GLITCH, PSTEP, FORMANT };
-        for (int i = 0; i < 4; ++i) knob (cgK[i], 873 + i * 85, 500, 24, cg[i], i % 2 == 1);
-        choiceRow (CRATE, 840, 582, 340, 24, { "1/8", "1/16", "1/32", "TRIP" });
-        /* FX */
+        for (int q = 0; q < 4; ++q) knob (lfK[q], 482.0f + q * 88, 435, 28, 20, 6, lf[q], q % 2 == 1);
+        ctls.push_back ({ ChopOn, CHOP, { 848, 388, 220, 14 }, 0, 0, "", false, 0, 0, "Click: CHOP on/off" });
+        ctls.push_back ({ Pattern, -1, { 850, 410, 336, 30 }, 0, 0, "", false, 0, 0, "Click a step: the chop pattern" });
+        const char* cg[] = { "GLITCH", "PITCH", "FORMANT" };
+        const int cgK[] = { GLITCH, PSTEP, FORMANT };
+        for (int q = 0; q < 3; ++q) knob (cgK[q], 895.0f + q * 115, 502, 28, 20, 6, cg[q], q == 1);
+        const char* cr[] = { "1/8", "1/16", "1/32", "TRIP" };
+        for (int q = 0; q < 4; ++q) ctls.push_back ({ Choice, CRATE, { 852.0f + q * 84, 592, 76, 22 }, 0, q, cr[q], false, 0, 0, "The chop grid" });
         const char* fxN[] = { "DRIVE", "CHORUS", "DELAY", "HALL", "PUMP", "WIDTH" };
         const int fxK[] = { DRIVE, CHORUS, DELAY, HALL, PUMP, SPREAD };
-        for (int i = 0; i < 6; ++i) knob (fxK[i], 1272 + (i % 3) * 118, 400 + (i / 3) * 92, 26, fxN[i], i % 2 == 1);
-        knob (HSIZE, 1240, 582, 10, "H.SIZE"); knob (VOLUME, 1294, 582, 10, "VOL", true); knob (VELO, 1348, 582, 10, "VELO");
-        choiceRow (DTIME, 1380, 588, 186, 20, { "1/16", "1/8", "1/8D", "1/4", "1/4D" });
+        for (int q = 0; q < 6; ++q) knob (fxK[q], 1277.0f + (q % 3) * 120, 440.0f + (q / 3) * 112, 30, 20, 6, fxN[q], q % 2 == 1);
     }
 
     void click (int i, Point<float> d, const MouseEvent& e)
     {
+        using namespace fouram;
         auto& c = ctls[(size_t) i];
         switch (c.kind)
         {
             case Knob: case Big:
-                drag = i; dragStart = norm (c.par);
-                if (auto* prm = param (c.par)) prm->parameterChangeGestureBegin();
-                if (e.mods.isPopupMenu()) { drag = -1; param (c.par)->setParameter (fouram::info (c.par).def, sendNotification); }
+                if (e.mods.isPopupMenu()) { param (c.par)->setParameter (info (c.par).def, sendNotification); break; }
+                drag = i; dragStart = norm (c.par); param (c.par)->parameterChangeGestureBegin();
                 break;
+            case Choice: param (c.par)->setParameter ((float) c.value, sendNotification); break;
             case EngLabel:
             {
-                const int n = fouram::info (c.par).choices;
+                const int n = info (c.par).choices;
                 param (c.par)->setParameter ((float) ((choice (c.par) + (e.mods.isPopupMenu() ? n - 1 : 1)) % n), sendNotification);
                 break;
             }
             case Card:
-                if (c.par == fouram::OSCA) param (fouram::OSCA)->setParameter (choice (fouram::OSCA) == c.value ? 1.0f : (float) c.value, sendNotification);
+                if (c.par == OSCA) param (OSCA)->setParameter (choice (OSCA) == c.value ? 1.0f : (float) c.value, sendNotification);
                 else
                 {
-                    const bool glide = c.par == fouram::GLIDE;
-                    const bool on = val (c.par) > 0.001f && (! glide || choice (fouram::VMODE) > 0);
-                    if (d.x > c.hit.getRight() - 64 && on) { drag = i; dragStart = norm (c.par); break; }   /* the amount: drag the number */
-                    if (glide) param (fouram::VMODE)->setParameter (on ? 0.0f : 2.0f, sendNotification);
+                    const bool glide = c.par == GLIDE;
+                    const bool on = val (c.par) > 0.001f && (! glide || choice (VMODE) > 0);
+                    if (on && d.x > c.hit.getRight() - 70) { drag = i; dragStart = norm (c.par); param (c.par)->parameterChangeGestureBegin(); break; }
+                    if (glide) param (VMODE)->setParameter (on ? 0.0f : 2.0f, sendNotification);
                     param (c.par)->setParameter (on ? 0.0f : (glide ? 0.35f : 0.4f), sendNotification);
                 }
                 break;
-            case Choice: case EngineBtn:
-                param (c.par)->setParameter ((float) c.value, sendNotification);
-                if (c.kind == EngineBtn && choice (fouram::OSCA) == c.value) {}
-                break;
+            case ChopOn: param (CHOP)->setParameter (val (CHOP) > 0.001f ? 0.0f : 0.8f, sendNotification); break;
             case Pattern:
             {
-                const int s = jlimit (0, 15, (int) ((d.x - c.hit.getX()) / (c.hit.getWidth() / 16.0f)));
+                const int s = jlimit (0, 15, (int) ((d.x - c.hit.getX()) / 21.0f));
                 p->setChopPattern (p->chopPattern() ^ (1 << (15 - s)));
+                if (val (CHOP) < 0.001f) param (CHOP)->setParameter (0.8f, sendNotification);   /* touching the pattern switches CHOP on */
                 break;
             }
             case Preset: p->presetMenu (this); break;
-            case PrevNext: p->stepPreset (c.value == 0 ? -1 : 1); break;
+            case PrevNext: p->stepPreset (c.value < 0 ? -1 : 1); break;
             case Save: p->saveAs(); break;
-            case SkinBtn:
+            case Logo:
                 skin = 1 - skin;
                 skinFile().getParentDirectory().createDirectory();
                 skinFile().replaceWithText (String (skin));
@@ -246,12 +237,12 @@ private:
         if (p->chopPattern() != lastPattern) { lastPattern = p->chopPattern(); changed = true; }
         if (glitchT > 0) { --glitchT; changed = true; }
         if (val (fouram::WOBBLE) > 0.001f) changed = true;   /* the PITCH DRIFT line moves */
+        if (Time::getMillisecondCounter() / 1000 != lastSecond) { lastSecond = Time::getMillisecondCounter() / 1000; changed = true; }   /* the SP clock */
         if (changed) repaint();
     }
 
-    /* ---------------------------------------------------------------------------------- the worn line --- */
-    /* a neon line that has seen nights: it wobbles a little, runs uneven, drops out here and there and has a faint
-       ghost beside it (the VHS colour shift). Seeded by the line's place: the same every time it is drawn. */
+    /* a neon line that has seen nights: it wobbles, runs uneven, drops out here and there and has a faint ghost beside
+       it (the VHS colour shift). Seeded by the line's place: the same every time it is drawn. */
     static void worn (Graphics& g, const std::vector<Point<float>>& pts, Colour c, float w, int seed)
     {
         if (pts.size() < 2) return;
@@ -266,12 +257,12 @@ private:
         out.push_back (pts.back());
         for (int ghost = 0; ghost < 2; ++ghost)
         {
-            const float dx = ghost == 0 ? 1.6f : 0.0f, dy = ghost == 0 ? 0.8f : 0.0f, a = ghost == 0 ? 0.33f : 1.0f, wm = ghost == 0 ? 0.7f : 1.0f;
+            const float dx = ghost == 0 ? 1.6f : 0.0f, dy = ghost == 0 ? 0.8f : 0.0f, a = ghost == 0 ? 0.35f : 1.0f, wm = ghost == 0 ? 0.7f : 1.0f;
             size_t i = 0;
             while (i + 1 < out.size())
             {
                 const int run = 3 + rnd.nextInt (12);
-                if (rnd.nextFloat() < 0.09f) { i += (size_t) (1 + rnd.nextInt (3)); continue; }
+                if (rnd.nextFloat() < 0.10f) { i += (size_t) (1 + rnd.nextInt (3)); continue; }
                 Path pp;
                 for (size_t k = i; k < jmin (out.size(), i + (size_t) run + 1); ++k)
                 {
@@ -297,84 +288,68 @@ private:
         return { { r.getX() + c, r.getY() }, { r.getRight(), r.getY() }, { r.getRight(), r.getBottom() - c }, { r.getRight() - c, r.getBottom() },
                  { r.getX(), r.getBottom() }, { r.getX(), r.getY() + c }, { r.getX() + c, r.getY() } };
     }
-    void poster (Graphics& g, const String& s, Rectangle<float> r, float size, Colour c, Justification j = Justification::centredLeft, float spacing = 1.5f) const
-    {
-        g.setColour (c);
-        g.setFont (theme::poster (size).withExtraKerningFactor (spacing / size));
-        g.drawText (s, r, j, false);
-    }
-    void text (Graphics& g, const String& s, Rectangle<float> r, float size, Colour c, Justification j = Justification::centred, bool bold = true) const
-    {
-        g.setColour (c);
-        g.setFont (theme::font (size, bold));
-        g.drawText (s, r, j, false);
-    }
 
-    /* ------------------------------------------------------------------------------- the still layer --- */
     void renderStill (float sc)
     {
         cacheScale = sc;
         const int w = jmax (1, (int) std::ceil (DW * sc)), h = jmax (1, (int) std::ceil (DH * sc));
         cache = Image (Image::RGB, w, h, true);
-        Graphics g (cache);
-        g.addTransform (AffineTransform::scale (sc));
-        const Colour bgTop = skin == 0 ? Colour (0xff06101a) : Colour (0xff120614), bgBot = skin == 0 ? Colour (0xff030509) : Colour (0xff050205);
-        g.setGradientFill (ColourGradient (bgTop, 0, 0, bgBot, 0, DH, false));
-        g.fillRect (0.0f, 0.0f, DW, DH);
-        /* the city behind the glass */
-        Random rnd (7);
-        g.setColour ((skin == 0 ? Colour (0xff0a2030) : Colour (0xff2a0a2e)).withAlpha (0.6f));
-        for (float x = 0; x < DW;) { const float bw = 30.0f + rnd.nextFloat() * 60.0f, bh = 60.0f + rnd.nextFloat() * 160.0f; g.fillRect (x, DH - bh, bw - 4, bh); x += bw; }
-        for (int i = 0; i < 60; ++i) { g.setColour (ACC().withAlpha (0.15f + 0.2f * rnd.nextFloat())); g.fillRect (rnd.nextFloat() * DW, DH - 20.0f - rnd.nextFloat() * 150.0f, 2.0f, 2.0f); }   /* windows lit */
-        /* the panels */
-        int seed = 100;
-        for (auto& s : sections())
         {
-            g.setColour ((skin == 0 ? Colour (0xff03070b) : Colour (0xff0a030b)).withAlpha (0.86f));
-            g.fillPath (chamferPath (s.r, 14));
-            worn (g, chamferPts (s.r, 14), ON().withAlpha (0.55f), 1.7f, ++seed);
-            g.setColour (ACC()); g.fillRect (s.r.getX(), s.r.getY(), 6.0f, 26.0f);
-            poster (g, s.name, { s.r.getX() + 16, s.r.getY() + 3, 300, 22 }, 17.0f, LEG());
+            Graphics g (cache);
+            g.addTransform (AffineTransform::scale (sc));
+            const Colour bgTop = skin == 0 ? Colour (0xff06101a) : Colour (0xff120614), bgBot = skin == 0 ? Colour (0xff030509) : Colour (0xff050205);
+            g.setGradientFill (ColourGradient (bgTop, 0, 0, bgBot, 0, DH, false));
+            g.fillRect (0.0f, 0.0f, DW, DH);
+            Random rnd (9);
+            g.setColour ((skin == 0 ? Colour (0xff0a2030) : Colour (0xff2a0a2e)).withAlpha (0.6f));
+            for (float x = 0; x < DW;) { const float bw = 30.0f + (float) rnd.nextInt (61), bh = 60.0f + (float) rnd.nextInt (161); g.fillRect (x, DH - bh, bw - 4, bh); x += bw; }
+            int seed = 100;
+            for (auto& s : sections())
+            {
+                g.setColour ((skin == 0 ? Colour (0xff03070b) : Colour (0xff0a030b)).withAlpha (0.84f));
+                g.fillPath (chamferPath (s.r, 14));
+                worn (g, chamferPts (s.r, 14), ON().withAlpha (0.55f), 1.7f, ++seed);
+                g.setColour (ACC()); g.fillRect (s.r.getX(), s.r.getY(), 6.0f, 26.0f);
+                txt (g, s.name, s.r.getX() + 16, s.r.getY() + 20, 15.0f, LEG(), 1, Justification::left, 1.5f);
+            }
+            {
+                GlyphArrangement ga; ga.addLineOfText (theme::fontPt (76.0f, 1), "4AM", 26.0f, 80.0f);
+                Path lp; ga.createPath (lp);
+                ColourGradient cg (Colours::white, 0, 14, Colour (0xfff2b3d9), 0, 82, false);
+                cg.addColour (0.48, Colour (0xffb8b8cc)); cg.addColour (0.52, Colour (0xff40334d));
+                g.setGradientFill (cg); g.fillPath (lp);
+                g.setColour (ACC()); g.strokePath (lp, PathStrokeType (1.5f));
+            }
+            txt (g, "DRIFT  .  PHONK  .  NIGHT", 178, 46, 14.0f, ACC(), 1, Justification::left, 3.0f);
+            txt (g, "D4WN // EST. 2026", 178, 68, 11.0f, LEG(), 0, Justification::left, 2.0f);
+            txt (g, "FILTER ENV", 125, 503, 11.0f, LEG(), 0, Justification::horizontallyCentred);
+            txt (g, "AMP ENV", 310, 503, 11.0f, LEG(), 0, Justification::horizontallyCentred);
+            txt (g, "PITCH DRIFT", 625, 610, 10.0f, LEG(), 0, Justification::horizontallyCentred);
+            const Colour subC = ON().withAlpha (0.9f).withMultipliedBrightness (0.6f);
+            const char* sub[] = { "tape wow & flutter", "bits and rate", "octave-up hall", "VHS: soft top, hiss" };
+            for (int i = 0; i < 4; ++i) txt (g, sub[i], 482.0f + (float) i * 88, 503, 8.5f, subC, 0, Justification::horizontallyCentred);
+            const char* csub[] = { "random stutters", "snaps in steps", "vocal chop" };
+            for (int i = 0; i < 3; ++i) txt (g, csub[i], 895.0f + (float) i * 115, 570, 8.5f, subC, 0, Justification::horizontallyCentred);
+            Random sr (31);
+            for (int i = 0; i < 140; ++i)
+            {
+                const float x = sr.nextFloat() * DW, y = sr.nextFloat() * DH, l = 8.0f + sr.nextFloat() * 82.0f, a = sr.nextFloat() - 0.5f;
+                g.setColour ((skin == 0 ? Colour (0xffccf2ff) : Colour (0xffffd9e6)).withAlpha (0.03f + 0.06f * sr.nextFloat()));
+                g.drawLine (x, y, x + l * std::cos (a), y + l * std::sin (a), 0.4f + 0.6f * sr.nextFloat());
+            }
+            for (int i = 0; i < 3; ++i) { g.setColour (Colours::white.withAlpha (0.06f)); g.fillRect (0.0f, 100.0f + sr.nextFloat() * (DH - 160), DW, 2.0f + sr.nextFloat() * 4.0f); }
         }
-        /* the logo: chrome with a thin neon edge */
-        {
-            GlyphArrangement ga; ga.addLineOfText (theme::poster (104.0f).withExtraKerningFactor (0.02f), "4AM", 24.0f, 84.0f);
-            Path lp; ga.createPath (lp);
-            ColourGradient cg (Colours::white, 0, 14, Colour (0xfff2b8d8), 0, 82, false);
-            cg.addColour (0.48, Colour (0xffb8b8cc)); cg.addColour (0.52, Colour (0xff40323c));
-            g.setGradientFill (cg); g.fillPath (lp);
-            g.setColour (ACC()); g.strokePath (lp, PathStrokeType (1.4f));
-        }
-        poster (g, "DRIFT  .  PHONK  .  NIGHT", { 186, 30, 330, 22 }, 17.0f, ACC(), Justification::centredLeft, 1.8f);
-        text (g, "D4WN // EST. 2026", { 186, 54, 320, 18 }, 11.5f, LEG(), Justification::centredLeft);
-        /* labels that never change */
-        text (g, "FILTER ENV", { 40, 498, 170, 16 }, 11.0f, LEG()); text (g, "AMP ENV", { 225, 498, 170, 16 }, 11.0f, LEG());
-        text (g, "PITCH DRIFT", { 440, 594, 350, 16 }, 10.0f, LEG());
-        text (g, "CHOP PATTERN  -  click a step", { 850, 380, 336, 16 }, 10.5f, LEG(), Justification::centredLeft);
-        text (g, "DELAY TIME", { 1380, 572, 186, 14 }, 9.0f, LEG());
-        const char* sub[] = { "tape wow & flutter", "bits and rate", "octave-up hall", "VHS: soft top, hiss" };
-        for (int i = 0; i < 4; ++i) text (g, sub[i], { 482.0f + i * 88 - 44, 492, 88, 14 }, 8.5f, OFF().withAlpha (0.9f).brighter (1.2f), Justification::centred, false);
-        /* scratches and grime on the glass, grain over everything */
-        Random sr (31);
-        for (int i = 0; i < 140; ++i)
-        {
-            const float x = sr.nextFloat() * DW, y = sr.nextFloat() * DH, l = 8.0f + sr.nextFloat() * 80.0f, a = sr.nextFloat() - 0.5f;
-            g.setColour (Colours::white.withAlpha (0.025f + 0.06f * sr.nextFloat()));
-            g.drawLine (x, y, x + l * std::cos (a), y + l * std::sin (a), 0.4f + 0.6f * sr.nextFloat());
-        }
-        for (int i = 0; i < 3; ++i) { g.setColour (Colours::white.withAlpha (0.05f)); g.fillRect (0.0f, 100.0f + sr.nextFloat() * (DH - 160), DW, 2.0f + sr.nextFloat() * 4.0f); }   /* VHS tracking bars */
         Image::BitmapData bd (cache, Image::BitmapData::readWrite);
         Random nr (5);
         for (int y = 0; y < h; ++y)
             for (int x = 0; x < w; ++x)
             {
-                const int n = nr.nextInt (28) - 10;
+                const int n = nr.nextInt (24) - 8;
                 if (n <= 0) continue;
                 auto px = bd.getPixelColour (x, y);
                 bd.setPixelColour (x, y, Colour ((uint8) jmin (255, px.getRed() + n), (uint8) jmin (255, px.getGreen() + n), (uint8) jmin (255, px.getBlue() + n)));
             }
-        /* the VHS colour shift: red a pixel or two right, blue left */
-        const int sh = jmax (1, roundToInt (1.6f * sc));
+        const int sh = jmax (1, roundToInt (2.0f * sc));
         for (int y = 0; y < h; ++y)
         {
             for (int x = w - 1; x >= sh; --x) { auto a = bd.getPixelColour (x, y), b = bd.getPixelColour (x - sh, y); bd.setPixelColour (x, y, Colour (b.getRed(), a.getGreen(), a.getBlue())); }
@@ -382,19 +357,20 @@ private:
         }
     }
 
-    /* ------------------------------------------------------------------------------- the live layer --- */
     void ring (Graphics& g, Point<float> c, float r, float v, Colour on, int segs, float th, int seed) const
     {
         Random rnd (seed);
         const float a0 = MathConstants<float>::pi * 0.75f, a1 = MathConstants<float>::pi * 2.25f;
+        static const float fl[6] = { 1, 1, 1, 0.85f, 0.6f, 0.35f };
         for (int i = 0; i < segs; ++i)
         {
             const float t = (float) i / (float) (segs - 1), a = a0 + (a1 - a0) * t, da = (a1 - a0) / (float) segs * 0.32f;
             const bool lit = t <= v + 1e-4f;
-            const float flick = lit ? (std::array<float, 6> { 1, 1, 1, 0.85f, 0.6f, 0.38f })[(size_t) rnd.nextInt (6)] : 1.0f;
-            const float jr = rnd.nextFloat() * 1.6f - 0.8f;
-            Path s; s.addCentredArc (c.x, c.y, r + jr, r + jr, 0, a - da + MathConstants<float>::halfPi, a + da + MathConstants<float>::halfPi, true);
-            if (lit) { g.setColour (on.withMultipliedAlpha (0.16f * flick)); g.strokePath (s, PathStrokeType (th + 5.0f)); }   /* the glow */
+            const float flick = fl[rnd.nextInt (6)];
+            const float jr = lit ? rnd.nextFloat() * 1.6f - 0.8f : 0.0f;
+            const float d0 = da * (lit ? 0.8f + 0.3f * rnd.nextFloat() : 1.0f);
+            Path s; s.addCentredArc (c.x, c.y, r + jr, r + jr, 0, a - d0 + MathConstants<float>::halfPi, a + da + MathConstants<float>::halfPi, true);
+            if (lit) { g.setColour (on.withMultipliedAlpha (0.14f * flick)); g.strokePath (s, PathStrokeType (th + 6.0f)); }
             g.setColour (lit ? on.withMultipliedAlpha (flick) : OFF());
             g.strokePath (s, PathStrokeType (th));
         }
@@ -409,7 +385,7 @@ private:
             const Rectangle<float> geo[] = { { x + t, y, w - 2 * t, t }, { x + w - t, y + t, t, hgt / 2 - t * 1.5f }, { x + w - t, y + hgt / 2 + t / 2, t, hgt / 2 - t * 1.5f },
                                              { x + t, y + hgt - t, w - 2 * t, t }, { x, y + hgt / 2 + t / 2, t, hgt / 2 - t * 1.5f }, { x, y + t, t, hgt / 2 - t * 1.5f },
                                              { x + t, y + hgt / 2 - t / 2, w - 2 * t, t } };
-            for (int k = 0; k < 7; ++k) { g.setColour (on.containsChar ((juce_wchar) ('a' + k)) ? c : c.withAlpha (0.07f)); g.fillRect (geo[k]); }
+            for (int k = 0; k < 7; ++k) { g.setColour (on.containsChar ((juce_wchar) ('a' + k)) ? c : c.withAlpha (0.08f)); g.fillRect (geo[k]); }
             x += w + hgt * 0.18f;
         }
     }
@@ -421,105 +397,100 @@ private:
         {
             auto& c = ctls[(size_t) i];
             const Colour col = c.acc ? ACC() : ON();
+            const bool hov = i == hover || i == drag;
             switch (c.kind)
             {
                 case Big:
                 {
-                    const Point<float> ctr (c.hit.getCentreX(), c.hit.getY() + c.r + 6);
-                    ring (g, ctr, c.r, norm (c.par), col, 28, 9.0f, ++seed);
-                    seven (g, ctr.x - 22, ctr.y - 12, 24, String (roundToInt (norm (c.par) * 100)).paddedLeft ('0', 2).substring (0, 3), col);
-                    text (g, c.label, { ctr.x - 60, ctr.y + 58, 120, 18 }, 14.0f, LEG());
+                    const auto ctr = c.hit.getCentre();
+                    ring (g, ctr, c.r, norm (c.par), col, c.segs, c.th, ++seed);
+                    seven (g, ctr.x - 22, ctr.y - 12, 24, String (jmin (99, roundToInt (norm (c.par) * 100))).paddedLeft ('0', 2), col);
+                    txt (g, c.label, ctr.x, ctr.y + 78, 14.0f, hov ? col : LEG(), 0, Justification::horizontallyCentred, 1.0f);
                     break;
                 }
                 case Knob:
                 {
-                    const Point<float> ctr (c.hit.getCentreX(), c.hit.getY() + c.r + 6);
-                    ring (g, ctr, c.r, norm (c.par), col, c.r > 20 ? 20 : 14, c.r > 20 ? 6.0f : 4.0f, ++seed);
-                    const bool show = i == hover || i == drag;
-                    text (g, show ? FourAmPlugin::text (c.par, val (c.par)) : c.label, { ctr.x - 50, ctr.y + c.r + 4, 100, 16 }, c.r > 20 ? 12.0f : 10.0f, show ? col : LEG());
+                    const auto ctr = c.hit.getCentre();
+                    ring (g, ctr, c.r, norm (c.par), col, c.segs, c.th, ++seed);
+                    const float pt = c.r >= 28 ? 12.0f : 10.0f, base = ctr.y + c.r + (c.r >= 28 ? 22.0f : (c.r >= 18 ? 17.0f : 21.0f));
+                    txt (g, hov ? FourAmPlugin::text (c.par, val (c.par)) : c.label, ctr.x, base, pt, hov ? col : LEG(), 0, Justification::horizontallyCentred);
                     break;
                 }
-                case Choice: case EngineBtn:
+                case Choice:
                 {
                     const bool on = choice (c.par) == c.value;
-                    if (c.kind == EngineBtn)
+                    if (c.par == VMODE)
                     {
-                        g.setColour (on ? ACC().withAlpha (0.25f) : Colours::black.withAlpha (0.4f)); g.fillPath (chamferPath (c.hit, 8));
-                        worn (g, chamferPts (c.hit, 8), on ? ACC() : ON().withAlpha (0.3f), 1.4f, ++seed);
-                        text (g, c.label, c.hit.withTrimmedBottom (18).translated (0, 6), 16.0f, on ? ACC() : LEG());
-                        text (g, on ? "ON OSC A" : "click: onto OSC A", c.hit.withTrimmedTop (30), 9.5f, on ? LEG() : ON().withAlpha (0.4f));
+                        if (on) { g.setColour (ON()); g.fillPath (chamferPath (c.hit, 7)); }
+                        else worn (g, chamferPts (c.hit, 7), ON().withAlpha (0.5f), 1.2f, ++seed);
+                        txt (g, c.label, c.hit.getCentreX(), c.hit.getY() + 23, 13.0f, on ? Colours::black : LEG(), 0, Justification::horizontallyCentred);
                         break;
                     }
                     if (on) { g.setColour (ON()); g.fillRect (c.hit); }
-                    else worn (g, { c.hit.getTopLeft(), c.hit.getTopRight(), c.hit.getBottomRight(), c.hit.getBottomLeft(), c.hit.getTopLeft() }, ON().withAlpha (0.35f), 1.0f, ++seed);
-                    text (g, c.label, c.hit, c.hit.getHeight() > 26 ? 13.0f : 10.5f, on ? Colours::black : LEG());
+                    else { g.setColour (OFF()); g.drawRect (c.hit, 1.0f); }
+                    txt (g, c.label, c.hit.getCentreX(), c.hit.getY() + 16, 11.0f, on ? Colours::black : LEG(), 0, Justification::horizontallyCentred);
                     break;
                 }
+                case EngLabel:
+                    txt (g, c.label + "  " + String (choiceName (c.par, choice (c.par))), c.hit.getCentreX(), c.hit.getY() + 17, 12.0f, hov ? ON() : LEG(), 0, Justification::horizontallyCentred);
+                    break;
+                case Card:
+                {
+                    bool on = false; String desc;
+                    if (c.par == OSCA) { on = choice (OSCA) == c.value; desc = c.value == 3 ? "the Memphis bell as an oscillator" : "Amapiano bass, the pitch drops in"; }
+                    else if (c.par == GLIDE) { on = val (GLIDE) > 0.001f && choice (VMODE) > 0; desc = "mono, slides between notes"; }
+                    else { on = val (c.par) > 0.001f; desc = "hard 808 clip, loud and dirty"; }
+                    g.setColour (on ? ACC().withAlpha (0.22f) : DIM()); g.fillPath (chamferPath (c.hit, 8));
+                    worn (g, chamferPts (c.hit, 8), on ? ACC() : OFF(), 1.4f, ++seed);
+                    txt (g, c.label, c.hit.getX() + 14, c.hit.getY() + 19, 15.0f, on ? ACC() : LEG());
+                    txt (g, desc, c.hit.getX() + 14, c.hit.getY() + 35, 10.0f, on ? LEG() : OFF());
+                    if (on && c.par != OSCA) seven (g, c.hit.getRight() - 52, c.hit.getY() + 10, 22, String (jmin (99, roundToInt (norm (c.par) * 100))).paddedLeft ('0', 2), ACC());
+                    break;
+                }
+                case ChopOn:
+                    txt (g, val (CHOP) > 0.001f ? "CHOP PATTERN" : "CHOP PATTERN  (off - click)", c.hit.getX() + 2, c.hit.getY() + 12, 11.0f, val (CHOP) > 0.001f ? LEG() : ON().withAlpha (0.4f));
+                    break;
                 case Pattern:
                 {
                     const int pat = p->chopPattern();
-                    const float bw = c.hit.getWidth() / 16.0f;
-                    Random rnd (77);
+                    const bool active = val (CHOP) > 0.001f;
                     for (int s = 0; s < 16; ++s)
                     {
                         const bool on = ((pat >> (15 - s)) & 1) != 0;
-                        g.setColour (on ? ACC().withMultipliedAlpha (0.65f + 0.35f * rnd.nextFloat()) : OFF().withAlpha (0.18f));
-                        g.fillRect (c.hit.getX() + s * bw + 1, c.hit.getY(), bw * 0.78f, c.hit.getHeight());
-                        if (on) { g.setColour (ON().withAlpha (0.35f)); g.fillRect (c.hit.getX() + s * bw + 2.5f, c.hit.getY(), bw * 0.78f, c.hit.getHeight()); }   /* the ghost */
+                        g.setColour (on ? ACC().withMultipliedAlpha (active ? 1.0f : 0.4f) : OFF());
+                        g.fillRect (c.hit.getX() + (float) s * 21, c.hit.getY(), 17.0f, 30.0f);
                     }
                     break;
                 }
                 case Preset:
                 {
                     g.setColour (Colours::black.withAlpha (0.7f)); g.fillRect (c.hit);
-                    const String n = (p->presetName().contains (" - ") ? p->presetName().fromFirstOccurrenceOf (" - ", false, false) : p->presetName());
-                    poster (g, "PLAY >  " + n.toUpperCase(), c.hit.reduced (16, 0), 30.0f, Colours::white.withAlpha (0.92f), Justification::centredLeft, 2.0f);
-                    const auto now = Time::getCurrentTime();
-                    text (g, "SP " + now.formatted ("%H:%M:%S"), c.hit.reduced (12, 0), 13.0f, LEG(), Justification::centredRight);
+                    const String nm = p->presetName(), shown = nm.contains (" - ") ? nm.fromFirstOccurrenceOf (" - ", false, false) : nm;
+                    txt (g, "PLAY >  " + shown.toUpperCase(), c.hit.getX() + 20, c.hit.getY() + 36, 26.0f, Colours::white.withAlpha (0.92f), 1, Justification::left, 2.0f);
+                    txt (g, "SP " + Time::getCurrentTime().formatted ("%H:%M:%S"), c.hit.getRight() - 20, c.hit.getY() + 36, 14.0f, LEG(), 0, Justification::right);
                     break;
                 }
-                case PrevNext: text (g, c.label, c.hit, 26.0f, ON()); break;
-                case EngLabel:
-                    text (g, c.label + "  " + String (fouram::choiceName (c.par, choice (c.par))) + "  >", c.hit, 13.0f, LEG());
-                    break;
-                case Card:
-                {
-                    bool on = false; String desc, amount;
-                    if (c.par == fouram::OSCA) { on = choice (fouram::OSCA) == c.value; desc = c.value == 3 ? "the Memphis bell as an oscillator" : "amapiano bass, the pitch drops in"; }
-                    else if (c.par == fouram::GLIDE) { on = val (fouram::GLIDE) > 0.001f && choice (fouram::VMODE) > 0; desc = "mono, slides between notes"; }
-                    else { on = val (c.par) > 0.001f; desc = "hard 808 clip, loud and dirty"; }
-                    if (on && c.par != fouram::OSCA) amount = String (roundToInt (norm (c.par) * 100));
-                    g.setColour (on ? ACC().withAlpha (0.22f) : Colours::black.withAlpha (0.45f)); g.fillPath (chamferPath (c.hit, 9));
-                    worn (g, chamferPts (c.hit, 9), on ? ACC() : ON().withAlpha (0.22f), 1.5f, ++seed);
-                    poster (g, c.label, { c.hit.getX() + 14, c.hit.getY() + 3, 220, 22 }, 17.0f, on ? ACC() : LEG(), Justification::centredLeft, 1.2f);
-                    text (g, desc, { c.hit.getX() + 14, c.hit.getY() + 25, 240, 14 }, 10.0f, on ? LEG() : ON().withAlpha (0.3f), Justification::centredLeft, false);
-                    if (amount.isNotEmpty()) seven (g, c.hit.getRight() - 50, c.hit.getY() + 11, 22, amount.paddedLeft ('0', 2), ACC());
-                    break;
-                }
-                case Save: worn (g, chamferPts (c.hit, 7), ACC(), 1.3f, ++seed); text (g, c.label, c.hit, 14.0f, ACC()); break;
-                case SkinBtn:
-                    worn (g, chamferPts (c.hit, 7), ON().withAlpha (0.6f), 1.3f, ++seed);
-                    text (g, skin == 0 ? "SKIN: CYAN" : "SKIN: PURPLE", c.hit, 12.0f, LEG());
-                    break;
+                case PrevNext: txt (g, c.label, c.hit.getCentreX(), c.hit.getY() + 36, 24.0f, hov ? ON() : ON().withAlpha (0.5f), 0, Justification::horizontallyCentred); break;
+                case Save: txt (g, c.label, c.hit.getCentreX(), c.hit.getY() + 20, 14.0f, ACC(), 0, Justification::horizontallyCentred); break;
+                case Logo: break;
             }
         }
-        /* the displays: oscillators, filter curve, envelopes, pitch drift */
-        oscWave (g, { 520, 128, 150, 70 }, choice (OSCA), ON(), 11);
-        oscWave (g, { 688, 128, 150, 70 }, choice (OSCB), ACC(), 12);
-        filterCurve (g, { 878, 126, 314, 92 });
-        envShape (g, { 40, 392, 170, 98 }, FATT, ON(), 21);
-        envShape (g, { 225, 392, 170, 98 }, AATT, ACC(), 22);
+        oscWave (g, { 520, 135, 150, 70 }, choice (OSCA), ON(), 11);
+        oscWave (g, { 688, 135, 150, 70 }, choice (OSCB), ACC(), 12);
+        filterCurve (g, { 880, 135, 310, 110 });
+        envShape (g, { 40, 395, 170, 90 }, FATT, ON(), 21);
+        envShape (g, { 225, 395, 170, 90 }, AATT, ACC(), 22);
         {
             std::vector<Point<float>> pts;
-            const float t = (float) (Time::getMillisecondCounter() % 100000) * 0.001f, wv = val (WOBBLE);
+            const float t = (float) (Time::getMillisecondCounter() % 100000) * 0.001f, wv = 0.25f + val (WOBBLE);
             for (int i = 0; i <= 330; i += 3)
-                pts.push_back ({ 452.0f + (float) i, 565.0f + wv * (std::sin ((float) i * 0.05f + t * 2.0f) * 14.0f + std::sin ((float) i * 0.31f + t * 9.0f) * 3.0f) });
+                pts.push_back ({ 460.0f + (float) i, 565.0f + wv * (std::sin ((float) i * 0.06f + t * 2.0f) * 10.0f + std::sin ((float) i * 0.37f + t * 9.0f) * 3.0f) });
             worn (g, pts, ON(), 1.8f, 33);
         }
     }
     void oscWave (Graphics& g, Rectangle<float> r, int eng, Colour c, int seed) const
     {
-        g.setColour (Colours::black.withAlpha (0.45f)); g.fillRect (r);
+        g.setColour (DIM()); g.fillRect (r);
         std::vector<Point<float>> pts;
         const float sh = val (fouram::SHAPE);
         for (int i = 0; i <= (int) r.getWidth() - 12; i += 2)
@@ -529,47 +500,41 @@ private:
             switch (eng)
             {
                 case 1: for (float d : { -0.06f, 0.0f, 0.06f }) v += std::sin (2 * MathConstants<float>::pi * t * (1 + d) + d * 30) * 0.33f; break;
-                case 2: v = std::sin (2 * MathConstants<float>::pi * t) * (1 - sh) + std::sin (6 * MathConstants<float>::pi * t + sh * 4) * sh * 0.7f; break;
-                case 3: v = (ph < 0.5f ? 0.6f : -0.6f) * 0.5f + (std::fmod (ph * 1.48f, 1.0f) < 0.5f ? 0.3f : -0.3f); break;
+                case 2: v = std::sin (2 * MathConstants<float>::pi * t) * 0.6f + 0.3f * std::sin (6 * MathConstants<float>::pi * t + sh * 4); break;
+                case 3: v = (ph < 0.5f ? 0.4f : -0.4f) + (std::fmod (ph * 1.48f, 1.0f) < 0.5f ? 0.3f : -0.3f); break;
                 case 4: v = std::sin (2 * MathConstants<float>::pi * t * (1.0f + 1.5f * std::exp (-t * 3))) * std::exp (-t * 0.8f); break;
                 default: v = sh < 0.34f ? 1 - 4 * std::abs (ph - 0.5f) : (sh < 0.67f ? 2 * ph - 1 : (ph < 0.5f ? 0.8f : -0.8f)); break;
             }
-            pts.push_back ({ r.getX() + 6 + (float) i, r.getCentreY() - v * r.getHeight() * 0.4f });
+            pts.push_back ({ r.getX() + 6 + (float) i, r.getY() + r.getHeight() * 0.5f - v * r.getHeight() * 0.42f });
         }
-        worn (g, pts, c, 1.7f, seed);
+        worn (g, pts, c, 1.6f, seed);
     }
     void filterCurve (Graphics& g, Rectangle<float> r) const
     {
-        g.setColour (Colours::black.withAlpha (0.45f)); g.fillRect (r);
-        const float cut = norm (fouram::CUTOFF), res = val (fouram::RESO);
+        g.setColour (DIM()); g.fillRect (r);
+        g.setColour (OFF());
+        for (float x = r.getX(); x < r.getRight(); x += 31.0f) g.drawVerticalLine ((int) x, r.getY(), r.getBottom());
+        const float cut = norm (fouram::CUTOFF), res = val (fouram::RESO), mode = val (fouram::FMODE);
         const int type = choice (fouram::FILTER);
-        const float mode = val (fouram::FMODE);
         std::vector<Point<float>> pts;
         for (int i = 0; i <= (int) r.getWidth(); i += 3)
         {
-            const float f = (float) i / r.getWidth();
-            const float order = type == 3 ? 4.0f : 8.0f;
-            float lp = 1.0f / (1.0f + std::pow (f / jmax (0.02f, cut), order));
-            float hp = 1.0f - 1.0f / (1.0f + std::pow (f / jmax (0.02f, cut), order));
-            float gn = type == 3 ? (mode < 0.5f ? lp + (1 - lp - hp) * 0 - (mode * 2) * (1 - lp - hp) * 0 : hp) : lp;
-            if (type == 3) gn = lp * (1 - mode) + hp * mode;
-            if (type == 0) gn = lp * (1 - mode) + hp * mode;
-            const float peak = res * 0.9f * std::exp (-std::pow ((f - cut) / 0.045f, 2.0f));
-            pts.push_back ({ r.getX() + (float) i, r.getBottom() - 8 - jlimit (0.0f, 1.4f, gn * 0.62f + peak) * (r.getHeight() - 16) / 1.4f });
+            const float f = (float) i / r.getWidth(), order = type == 3 ? 4.0f : 8.0f, x = std::pow (f / jmax (0.02f, cut), order);
+            const float lp = 1.0f / (1.0f + x), hp = x / (1.0f + x);
+            const float gn = (type == 0 || type == 3) ? lp * (1 - mode) + hp * mode : lp;
+            const float peak = res * 0.55f * std::exp (-std::pow ((f - cut) / 0.05f, 2.0f));
+            pts.push_back ({ r.getX() + (float) i, r.getY() + 100 - (gn * 70 + peak * 60) });
         }
-        worn (g, pts, ON(), 2.3f, 41);
+        worn (g, pts, ON(), 2.4f, 41);
     }
     void envShape (Graphics& g, Rectangle<float> r, int base, Colour c, int seed) const
     {
-        g.setColour (Colours::black.withAlpha (0.45f)); g.fillRect (r);
+        g.setColour (DIM()); g.fillRect (r);
         const float a = norm (base) * 0.3f + 0.02f, d = norm (base + 1) * 0.3f + 0.04f, s = norm (base + 2), rl = norm (base + 3) * 0.3f + 0.04f;
-        const float x0 = r.getX() + 6, wd = r.getWidth() - 12, y0 = r.getBottom() - 6, ht = r.getHeight() - 12;
+        const float x0 = r.getX() + 8, wd = 154, y0 = r.getY() + 82, ht = 74;
         const float tot = a + d + 0.2f + rl;
-        std::vector<Point<float>> pts = { { x0, y0 }, { x0 + wd * a / tot, y0 - ht }, { x0 + wd * (a + d) / tot, y0 - ht * s },
-                                          { x0 + wd * (a + d + 0.2f) / tot, y0 - ht * s }, { x0 + wd, y0 } };
-        worn (g, pts, c, 2.2f, seed);
+        worn (g, { { x0, y0 }, { x0 + wd * a / tot, y0 - ht }, { x0 + wd * (a + d) / tot, y0 - ht * s }, { x0 + wd * (a + d + 0.2f) / tot, y0 - ht * s }, { x0 + wd, y0 } }, c, 2.2f, seed);
     }
-    /* a preset change: a few rows of the picture jump sideways, for a moment (strips of the still layer) */
     void glitchOverlay (Graphics& g)
     {
         if (cache.isNull()) return;
