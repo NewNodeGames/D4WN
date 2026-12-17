@@ -29,18 +29,22 @@ enum Knob { START, END, FADEIN, FADEOUT, TUNE, FINE, GAIN, PAN, ATTACK, DECAY, R
             MPITCH, MDECAY, MCOLOR, MSHAPE, MSWEEP, MCONTOUR,   /* M...: the machine's six knobs */
             /* E...: the ERROR KIT's deeper knobs (the six above are its main ones) */
             EWAVE, EPWM, EATTACK, ESLOPE, EREPEAT, EMODSLOPE, EFMWAVE, EFMMODE, EFM2WAVE,
-            ECLICK, ECLICKVOL, ECLICKFREQ, EFILTF, EFILTR, EFILTTYPE, EFILTDRV, EDIST, ECRUSH, NKNOB };
+            ECLICK, ECLICKVOL, ECLICKFREQ, EFILTF, EFILTR, EFILTTYPE, EFILTDRV, EDIST, ECRUSH,
+            EVOL, EVELO, ELFOFREQ, ELFOWAVE, ELFOSYNC, ELFORETRIG, ELFOOFF, ELFOAMT, ELFODEST, EVELAMT, EVELDEST, NKNOB };
 inline const char* knobId (int k)
 {
     static const char* ids[NKNOB] = { "start", "end", "fadeIn", "fadeOut", "tune", "fine", "gain", "pan", "attack", "decay", "release", "cutoff", "reso", "drive", "swing", "mPitch", "mDecay", "mColor", "mShape", "mSweep", "mContour",
                                       "eWave", "ePwm", "eAttack", "eSlope", "eRepeat", "eModSlope", "eFmWave", "eFmMode", "eFm2Wave",
-                                      "eClick", "eClickVol", "eClickFreq", "eCutoff", "eReso", "eFilter", "eFilterDrive", "eDist", "eCrush" };
+                                      "eClick", "eClickVol", "eClickFreq", "eCutoff", "eReso", "eFilter", "eFilterDrive", "eDist", "eCrush",
+                                      "eVol", "eVelo", "eLfoFreq", "eLfoWave", "eLfoSync", "eLfoRetrig", "eLfoOffset", "eLfoAmount", "eLfoDest",
+                                      "eVelAmount", "eVelDest" };
     return ids[k];
 }
 inline float knobDefault (int k)
 {
     static const float d[NKNOB] = { 0, 1, 0, 0, 0.5f, 0.5f, 0.75f, 0.5f, 0, 1, 0.2f, 1, 0, 0, 0, 0.5f, 0.4f, 0.4f, 0.5f, 0.3f, 0.4f,
-                                    0, 0.5f, 0, 0.2f, 0, 0.2f, 0, 0, 0.75f, 0, 0.5f, 0.5f, 1, 0, 0, 0, 0, 0 };
+                                    0, 0.5f, 0, 0.2f, 0, 0.2f, 0, 0, 0.75f, 0, 0.5f, 0.5f, 1, 0, 0, 0, 0, 0,
+                                    1, 0.75f, 0.3f, 0, 0, 0, 0, 0, 0, 0, 0 };
     return d[k];
 }
 enum FilterMode { F_OFF, F_LP, F_HP, F_BP };
@@ -73,36 +77,65 @@ inline float fadeOutMs (float v)   { return v * v * 2000.0f; }
 /* ERROR KIT: a lane's knobs as the LXR engine's 0..127 values (-1: not used by this machine). The six main knobs
  * (PITCH, DECAY, COLOR, SHAPE, SWEEP, CONTOUR) are the voice's most played parameters, so the rack's bars and the
  * step locks reach them; the E... knobs hold the rest. */
-inline void errorParams (const float* k, int machine, int out[LP_NPARAM])
+/* the ERROR KIT knob that holds each parameter of a voice, and how many choices it has (0: a plain 0..127 value).
+ * One table both ways: knobs -> the engine (errorParams) and an LXR-02 kit -> knobs (errorKnobsFromKit). */
+struct ErrorMap { int lp, knob, choices; };
+inline int errorMap (int machine, ErrorMap* m)
 {
-    auto q = [k] (int i) { return (int) std::lround (juce::jlimit (0.0f, 1.0f, k[i]) * 127.0f); };
-    auto pick = [&q] (int i, int n) { return std::min (n - 1, q (i) * n / 128); };   /* a choice of n */
-    for (int i = 0; i < LP_NPARAM; ++i) out[i] = -1;
-    out[LP_COARSE] = q (MPITCH);
-    out[LP_FINE] = juce::jlimit (0, 127, 64 + (int) std::lround (cents (k[FINE]) * 0.63f));
-    out[LP_DECAY] = q (MDECAY);
-    out[LP_WAVE] = pick (EWAVE, 6);  out[LP_PWM] = q (EPWM);
-    out[LP_ATTACK] = q (EATTACK);    out[LP_SLOPE] = q (ESLOPE);
-    out[LP_CLKWAVE] = pick (ECLICK, 14);  out[LP_CLKVOL] = q (ECLICKVOL);  out[LP_CLKFREQ] = q (ECLICKFREQ);
-    out[LP_FILTF] = q (EFILTF);    out[LP_FILTR] = q (EFILTR);      out[LP_FILTTYPE] = pick (EFILTTYPE, 7);  out[LP_FILTDRV] = q (EFILTDRV);
-    out[LP_DIST] = q (EDIST);      out[LP_DECIM] = 127 - q (ECRUSH);
-    out[LP_VOL] = 127;             out[LP_VELOVOL] = 1;
-    out[LP_LFODEST] = 0;           out[LP_VELDEST] = 0;
+    int n = 0;
+    auto add = [&] (int lp, int knob, int choices = 0) { m[n++] = { lp, knob, choices }; };
+    add (LP_COARSE, MPITCH);  add (LP_FINE, FINE);  add (LP_DECAY, MDECAY);
+    add (LP_WAVE, EWAVE, 6);  add (LP_PWM, EPWM);  add (LP_ATTACK, EATTACK);  add (LP_SLOPE, ESLOPE);
+    add (LP_CLKWAVE, ECLICK, 14);  add (LP_CLKVOL, ECLICKVOL);  add (LP_CLKFREQ, ECLICKFREQ);
+    add (LP_FILTF, EFILTF);  add (LP_FILTR, EFILTR);  add (LP_FILTTYPE, EFILTTYPE, 8);  add (LP_FILTDRV, EFILTDRV);
+    add (LP_DIST, EDIST);  add (LP_DECIM, ECRUSH, -1);   /* -1: turned round (CRUSH 0 = full rate) */
+    add (LP_VOL, EVOL);  add (LP_VELOVOL, EVELO, 2);
+    add (LP_LFOFREQ, ELFOFREQ);  add (LP_LFOWAVE, ELFOWAVE, 8);  add (LP_LFOSYNC, ELFOSYNC, 12);  add (LP_LFORETRIG, ELFORETRIG, 2);
+    add (LP_LFOOFFSET, ELFOOFF);  add (LP_LFOAMT, ELFOAMT);  add (LP_LFODEST, ELFODEST, LP_LFOFREQ + 1);
+    add (LP_VELAMT, EVELAMT);  add (LP_VELDEST, EVELDEST, LP_LFOFREQ + 1);
     switch (machine)
     {
         case M_EDRUM:
-            out[LP_FMAMT] = q (MCOLOR);  out[LP_FMFREQ] = q (MSHAPE);  out[LP_MODAMT] = q (MSWEEP);  out[LP_MODDECAY] = q (MCONTOUR);
-            out[LP_MODSLOPE] = q (EMODSLOPE);  out[LP_FMWAVE] = pick (EFMWAVE, 6);  out[LP_FMMODE] = q (EFMMODE) >= 64;
+            add (LP_FMAMT, MCOLOR);  add (LP_FMFREQ, MSHAPE);  add (LP_MODAMT, MSWEEP);  add (LP_MODDECAY, MCONTOUR);
+            add (LP_MODSLOPE, EMODSLOPE);  add (LP_FMWAVE, EFMWAVE, 6);  add (LP_FMMODE, EFMMODE, 2);
             break;
         case M_ESNARE:
-            out[LP_NOISEF] = q (MCOLOR);  out[LP_MIX] = q (MSHAPE);  out[LP_MODAMT] = q (MSWEEP);  out[LP_MODDECAY] = q (MCONTOUR);
-            out[LP_MODSLOPE] = q (EMODSLOPE);  out[LP_REPEAT] = pick (EREPEAT, 16);
+            add (LP_NOISEF, MCOLOR);  add (LP_MIX, MSHAPE);  add (LP_MODAMT, MSWEEP);  add (LP_MODDECAY, MCONTOUR);
+            add (LP_MODSLOPE, EMODSLOPE);  add (LP_REPEAT, EREPEAT, 16);
             break;
         default:   /* CYMBAL, HIHAT */
-            out[LP_FMFREQ] = q (MCOLOR);  out[LP_FMAMT] = q (MSHAPE);  out[LP_FM2FREQ] = q (MSWEEP);  out[LP_FM2AMT] = q (MCONTOUR);
-            out[LP_FMWAVE] = pick (EFMWAVE, 6);  out[LP_FM2WAVE] = pick (EFM2WAVE, 6);
-            if (machine == M_ECYMBAL) out[LP_REPEAT] = pick (EREPEAT, 16);
+            add (LP_FMFREQ, MCOLOR);  add (LP_FMAMT, MSHAPE);  add (LP_FM2FREQ, MSWEEP);  add (LP_FM2AMT, MCONTOUR);
+            add (LP_FMWAVE, EFMWAVE, 6);  add (LP_FM2WAVE, EFM2WAVE, 6);
+            if (machine == M_ECYMBAL) add (LP_REPEAT, EREPEAT, 16);
             break;
+    }
+    return n;
+}
+inline void errorParams (const float* k, int machine, int out[LP_NPARAM])
+{
+    for (int i = 0; i < LP_NPARAM; ++i) out[i] = -1;
+    ErrorMap m[48];
+    const int n = errorMap (machine, m);
+    for (int i = 0; i < n; ++i)
+    {
+        const float v = juce::jlimit (0.0f, 1.0f, k[m[i].knob]);
+        const int q = (int) std::lround (v * 127.0f);
+        out[m[i].lp] = m[i].choices > 0 ? std::min (m[i].choices - 1, (int) (v * (float) m[i].choices))
+                     : m[i].choices < 0 ? 127 - q : q;
+    }
+}
+/* an LXR-02 kit track (its 0..127 values, lxr_kitTrack) as this lane's knobs */
+template <typename SetKnob>
+inline void errorKnobsFromKit (int machine, const int raw[LP_NPARAM], SetKnob&& set)
+{
+    ErrorMap m[48];
+    const int n = errorMap (machine, m);
+    for (int i = 0; i < n; ++i)
+    {
+        const int r = raw[m[i].lp];
+        if (r < 0) continue;
+        set (m[i].knob, m[i].choices > 0 ? ((float) std::min (r, m[i].choices - 1) + 0.5f) / (float) m[i].choices
+                      : m[i].choices < 0 ? 1.0f - (float) r / 127.0f : (float) r / 127.0f);
     }
 }
 inline int errorType (int machine) { return machine == M_EDRUM ? LXR_DRUM : machine == M_ESNARE ? LXR_SNARE : machine == M_ECYMBAL ? LXR_CYMBAL : LXR_HAT; }
@@ -309,7 +342,8 @@ private:
         const float a = 1.0f - std::exp (-(float) samples / (0.010f * (float) sr));
         for (int k = 0; k < NKNOB; ++k)
         {
-            if (k == EWAVE || k == EFMWAVE || k == EFM2WAVE || k == EFMMODE || k == EFILTTYPE || k == ECLICK || k == EREPEAT) v.sk[k] = p.k[k];
+            if (k == EWAVE || k == EFMWAVE || k == EFM2WAVE || k == EFMMODE || k == EFILTTYPE || k == ECLICK || k == EREPEAT || k == EVELO
+                || k == ELFOWAVE || k == ELFOSYNC || k == ELFORETRIG || k == ELFODEST || k == EVELDEST) v.sk[k] = p.k[k];
             else v.sk[k] += (p.k[k] - v.sk[k]) * a;
         }
     }

@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- ERROR KIT: load LXR-02 kits (.SND) from the KIT menu - seven voices, every setting as on the hardware, LFO and velocity modulation included
+- ERROR KIT lanes: LEVEL and VELO on SHAPE, LFO and velocity modulation on PLAY
+- ERROR KIT filter type OFF
 - D4WN KIT: no more crackle when turning knobs fast while it plays (every knob glides, on samples, FM and ERROR voices)
 - ERROR KIT voices now follow the hardware more closely: voice volume, velocity on or off, an LFO and velocity modulation per voice
 - The built-in synth is now called 4AM

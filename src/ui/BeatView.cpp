@@ -146,6 +146,15 @@ ChannelRack::ChannelRack (Session& se) : s (se)
                 st.addItem (String ("FM ") + Session::kitStyleName (i), [this, i] {
                     if (auto* k2 = s.kit()) { Session::applyKitStyle (*k2, i); s.say (String ("FM KIT: ") + Session::kitStyleName (i) + " - every lane is a starting point, turn the knobs"); s.changed(); }
                 });
+            er.addSeparator();
+            er.addItem ("Load an LXR-02 kit (.SND) ...", [this] {
+                auto fc = std::make_shared<FileChooser> ("Load an LXR-02 kit", File(), "*.snd;*.SND");
+                fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, fc] (const FileChooser& f) {
+                    if (f.getResult() == File()) return;
+                    const auto n = s.importLxrKit (f.getResult());
+                    s.say (n.isEmpty() ? String ("That is no LXR-02 kit file") : "ERROR KIT: " + n + " loaded - seven voices, every knob as on the hardware");
+                });
+            });
             m.addSubMenu ("ERROR KIT", er);
             m.addSubMenu ("FM KIT", st);
         }

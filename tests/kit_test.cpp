@@ -274,6 +274,27 @@ int main()
         std::printf ("  knob turning %-8s edge step %.1fx the steps around it (knobs still: %.1fx)\n", kit::machineName (m), turned, still);
         CHECK (turned < std::max (4.0f, still * 1.5f), "turning knobs fast does not crackle");
     }
+    /* an LXR-02 kit through the lane knobs and back gives the same engine values (the import keeps every setting) */
+    {
+        juce::Random rnd (42);
+        bool same = true;
+        for (int m = kit::M_EDRUM; m <= kit::M_EHAT; ++m)
+            for (int trial = 0; trial < 50; ++trial)
+            {
+                int raw[LP_NPARAM], back[LP_NPARAM];
+                kit::ErrorMap map[48];
+                const int n = kit::errorMap (m, map);
+                for (int i = 0; i < LP_NPARAM; ++i) raw[i] = -1;
+                for (int i = 0; i < n; ++i) raw[map[i].lp] = map[i].choices > 0 ? rnd.nextInt (map[i].choices) : rnd.nextInt (128);
+                float knobs[kit::NKNOB];
+                for (int kk = 0; kk < kit::NKNOB; ++kk) knobs[kk] = kit::knobDefault (kk);
+                kit::errorKnobsFromKit (m, raw, [&knobs] (int kk, float v) { knobs[kk] = v; });
+                kit::errorParams (knobs, m, back);
+                for (int i = 0; i < n; ++i)
+                    if (back[map[i].lp] != raw[map[i].lp]) { same = false; std::printf ("  %s LP %d: %d -> %d\n", kit::machineName (m), map[i].lp, raw[map[i].lp], back[map[i].lp]); }
+            }
+        CHECK (same, "LXR kit values survive the lane knobs");
+    }
     /* the pitch knob spans +-24 semitones on every machine */
     for (int m = 1; m < kit::NMACHINE; ++m)
         CHECK (std::abs (kit::machineHz (m, 1.0f) / kit::machineHz (m, 0.0f) - 16.0f) < 0.01f, "PITCH: four octaves");

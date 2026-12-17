@@ -18,7 +18,7 @@ namespace ek
     constexpr float v (int x) { return (float) x / 127.0f; }                 /* a firmware value 0..127 */
     /* the E knob positions of the discrete choices */
     constexpr float SIN = 0.05f, TRI = 0.25f, SAW = 0.40f, REC = 0.55f, NOI = 0.72f, PWM = 0.90f;
-    constexpr float T_LP = 0.07f, T_HP = 0.22f, T_BP = 0.36f, T_UBP = 0.50f, T_NOTCH = 0.65f, T_PEAK = 0.79f, T_LP2 = 0.93f;
+    constexpr float T_LP = 0.0625f, T_HP = 0.1875f, T_BP = 0.3125f, T_UBP = 0.4375f, T_NOTCH = 0.5625f, T_PEAK = 0.6875f, T_LP2 = 0.8125f, T_OFF = 0.9375f;
     constexpr float C_SNAP = 0.03f, C_OFFSET = 0.10f, C_CLICK = 0.17f, C_CLICK2 = 0.24f, C_TICK = 0.31f, C_KICK = 0.38f, C_RIM = 0.45f,
                     C_DRIP = 0.52f, C_HAT = 0.59f, C_CLAP = 0.66f, C_KICK2 = 0.73f, C_SNARE = 0.80f, C_TOM = 0.87f, C_SNAP2 = 0.95f;
     constexpr float FM = 0.0f, MIX = 1.0f;

@@ -158,7 +158,7 @@ static void applyRaw (LxrVoice* v, int param, int value)
 		case LP_CLKFREQ: v->transGen.pitch = 1.f + ((value/33.9f)-0.75f); break;
 		case LP_FILTF:   SVF_directSetFilterValue (&v->filter, valueShaperF2F (flt, FILTER_SHAPER)); break;
 		case LP_FILTR:   SVF_setReso (&v->filter, flt); break;
-		case LP_FILTTYPE: v->filterType = (uint8_t) ((value > 6 ? 6 : value) + 1); break;
+		case LP_FILTTYPE: v->filterType = (uint8_t) ((value > 7 ? 7 : value) + 1); break;   /* 7 + 1 = FILTER_OFF */
 		case LP_FILTDRV: SVF_setDrive (&v->filter, flt); break;
 		case LP_DIST:    setDistortionShape (&v->distortion, flt); break;
 		case LP_DECIM:   v->decimRate = valueShaperF2F (flt, -0.7f); break;

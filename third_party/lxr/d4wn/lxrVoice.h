@@ -15,7 +15,7 @@ enum { LXR_DRUM, LXR_SNARE, LXR_CYMBAL, LXR_HAT, LXR_NTYPE };
 #define LXR_BLOCK 64
 
 /* every parameter as the firmware stores it in a kit (.SND): 0..127, discrete ones as their index
- * (waves 0-5, click 0-13, filter type 0-6, repeat 0-15, mode/velocity on 0-1, LFO wave 0-7, sync 0-11) */
+ * (waves 0-5, click 0-13, filter type 0-7 (7 = off), repeat 0-15, mode/velocity on 0-1, LFO wave 0-7, sync 0-11) */
 enum LxrParam {
 	LP_COARSE, LP_FINE, LP_WAVE, LP_PWM,
 	LP_ATTACK, LP_DECAY, LP_SLOPE, LP_REPEAT,

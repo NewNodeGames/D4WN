@@ -575,16 +575,19 @@ private:
                 }
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
             for (int i = 0; i < 9; ++i) if (args.contains ("tab" + String (i))) v.lowerZone (i);
-            if (args.contains ("errshape") || args.contains ("errsound"))   /* ERROR KIT: the lane panel of the kick, SHAPE or SOUND page */
+            if (auto kf = SystemStats::getEnvironmentVariable ("D4WN_LXRKIT", {}); kf.isNotEmpty())   /* self-test: an LXR-02 kit loaded */
+                Logger::writeToLog ("LXR kit: " + v.session.importLxrKit (File (kf)));
+            if (args.contains ("errshape") || args.contains ("errsound") || args.contains ("errplay"))   /* ERROR KIT: the lane panel of the kick, SHAPE or SOUND page */
             {
                 std::function<ChannelRack* (Component*)> find = [&find] (Component* c) -> ChannelRack* {
                     if (auto* r = dynamic_cast<ChannelRack*> (c)) return r;
                     for (auto* ch : c->getChildren()) if (auto* r = find (ch)) return r;
                     return nullptr;
                 };
-                if (auto* rack = find (&v)) rack->showLaneTab (args.contains ("errshape") ? 2 : 1);
-                std::function<void (Component*)> pages = [&pages, &args] (Component* c) {
-                    if (auto* lp = dynamic_cast<LanePanel*> (c)) { lp->page = args.contains ("errshape") ? 2 : 1; lp->update(); }
+                const int pg = args.contains ("errshape") ? 2 : args.contains ("errplay") ? 3 : 1;
+                if (auto* rack = find (&v)) rack->showLaneTab (pg);
+                std::function<void (Component*)> pages = [&pages, pg] (Component* c) {
+                    if (auto* lp = dynamic_cast<LanePanel*> (c)) { lp->page = pg; lp->update(); }
                     for (auto* ch : c->getChildren()) pages (ch);
                 };
                 pages (&v);

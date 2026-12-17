@@ -196,6 +196,17 @@ public:
         knobFor (kit::EFILTDRV, 916, "DRIVE: how hot the filter is driven");
         knobFor (kit::EDIST, 917, "DIST: soft saturation up to hard clipping");
         knobFor (kit::ECRUSH, 918, "CRUSH: sample rate reduction - from crisp to destroyed");
+        knobFor (kit::EVOL, 919, "LEVEL: the voice's own volume (as on the hardware; LEVEL on SOUND is the lane's mixer level)");
+        knobFor (kit::EVELO, 920, "VELO: ON - harder hits are louder, OFF - every hit equally loud");
+        knobFor (kit::ELFOFREQ, 921, "LFO RATE: how fast the LFO moves");
+        knobFor (kit::ELFOWAVE, 922, "LFO WAVE: sine, triangle, saw up, saw down, rectangle, noise, exp up, exp down");
+        knobFor (kit::ELFOSYNC, 923, "LFO SYNC: OFF or a note length of the song tempo");
+        knobFor (kit::ELFORETRIG, 924, "RETRIG: ON - the LFO starts again at every hit");
+        knobFor (kit::ELFOOFF, 925, "LFO PHASE: where the LFO starts at a hit");
+        knobFor (kit::ELFOAMT, 926, "LFO AMT: how far the LFO moves its target");
+        knobFor (kit::ELFODEST, 927, "LFO TO: which of this voice's knobs the LFO moves");
+        knobFor (kit::EVELAMT, 928, "VEL AMT: how far the hit's velocity moves its target (soft hits down, hard hits up)");
+        knobFor (kit::EVELDEST, 929, "VEL TO: which of this voice's knobs the velocity moves");
         for (int i = 0; i < (int) kit::NMACHINE; ++i)
         {
             auto& b = machineBtn[i];
@@ -277,9 +288,10 @@ public:
         for (int i = 0; i < knobs.size(); ++i)
         {
             const int w = knobWhich[i];
-            const int pg = w == kit::SWING ? 3 : (w >= kit::ATTACK && w <= kit::DRIVE) || w >= kit::EWAVE ? 2 : 1;
+            const int pg = (w == kit::SWING || w >= kit::ELFOFREQ) ? 3 : (w >= kit::ATTACK && w <= kit::DRIVE) || w >= kit::EWAVE ? 2 : 1;
             bool show = ok && pg == page;
-            if (w >= kit::EWAVE) show = show && errorKnobs().contains (w);                /* ERROR KIT: its SHAPE page */
+            if (w >= kit::ELFOFREQ) show = show && err;                                    /* ERROR KIT: LFO and velocity on PLAY */
+            else if (w >= kit::EWAVE) show = show && errorKnobs().contains (w);           /* ERROR KIT: its SHAPE page */
             else if (pg == 2) show = show && ! err;                                        /* it has its own envelope and filter */
             else if (pg == 1 && w >= kit::MPITCH) show = show && synth;                    /* the machine's six knobs */
             else if (pg == 1 && w != kit::GAIN && w != kit::PAN) show = show && ! synth;   /* the sample's knobs */
@@ -392,6 +404,13 @@ public:
             knobRow ({ kit::SWING });
             r.removeFromTop (6);
             split (row (30), { &dupBtn, &ownBtn }, 4, 200);
+            if (kit::isError (machine()))
+            {
+                r.removeFromTop (8);
+                if (wide) knobRow ({ kit::ELFOFREQ, kit::ELFOWAVE, kit::ELFOSYNC, kit::ELFORETRIG, kit::ELFOOFF, kit::ELFOAMT, kit::ELFODEST });
+                else { knobRow ({ kit::ELFOFREQ, kit::ELFOWAVE, kit::ELFOSYNC, kit::ELFORETRIG }); knobRow ({ kit::ELFOOFF, kit::ELFOAMT, kit::ELFODEST }); }
+                knobRow ({ kit::EVELAMT, kit::EVELDEST });
+            }
         }
         ignoreUnused (w);
     }
@@ -416,7 +435,8 @@ public:
             {
                 static const char* names[kit::NKNOB] = { "START", "END", "FADE IN", "FADE OUT", "TUNE", "FINE", "LEVEL", "PAN", "ATTACK", "DECAY", "RELEASE", "CUTOFF", "RESO", "DRIVE", "SWING", "PITCH", "DECAY", "COLOR", "SHAPE", "SWEEP", "CONTOUR",
                                                          "WAVE", "PWM", "ATTACK", "SLOPE", "REPEAT", "SWP SLOPE", "FM WAVE", "MODE", "FM2 WAVE",
-                                                         "CLICK", "CLICK LVL", "CLICK PIT", "CUTOFF", "RESO", "FILTER", "DRIVE", "DIST", "CRUSH" };
+                                                         "CLICK", "CLICK LVL", "CLICK PIT", "CUTOFF", "RESO", "FILTER", "DRIVE", "DIST", "CRUSH",
+                                                         "LEVEL", "VELO", "LFO RATE", "LFO WAVE", "LFO SYNC", "RETRIG", "LFO PHASE", "LFO AMT", "LFO TO", "VEL AMT", "VEL TO" };
                 auto kb = knobs[i]->getBounds().toFloat();
                 const char* nm = errorName (knobWhich[i]);
                 print (g, nm != nullptr ? nm : names[knobWhich[i]], kb.withY (kb.getY() - 15).withHeight (13), Justification::centred, 9.5f, DIM);
@@ -455,10 +475,10 @@ private:
         using namespace kit;
         switch (machine())
         {
-            case M_EDRUM:   return { EWAVE, EPWM, EFMWAVE, EFMMODE, EATTACK, ESLOPE, EMODSLOPE, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH };
-            case M_ESNARE:  return { EWAVE, EPWM, EATTACK, ESLOPE, EREPEAT, EMODSLOPE, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH };
-            case M_ECYMBAL: return { EWAVE, EPWM, EFMWAVE, EFM2WAVE, EATTACK, ESLOPE, EREPEAT, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH };
-            case M_EHAT:    return { EWAVE, EPWM, EFMWAVE, EFM2WAVE, EATTACK, ESLOPE, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH };
+            case M_EDRUM:   return { EWAVE, EPWM, EFMWAVE, EFMMODE, EATTACK, ESLOPE, EMODSLOPE, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH, EVOL, EVELO };
+            case M_ESNARE:  return { EWAVE, EPWM, EATTACK, ESLOPE, EREPEAT, EMODSLOPE, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH, EVOL, EVELO };
+            case M_ECYMBAL: return { EWAVE, EPWM, EFMWAVE, EFM2WAVE, EATTACK, ESLOPE, EREPEAT, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH, EVOL, EVELO };
+            case M_EHAT:    return { EWAVE, EPWM, EFMWAVE, EFM2WAVE, EATTACK, ESLOPE, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH, EVOL, EVELO };
             default:        return {};
         }
     }
@@ -478,7 +498,7 @@ private:
         if (! kit::isError (machine())) return read (which, v);
         const int q = roundToInt (jlimit (0.0f, 1.0f, v) * 127.0f);
         static const char* waves[6] = { "SINE", "TRI", "SAW", "RECT", "NOISE", "PULSE" };
-        static const char* filt[7] = { "LP", "HP", "BP", "UNITY BP", "NOTCH", "PEAK", "LP2" };
+        static const char* filt[8] = { "LP", "HP", "BP", "UNITY BP", "NOTCH", "PEAK", "LP2", "OFF" };
         switch (which)
         {
             case kit::MPITCH:    return MidiMessage::getMidiNoteName (q, true, true, 3);
@@ -487,9 +507,20 @@ private:
             case kit::MSWEEP:    if (machine() == kit::M_ECYMBAL || machine() == kit::M_EHAT) return MidiMessage::getMidiNoteName (q, true, true, 3); break;
             case kit::EWAVE: case kit::EFMWAVE: case kit::EFM2WAVE: return waves[jmin (5, q * 6 / 128)];
             case kit::EFMMODE:   return q >= 64 ? "MIX" : "FM";
-            case kit::EFILTTYPE: return filt[jmin (6, q * 7 / 128)];
+            case kit::EFILTTYPE: return filt[jmin (7, q * 8 / 128)];
             case kit::ECLICK:    return lxr_transientName (q * 14 / 128);
             case kit::EREPEAT:   { const int n = q * 16 / 128; return n == 0 ? String ("OFF") : "x" + String (n); }
+            case kit::EVELO: case kit::ELFORETRIG: return q >= 64 ? "ON" : "OFF";
+            case kit::ELFOWAVE:  { static const char* w[8] = { "SINE", "TRI", "SAW UP", "SAW DN", "RECT", "NOISE", "EXP UP", "EXP DN" }; return w[jmin (7, q * 8 / 128)]; }
+            case kit::ELFOSYNC:  { static const char* y[12] = { "FREE", "4/1", "2/1", "1/1", "1/2", "1/3", "1/4", "1/6", "1/8", "1/12", "1/16", "1/32" }; return y[jmin (11, q * 12 / 128)]; }
+            case kit::ELFODEST: case kit::EVELDEST:
+            {
+                static const char* lp[LP_LFOFREQ] = { "PITCH", "FINE", "WAVE", "PWM", "ATTACK", "DECAY", "SLOPE", "REPEAT", "SWP TIME", "SWP SLOPE", "SWEEP",
+                                                      "FM/MOD1 AMT", "FM/MOD1 PIT", "FM WAVE", "MODE", "MOD2 AMT", "MOD2 PIT", "MOD2 WAVE", "NOISE", "MIX",
+                                                      "CLICK", "CLICK LVL", "CLICK PIT", "CUTOFF", "RESO", "FILTER", "DRIVE", "DIST", "CRUSH", "LEVEL", "VELO" };
+                const int d = jmin ((int) LP_LFOFREQ, q * ((int) LP_LFOFREQ + 1) / 128);
+                return d == 0 ? String ("OFF") : String (lp[d - 1]);
+            }
             case kit::GAIN: case kit::PAN: case kit::FINE: case kit::TUNE: return read (which, v);
             default: break;
         }

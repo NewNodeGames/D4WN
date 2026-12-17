@@ -2,6 +2,8 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Session.h"
 #include "ErrorKits.h"
+#include "lxrKit.h"
+#include "lxrParams.h"
 #include "ui/Theme.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
@@ -3494,6 +3496,41 @@ void Session::applyErrorKit (KitPlugin& k, int which)
         k.setFlag (note, "filter", 0);
         kit::applyErrorLane (ek.lanes[i], [&k, note] (int kn, float v) { k.setKnob (note, kn, v); });
     }
+}
+
+/* an LXR-02 kit file (.SND: 8 name bytes, then its 247 sound parameters) on the ERROR KIT: its seven voices on seven
+   lanes, by role (DRUM 1 on the kick lane, SNARE, the hats on CH/OH, DRUM 2/3 and the CYMBAL on the others) */
+String Session::importLxrKit (const File& f)
+{
+    MemoryBlock mb;
+    if (! f.loadFileAsData (mb) || mb.getSize() < 8 + 64) return {};
+    auto* k = ensureKit();
+    if (k == nullptr) return {};
+    std::vector<uint8_t> par (LXR_KIT_PARAMS, 0);
+    std::memcpy (par.data(), (const uint8_t*) mb.getData() + 8, jmin ((size_t) LXR_KIT_PARAMS, mb.getSize() - 8));
+    String name (CharPointer_ASCII ((const char*) mb.getData()), 8);
+    name = name.retainCharacters ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _-!").trim();
+    static const int lane[LXR_KIT_TRACKS] = { 0, 2, 5, 1, 6, 3, 4 };   /* D1 D2 D3 SN CY CH OH -> Kick Clap Tom Snare Rim CH OH lanes */
+    for (int tr = 0; tr < LXR_KIT_TRACKS; ++tr)
+    {
+        const int note = kitNotes[lane[tr]];
+        const int type = lxr_kitTrackType (tr);
+        const int machine = type == LXR_DRUM ? kit::M_EDRUM : type == LXR_SNARE ? kit::M_ESNARE : type == LXR_CYMBAL ? kit::M_ECYMBAL : kit::M_EHAT;
+        int raw[LP_NPARAM];
+        lxr_kitTrack (par.data(), tr, raw);
+        k->setFlag (note, "machine", machine);
+        k->setFlag (note, "filter", 0);
+        k->setFlag (note, "choke", tr >= 5 ? 1 : 0);   /* one hat voice on the hardware: closed cuts open */
+        k->setFlag (note, "name", String (lxr_kitTrackName (tr)));
+        for (int kn = kit::MPITCH; kn < kit::NKNOB; ++kn) k->setKnob (note, kn, kit::knobDefault (kn));
+        for (int kn : { (int) kit::GAIN, (int) kit::TUNE, (int) kit::FINE }) k->setKnob (note, kn, kit::knobDefault (kn));
+        kit::errorKnobsFromKit (machine, raw, [k, note] (int kn, float v) { k->setKnob (note, kn, v); });
+        const int pan = (int) par[(size_t) (tr < 3 ? PAR_PAN1 + tr : tr == 3 ? PAR_PAN4 : tr == 4 ? PAR_PAN5 : PAR_PAN6)];
+        k->setKnob (note, kit::PAN, jlimit (0.0f, 1.0f, (float) pan / 127.0f));
+    }
+    pushKeys();
+    changed();
+    return name.isEmpty() ? f.getFileNameWithoutExtension() : name;
 }
 
 KitPlugin* Session::ensureKit()

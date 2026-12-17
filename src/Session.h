@@ -165,6 +165,7 @@ public:
     static void applyErrorKit (KitPlugin&, int which);                /* ERROR KIT (LXR engine): ERROR HOUSE, 808, TECHNO, ELECTRO, GLITCH */
     static int numErrorKits();
     static const char* errorKitName (int);
+    String importLxrKit (const File&);                                 /* an LXR-02 kit (.SND) on the ERROR KIT; its name, empty if it failed */
     te::AudioTrack* addBeatTrack();                                   /* a BEAT track with kit and pattern */
     void setUpBeatTrack (te::AudioTrack&);
     int beatLane = 0;
