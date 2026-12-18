@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 2.5
 - Bug report: after sending, OPEN MY REPORT takes you straight to your report's thread on Discord, and with your Discord name filled in you get a ping there when I answer
 
 ## 2.4
