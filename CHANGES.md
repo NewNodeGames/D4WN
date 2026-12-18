@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 2.6
 - Right-click a track: Change instrument ... swaps the synth and keeps clips, effects and mixer settings
 - The last drum track can be deleted now (+ BEAT makes a new one any time)
 
