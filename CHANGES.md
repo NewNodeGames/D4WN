@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 2.4
 - No more droning note when a song opens: D4WN sends all notes off to every track after loading, and a controller's DAW port (pad lights) no longer plays instruments
 
 ## 2.3
