@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 2.3
 - Windows installer: refreshes the icon cache, so a pinned D4WN shows the new icon after an update
 
 ## 2.2
