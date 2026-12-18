@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 2.2
 - audio files (WAV, AIFF, FLAC, MP3, OGG) dragged from the file explorer or SAMPLES onto a track land as a clip where they are let go; below the tracks or on an instrument track they get a new audio track, several files one track each
 - FILE > Import audio ...: at the playhead, on the selected audio track or new ones
 - dragging a sample over D4WN no longer shows a drop it then ignores
