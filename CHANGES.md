@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows installer: refreshes the icon cache, so a pinned D4WN shows the new icon after an update
 
 ## 2.2
 - audio files (WAV, AIFF, FLAC, MP3, OGG) dragged from the file explorer or SAMPLES onto a track land as a clip where they are let go; below the tracks or on an instrument track they get a new audio track, several files one track each
