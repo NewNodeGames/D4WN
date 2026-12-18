@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.9
 - A new song starts at 120 BPM
 
 ## 1.8
