@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- New app icon: D4 in cyan neon, easy to spot in the taskbar
 - Windows: no longer needs the Visual C++ runtime installed – fixes the plugin not showing up in some DAWs (e.g. Ableton Live on Windows 10). <!-- no-announce -->
 
 ## 1.9
