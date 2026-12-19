@@ -15,6 +15,7 @@ jobs:
         run: |
           unzip -o -q D4WN-android.zip -d /tmp/port
           cp -a /tmp/port/D4WN/. .
+          git checkout HEAD -- .github/workflows
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git rm -f D4WN-android.zip
