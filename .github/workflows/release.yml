@@ -1,6 +1,6 @@
 name: release
 # By hand only (Actions > release > Run workflow): the notes under "## Unreleased" in CHANGES.md become the version,
-# VERSION goes up, a GitHub release is made; build.yml then builds Windows, Mac and Linux and attaches them.
+# VERSION goes up, a GitHub release is made; build.yml then builds the Android APK and attaches it.
 on:
   workflow_dispatch:
     inputs:
@@ -51,4 +51,3 @@ jobs:
           gh release create "v${{ steps.v.outputs.version }}" --title "D4WN ${{ steps.v.outputs.version }}" --notes-file NOTES.md
           # a release made by this workflow does not start other workflows by itself: start the build on the tag
           gh workflow run build.yml --ref "v${{ steps.v.outputs.version }}"
-
