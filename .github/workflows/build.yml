@@ -30,6 +30,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # JUCE's host tool juceaide compiles FreeType/fontconfig code while CMake configures;
+      # the ubuntu-24.04 runner ships pkg-config but not those headers (as the desktop job knew),
+      # and without them the configure step dies with "ft2build.h: No such file or directory"
+      - name: Linux packages for JUCE's host tool
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q pkg-config libfreetype6-dev libfontconfig1-dev
       - name: Cache Tracktion Engine
         uses: actions/cache@v4
         with:
