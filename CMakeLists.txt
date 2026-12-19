@@ -1,4 +1,5 @@
-# The D4WN - a desktop app built on Tracktion Engine (GPL-3.0) and JUCE 8.
+# The D4WN - a desktop app built on Tracktion Engine (GPL-3.0) and JUCE, also built for Android
+# (NDK cross-build through android/app/CMakeLists.txt, which adds this file - see docs/ANDROID.md).
 # Tracktion Engine (with its JUCE) comes from GitHub, or -DDAW_TE_DIR=/path/to/tracktion_engine.
 cmake_minimum_required(VERSION 3.22)
 
@@ -35,6 +36,18 @@ endif()
 add_subdirectory(${DAW_TE_DIR}/modules/juce juce)
 add_subdirectory(${DAW_TE_DIR}/modules tracktion)
 
+# Android (NDK toolchain, driven by android/): JUCE builds fine for it, but there are no desktop
+# plugin formats to host, no Audio Units, and no nested message loop (JUCE's runDispatchLoopUntil
+# does not exist on mobile) - the desktop self-tests that use it are off on Android anyway.
+set(DAW_PLUGINHOST_AU TRUE)
+set(DAW_PLUGIN_HOST_DEFS JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=1)
+set(DAW_MODAL_LOOPS JUCE_MODAL_LOOPS_PERMITTED=1)
+if(ANDROID)
+    set(DAW_PLUGINHOST_AU FALSE)
+    set(DAW_PLUGIN_HOST_DEFS JUCE_PLUGINHOST_VST3=0 JUCE_PLUGINHOST_AU=0)
+    set(DAW_MODAL_LOOPS JUCE_MODAL_LOOPS_PERMITTED=0)
+endif()
+
 juce_add_gui_app(SwtdDaw
     PRODUCT_NAME "${DAW_APP_NAME}"
     COMPANY_NAME "swtdr34mz"
@@ -44,7 +57,7 @@ juce_add_gui_app(SwtdDaw
     MICROPHONE_PERMISSION_TEXT "Recording audio"
     NEEDS_CURL FALSE
     NEEDS_WEB_BROWSER FALSE
-    PLUGINHOST_AU TRUE
+    PLUGINHOST_AU ${DAW_PLUGINHOST_AU}
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/d4wn-icon.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/resources/d4wn-icon.png")
 
@@ -83,10 +96,9 @@ target_compile_definitions(SwtdDaw PRIVATE
     DAW_APP_NAME="${DAW_APP_NAME}"
     DAW_VERSION="${DAW_VERSION}"
     DAW_BUG_RELAY="${DAW_BUG_RELAY}"
-    JUCE_PLUGINHOST_VST3=1
-    JUCE_PLUGINHOST_AU=1
+    ${DAW_PLUGIN_HOST_DEFS}
     $<$<PLATFORM_ID:Linux>:JUCE_PLUGINHOST_LV2=1>
-    JUCE_MODAL_LOOPS_PERMITTED=1
+    ${DAW_MODAL_LOOPS}
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     JUCE_USE_CURL=0
     JUCE_WEB_BROWSER=0
@@ -126,14 +138,19 @@ target_link_libraries(SwtdDaw PRIVATE
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
     target_compile_options(SwtdDaw PRIVATE -Wno-unknown-pragmas)
 endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(ANDROID)
+    # JUCE's Java side loads the native library with System.loadLibrary("juce_jni")
+    set_target_properties(SwtdDaw PROPERTIES OUTPUT_NAME juce_jni)
+endif()
+if((CMAKE_SYSTEM_NAME STREQUAL "Linux") OR ANDROID)
     target_link_libraries(SwtdDaw PRIVATE "-latomic")
 endif()
 if(APPLE)
     target_compile_options(SwtdDaw PRIVATE "-fno-aligned-allocation")
 endif()
 
-# tests: plain C++, no engine needed
+# tests: plain C++, no engine needed - host programs, so nothing of this on a cross build (Android)
+if(NOT ANDROID)
 enable_testing()
 add_executable(SafetyTest tests/safety_test.cpp)
 target_compile_features(SafetyTest PRIVATE cxx_std_20)
@@ -184,6 +201,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_clickall COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 900 x clickall delcheck recarm steps128 tour synthtip male routing autorec autooverride snaptake newwhilerec keysdev floatpanel WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()
+endif()   # NOT ANDROID
 
 # D4WN keeps a PDB on Windows (not shipped): a crash report's offsets become file and line with it
 if(MSVC)

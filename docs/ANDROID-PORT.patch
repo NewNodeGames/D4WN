@@ -1,0 +1,1255 @@
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 69cc605..d22af1c 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -1,10 +1,10 @@
+ name: build
+-# Linux and Windows on every push and PR; the Mac only for releases, manual runs and PRs labelled "mac".
++# Android only: one NDK cross-build of the same CMake project on the Linux runner, wrapped into an
++# APK by the gradle project in android/ - on every push and PR, on releases, and by hand.
+ on:
+   push:
+     branches: [main]
+   pull_request:
+-    types: [opened, synchronize, reopened, labeled]
+   release:
+     types: [published]
+   workflow_dispatch:
+@@ -21,102 +21,65 @@ permissions:
+   contents: write
+ 
+ jobs:
+-  build:
+-    strategy:
+-      fail-fast: false
+-      matrix:
+-        include: ${{ fromJSON((github.event_name == 'release' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || contains(github.event.pull_request.labels.*.name, 'mac')) && '[{"os":"ubuntu-24.04","name":"linux"},{"os":"windows-2022","name":"windows"},{"os":"macos-15","name":"mac"}]' || '[{"os":"ubuntu-24.04","name":"linux"},{"os":"windows-2022","name":"windows"}]') }}
+-    runs-on: ${{ matrix.os }}
++  android:
++    # the same CMake project, cross-built with the NDK and wrapped into an APK by android/ (gradle)
++    runs-on: ubuntu-24.04
+     steps:
+       - uses: actions/checkout@v4
+-      - name: Linux packages
+-        if: runner.os == 'Linux'
+-        run: |
+-          sudo apt-get update -q
+-          sudo apt-get install -y -q libasound2-dev libfreetype6-dev libfontconfig1-dev libxrandr-dev libxinerama-dev \
+-            libxcursor-dev libxi-dev libxcomposite-dev libxext-dev libxrender-dev libgl1-mesa-dev xvfb
++      - uses: actions/setup-java@v4
++        with:
++          distribution: temurin
++          java-version: "17"
++      - name: Cache Tracktion Engine
++        uses: actions/cache@v4
++        with:
++          path: deps/tracktion_engine
++          key: tracktion-${{ hashFiles('tools/get_engine.sh') }}
+       - name: Tracktion Engine
+-        shell: bash
+         run: tools/get_engine.sh deps/tracktion_engine
+-      - name: Configure
+-        shell: bash
+-        run: |
+-          EXTRA=""
+-          if [ "${{ runner.os }}" = "macOS" ]; then EXTRA="-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"; fi
+-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDAW_TE_DIR=$PWD/deps/tracktion_engine $EXTRA
+-      - name: Build
+-        run: cmake --build build --config Release --parallel 4
+-      - name: Tests
+-        run: ctest --test-dir build -C Release --output-on-failure
+-      - name: Screenshots and render test (Linux)
+-        if: runner.os == 'Linux'
++      - name: Cache Android NDK and CMake
++        uses: actions/cache@v4
++        with:
++          # where the ubuntu-24.04 runner keeps the SDK (ANDROID_HOME)
++          path: |
++            /usr/local/lib/android/sdk/ndk/28.1.13356709
++            /usr/local/lib/android/sdk/cmake/3.22.1
++          key: android-sdk-ndk-28.1.13356709-cmake-3.22.1
++      - name: Android SDK packages
+         run: |
+-          mkdir -p shots && cd shots
+-          for v in 0 1 2 3; do timeout 120 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --shot view$v.png $v 1600 960 select; done
+-          timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --render builtin render.wav
+-          ls -la
+-      - name: Start test (Windows)
+-        if: runner.os == 'Windows'
+-        shell: pwsh
++          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
++          [ -x "$SM" ] || SM=sdkmanager
++          yes | "$SM" --licenses >/dev/null || true
++          # install only what is missing (the runner image carries some of it already)
++          [ -d "$ANDROID_HOME/ndk/28.1.13356709" ]       || "$SM" --install "ndk;28.1.13356709"
++          [ -d "$ANDROID_HOME/cmake/3.22.1" ]            || "$SM" --install "cmake;3.22.1"
++          [ -d "$ANDROID_HOME/platforms/android-35" ]    || "$SM" --install "platforms;android-35"
++          [ -d "$ANDROID_HOME/build-tools/35.0.0" ]      || "$SM" --install "build-tools;35.0.0"
++      - name: Signing keystore (the Android debug key every local machine has)
+         run: |
+-          $exe = "build/SwtdDaw_artefacts/Release/D4WN.exe"
+-          & $exe --shot "$PWD/winshot.png" 1 1600 960 x | Out-Host
+-          "shot exit: $LASTEXITCODE"
+-          $env:D4WN_SMOKE = "12"
+-          $p = Start-Process -FilePath $exe -PassThru -NoNewWindow
+-          if (-not $p.WaitForExit(90000)) { "still running after 90 s"; $p.Kill() }
+-          "start exit: $($p.ExitCode)"
+-          $crash = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "D4WN/crash.txt"
+-          if (Test-Path $crash) { Get-Content $crash; exit 1 }
+-          if ($p.ExitCode -ne 0) { exit 1 }
+-      - name: Start test (Mac, Linux)
+-        if: runner.os != 'Windows'
+-        shell: bash
++          mkdir -p "$HOME/.android"
++          [ -f "$HOME/.android/debug.keystore" ] || keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
++            -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
++            -dname "CN=Android Debug,O=Android,C=US"
++      - name: Cache Gradle
++        uses: actions/cache@v4
++        with:
++          path: |
++            ~/.gradle/caches
++            ~/.gradle/wrapper
++          key: gradle-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
++      - name: Build the APK
++        working-directory: android
+         run: |
+-          # the real start, as a user gets it: a fresh machine, the window open for 12 s, then quit on its own
+-          if [ "$RUNNER_OS" = macOS ]; then B=build/SwtdDaw_artefacts/Release/D4WN.app/Contents/MacOS/D4WN; RUN=""; else B=build/SwtdDaw_artefacts/Release/D4WN; RUN="xvfb-run -a"; fi
+-          rm -f "$HOME/Documents/D4WN/crash.txt"
+-          set +e
+-          # (macOS has no timeout command: a watchdog kills it after 120 s)
+-          D4WN_SMOKE=12 $RUN "$B" > start.log 2>&1 & pid=$!
+-          ( sleep 120; kill $pid 2>/dev/null ) & dog=$!
+-          wait $pid; code=$?
+-          kill $dog 2>/dev/null || true
+-          set -e
+-          grep -E "smoke|CRASH" start.log || true
+-          echo "start exit: $code"
+-          if [ -f "$HOME/Documents/D4WN/crash.txt" ]; then cat "$HOME/Documents/D4WN/crash.txt"; exit 1; fi
+-          [ $code -eq 0 ]
++          chmod +x gradlew
++          ./gradlew --no-daemon --stacktrace assembleRelease -PdawTeDir="$GITHUB_WORKSPACE/deps/tracktion_engine"
+       - name: Package
+-        shell: bash
+         run: |
+           V=$(cat VERSION)
+           mkdir -p dist
+-          A=build/SwtdDaw_artefacts/Release
+-          case "${{ runner.os }}" in
+-            Windows) (cd "$A" && 7z a -tzip "$GITHUB_WORKSPACE/dist/D4WN-$V-windows.zip" D4WN.exe >/dev/null)
+-                     ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+-                     [ -f "$ISCC" ] || { choco install innosetup -y --no-progress >/dev/null; }
+-                     "$ISCC" //Q "//DV=$V" "//DSRC=$(cygpath -w "$PWD/$A")" "//DOUT=$(cygpath -w "$PWD/dist")" packaging/d4wn.iss
+-                     # the installer must really install: silent into a test folder, D4WN.exe has to be there
+-                     T=$(cygpath -u "$RUNNER_TEMP")/d4wn-inst
+-                     ./dist/D4WN-$V-windows-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //CURRENTUSER "//DIR=$(cygpath -w "$T")"
+-                     for i in $(seq 1 30); do [ -f "$T/D4WN.exe" ] && break; sleep 2; done
+-                     test -f "$T/D4WN.exe" && echo "installer: ok" ;;
+-            macOS)   # a real (ad-hoc) signature over the whole app, so macOS remembers "allow access" and the mic answer
+-                     # (the linker's signature does not cover the bundle: macOS asked again at every start and every scan)
+-                     codesign --force --deep --sign - --identifier io.github.swtdr34mz.d4wn "$A/D4WN.app"
+-                     codesign --verify --deep --strict "$A/D4WN.app" && echo "signature: ok"
+-                     pkgbuild --component "$A/D4WN.app" --install-location /Applications --identifier com.swtdr34mz.d4wn --version "$V" "dist/D4WN-$V-mac.pkg"
+-                     (cd "$A" && ditto -c -k --keepParent D4WN.app "$GITHUB_WORKSPACE/dist/D4WN-$V-mac.zip") ;;
+-            Linux)   tar -czf "dist/D4WN-$V-linux.tar.gz" -C "$A" D4WN
+-                     # a .deb: D4WN in the app menu, removable like any program
+-                     P=$RUNNER_TEMP/deb; mkdir -p $P/DEBIAN $P/usr/bin $P/usr/share/applications $P/usr/share/icons/hicolor/512x512/apps
+-                     cp "$A/D4WN" $P/usr/bin/d4wn; cp resources/d4wn-icon.png $P/usr/share/icons/hicolor/512x512/apps/d4wn.png
+-                     printf '[Desktop Entry]\nType=Application\nName=D4WN\nComment=The DAW - every SWTD synth built in\nExec=d4wn\nIcon=d4wn\nCategories=AudioVideo;Audio;Music;\n' > $P/usr/share/applications/d4wn.desktop
+-                     printf 'Package: d4wn\nVersion: %s\nArchitecture: amd64\nMaintainer: SWTDR34MZ <swtdr34mz@gmail.com>\nDepends: libasound2 | libasound2t64, libfreetype6, libcurl4 | libcurl4t64\nDescription: D4WN, a free DAW with every SWTD synth built in\n' "$V" > $P/DEBIAN/control
+-                     dpkg-deb --build --root-owner-group $P "dist/D4WN-$V-linux-amd64.deb" ;;
+-          esac
++          APK=$(find android/app/build/outputs/apk -name '*.apk' | head -n 1)
++          if [ -z "$APK" ]; then echo "no APK produced"; find android/app/build/outputs -type f; exit 1; fi
++          cp "$APK" "dist/D4WN-$V-android.apk"
+           ls -la dist
+       - name: Attach to the release
+         if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
+@@ -125,16 +88,7 @@ jobs:
+           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+         run: gh release upload "${{ github.event.inputs.release_tag || github.event.release.tag_name || github.ref_name }}" dist/* --clobber
+       - uses: actions/upload-artifact@v4
+-        if: runner.os == 'Windows'
+         with:
+-          name: D4WN-windows-pdb
+-          path: build/SwtdDaw_artefacts/Release/*.pdb
+-          retention-days: 30
+-      - uses: actions/upload-artifact@v4
+-        with:
+-          name: D4WN-${{ matrix.name }}
+-          path: |
+-            build/SwtdDaw_artefacts/Release/
+-            shots/
+-            dist/
+-          if-no-files-found: warn
++          name: D4WN-android
++          path: dist/
++          if-no-files-found: error
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index ffd01ed..e59a18a 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -1,6 +1,6 @@
+ name: release
+ # By hand only (Actions > release > Run workflow): the notes under "## Unreleased" in CHANGES.md become the version,
+-# VERSION goes up, a GitHub release is made; build.yml then builds Windows, Mac and Linux and attaches them.
++# VERSION goes up, a GitHub release is made; build.yml then builds the Android APK and attaches it.
+ on:
+   workflow_dispatch:
+     inputs:
+diff --git a/.gitignore b/.gitignore
+index 6f518f6..37b8ef4 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -2,3 +2,5 @@ build/
+ deps/
+ shots/
+ *.d4wn
++.gradle/
++local.properties
+diff --git a/CHANGES.md b/CHANGES.md
+index baba8cf..d6c8687 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -1,6 +1,7 @@
+ # Changes
+ 
+ ## Unreleased
++- Android: D4WN builds and installs as an APK (android/ gradle project, NDK build of the same CMake tree; see docs/ANDROID.md). The CI workflows build only this APK - D4WN-<version>-android.apk, attached to releases. Songs and settings live in the app's own folder; the mic input asks for the Android permission at runtime; desktop plugins (VST3/AU/LV2) are not hosted on Android - every built-in SWTD instrument and effect is.
+ 
+ ## 2.7
+ - Mastering: LISTEN ON - hear your master on a phone speaker, earbuds, a laptop, in a car or a club (only while listening, never in the export)
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1a7dbe5..47e6ad4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,4 +1,5 @@
+-# The D4WN - a desktop app built on Tracktion Engine (GPL-3.0) and JUCE 8.
++# The D4WN - a desktop app built on Tracktion Engine (GPL-3.0) and JUCE, also built for Android
++# (NDK cross-build through android/app/CMakeLists.txt, which adds this file - see docs/ANDROID.md).
+ # Tracktion Engine (with its JUCE) comes from GitHub, or -DDAW_TE_DIR=/path/to/tracktion_engine.
+ cmake_minimum_required(VERSION 3.22)
+ 
+@@ -35,6 +36,18 @@ endif()
+ add_subdirectory(${DAW_TE_DIR}/modules/juce juce)
+ add_subdirectory(${DAW_TE_DIR}/modules tracktion)
+ 
++# Android (NDK toolchain, driven by android/): JUCE builds fine for it, but there are no desktop
++# plugin formats to host, no Audio Units, and no nested message loop (JUCE's runDispatchLoopUntil
++# does not exist on mobile) - the desktop self-tests that use it are off on Android anyway.
++set(DAW_PLUGINHOST_AU TRUE)
++set(DAW_PLUGIN_HOST_DEFS JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=1)
++set(DAW_MODAL_LOOPS JUCE_MODAL_LOOPS_PERMITTED=1)
++if(ANDROID)
++    set(DAW_PLUGINHOST_AU FALSE)
++    set(DAW_PLUGIN_HOST_DEFS JUCE_PLUGINHOST_VST3=0 JUCE_PLUGINHOST_AU=0)
++    set(DAW_MODAL_LOOPS JUCE_MODAL_LOOPS_PERMITTED=0)
++endif()
++
+ juce_add_gui_app(SwtdDaw
+     PRODUCT_NAME "${DAW_APP_NAME}"
+     COMPANY_NAME "swtdr34mz"
+@@ -44,7 +57,7 @@ juce_add_gui_app(SwtdDaw
+     MICROPHONE_PERMISSION_TEXT "Recording audio"
+     NEEDS_CURL FALSE
+     NEEDS_WEB_BROWSER FALSE
+-    PLUGINHOST_AU TRUE
++    PLUGINHOST_AU ${DAW_PLUGINHOST_AU}
+     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/d4wn-icon.png"
+     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/resources/d4wn-icon.png")
+ 
+@@ -83,10 +96,9 @@ target_compile_definitions(SwtdDaw PRIVATE
+     DAW_APP_NAME="${DAW_APP_NAME}"
+     DAW_VERSION="${DAW_VERSION}"
+     DAW_BUG_RELAY="${DAW_BUG_RELAY}"
+-    JUCE_PLUGINHOST_VST3=1
+-    JUCE_PLUGINHOST_AU=1
++    ${DAW_PLUGIN_HOST_DEFS}
+     $<$<PLATFORM_ID:Linux>:JUCE_PLUGINHOST_LV2=1>
+-    JUCE_MODAL_LOOPS_PERMITTED=1
++    ${DAW_MODAL_LOOPS}
+     JUCE_STRICT_REFCOUNTEDPOINTER=1
+     JUCE_USE_CURL=0
+     JUCE_WEB_BROWSER=0
+@@ -126,14 +138,19 @@ target_link_libraries(SwtdDaw PRIVATE
+ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+     target_compile_options(SwtdDaw PRIVATE -Wno-unknown-pragmas)
+ endif()
+-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
++if(ANDROID)
++    # JUCE's Java side loads the native library with System.loadLibrary("juce_jni")
++    set_target_properties(SwtdDaw PROPERTIES OUTPUT_NAME juce_jni)
++endif()
++if((CMAKE_SYSTEM_NAME STREQUAL "Linux") OR ANDROID)
+     target_link_libraries(SwtdDaw PRIVATE "-latomic")
+ endif()
+ if(APPLE)
+     target_compile_options(SwtdDaw PRIVATE "-fno-aligned-allocation")
+ endif()
+ 
+-# tests: plain C++, no engine needed
++# tests: plain C++, no engine needed - host programs, so nothing of this on a cross build (Android)
++if(NOT ANDROID)
+ enable_testing()
+ add_executable(SafetyTest tests/safety_test.cpp)
+ target_compile_features(SafetyTest PRIVATE cxx_std_20)
+@@ -184,6 +201,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
+     add_test(NAME app_clickall COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 900 x clickall delcheck recarm steps128 tour synthtip male routing autorec autooverride snaptake newwhilerec keysdev floatpanel WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+ endif()
++endif()   # NOT ANDROID
+ 
+ # D4WN keeps a PDB on Windows (not shipped): a crash report's offsets become file and line with it
+ if(MSVC)
+diff --git a/README.md b/README.md
+index 06c0bb9..2a0ce1f 100644
+--- a/README.md
++++ b/README.md
+@@ -11,4 +11,6 @@ The DAW you make music in until the sun comes up. Free, from SWTDR34MZ, with eve
+ 
+ Early development - see [the roadmap](docs/ROADMAP.md). Bugs and ideas: Discord https://discord.gg/38wPnGZb7
+ 
++Android: builds as an APK from the same sources - see [docs/ANDROID.md](docs/ANDROID.md).
++
+ Built on [Tracktion Engine](https://github.com/Tracktion/tracktion_engine) and JUCE. The ERROR KIT drum voices come from the open-source LXR-02 firmware by Erica Synths (GPL-3.0-only, see [third_party/lxr](third_party/lxr/README.md)); D4WN is not affiliated with Erica Synths. License: GPL-3.0-or-later, the build with the ERROR KIT as a whole GPL-3.0.
+diff --git a/android/app/CMakeLists.txt b/android/app/CMakeLists.txt
+new file mode 100644
+index 0000000..c44dd88
+--- /dev/null
++++ b/android/app/CMakeLists.txt
+@@ -0,0 +1,12 @@
++# D4WN - Android native build.
++#
++# gradle (app/build.gradle) drives this file with the NDK toolchain. All it does is add the
++# repository root - the very same CMakeLists the desktop builds use - which brings in JUCE,
++# the pinned Tracktion Engine and all of D4WN, producing libjuce_jni.so (the name JUCE's Java
++# side loads). gradle packs that .so, the Java glue and the resources into the APK.
++cmake_minimum_required(VERSION 3.22)
++project(D4wnAndroid LANGUAGES C CXX)
++
++# DAW_TE_DIR arrives from build.gradle (-DDAW_TE_DIR=..., normally tools/get_engine.sh's checkout).
++# Without it the root CMakeLists falls back to fetching the pinned Tracktion Engine from GitHub.
++add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../.." d4wn)
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+new file mode 100644
+index 0000000..190b548
+--- /dev/null
++++ b/android/app/build.gradle
+@@ -0,0 +1,97 @@
++apply plugin: 'com.android.application'
++
++// JUCE's Java glue is plain Java 8 source (the foojay resolver in settings.gradle fetches the toolchain).
++java.toolchain.languageVersion = JavaLanguageVersion.of(8)
++
++// The repository root - everything (JUCE, Tracktion Engine, D4WN) is built by the CMake project there.
++def repoRoot = rootProject.projectDir.parentFile
++
++// The Tracktion Engine checkout that carries JUCE: default deps/tracktion_engine (tools/get_engine.sh),
++// overridable with -PdawTeDir=/path/to/tracktion_engine. It is needed both for the native build
++// (-DDAW_TE_DIR) and for the JUCE Java sources listed further down.
++def teDir = (project.findProperty('dawTeDir') ?: new File(repoRoot, 'deps/tracktion_engine')).toString()
++def juceDir = new File(teDir, 'modules/juce')
++if (! juceDir.isDirectory())
++    throw new GradleException("JUCE not found at ${juceDir}\n" +
++        "Fetch the pinned engine first:  tools/get_engine.sh deps/tracktion_engine\n" +
++        "or point at an existing checkout:  -PdawTeDir=/path/to/tracktion_engine")
++
++// ABIs: arm64-v8a by default; widen with -Pabis=arm64-v8a,armeabi-v7a (or x86_64 for an emulator).
++def abiList = (project.findProperty('abis') ?: 'arm64-v8a').toString().split(',')*.trim()
++
++android {
++    compileSdk(35)
++    ndkVersion = "28.1.13356709"
++    namespace = "io.github.swtdr34mz.d4wn"
++
++    externalNativeBuild {
++        cmake {
++            path("CMakeLists.txt")
++            version = "3.22.1"
++        }
++    }
++
++    signingConfigs {
++        // The Android debug keystore - enough for CI artifacts and sideloading.
++        // Release signing: replace with your own keystore (see docs/ANDROID.md).
++        juceSigning {
++            storeFile(file("${System.properties['user.home']}${File.separator}.android${File.separator}debug.keystore"))
++            storePassword("android")
++            keyAlias("androiddebugkey")
++            keyPassword("android")
++            storeType("jks")
++        }
++    }
++
++    defaultConfig {
++        applicationId("io.github.swtdr34mz.d4wn")
++        minSdkVersion(26)      // AAudio (via Oboe) and android/font_matcher.h
++        targetSdkVersion(35)
++        versionCode(1)
++        versionName(new File(repoRoot, 'VERSION').text.trim())
++
++        ndk {
++            abiFilters(*abiList)
++        }
++
++        externalNativeBuild {
++            cmake {
++                arguments("-DANDROID_TOOLCHAIN=clang",
++                          "-DANDROID_STL=c++_static",
++                          "-DANDROID_CPP_FEATURES=exceptions rtti",
++                          "-DANDROID_ARM_NEON=TRUE",
++                          "-DDAW_TE_DIR=${teDir}")
++            }
++        }
++    }
++
++    buildTypes {
++        debug {
++            debuggable(true)
++            jniDebuggable(true)
++            signingConfig = signingConfigs.juceSigning
++        }
++        release {
++            debuggable(false)
++            jniDebuggable(false)
++            signingConfig = signingConfigs.juceSigning
++            minifyEnabled(false)
++        }
++    }
++
++    sourceSets {
++        // JUCE's Android Java glue (activity, app, virtual MIDI): the same set the JUCE
++        // DemoRunner Android project uses.
++        main.java.srcDirs += [
++            "${juceDir}/modules/juce_core/native/javacore/init",
++            "${juceDir}/modules/juce_core/native/javacore/app",
++            "${juceDir}/modules/juce_gui_basics/native/javaopt/app",
++            "${juceDir}/modules/juce_audio_devices/native/javaopt/app" ]
++    }
++
++    repositories {
++    }
++
++    dependencies {
++    }
++}
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+new file mode 100644
+index 0000000..8328fc3
+--- /dev/null
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -0,0 +1,41 @@
++<?xml version="1.0" encoding="utf-8"?>
++
++<manifest xmlns:android="http://schemas.android.com/apk/res/android">
++  <supports-screens android:smallScreens="true" android:normalScreens="true" android:largeScreens="true"
++                    android:anyDensity="true" android:xlargeScreens="true"/>
++  <!-- RECORD_AUDIO: the interface inputs / mic (asked at runtime by D4WN, see src/AudioInputs.h);
++       INTERNET: bug reports and the browser links. No storage permissions: D4WN keeps its files
++       in its own app folder (src/Common.h d4wnHome) and file pickers use the system picker. -->
++  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
++  <uses-permission android:name="android.permission.INTERNET"/>
++  <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
++  <application android:label="@string/app_name" android:name="com.rmsl.juce.JuceApp"
++               android:icon="@drawable/icon" android:hardwareAccelerated="false">
++    <activity android:name="com.rmsl.juce.JuceActivity"
++              android:configChanges="keyboard|keyboardHidden|orientation|screenSize|navigation|smallestScreenSize|screenLayout|uiMode"
++              android:launchMode="singleTask" android:hardwareAccelerated="true" android:exported="true">
++      <intent-filter>
++        <action android:name="android.intent.action.MAIN"/>
++        <category android:name="android.intent.category.LAUNCHER"/>
++      </intent-filter>
++    </activity>
++    <!-- JUCE's virtual MIDI device (off unless the app enables it) -->
++    <service android:name="com.rmsl.juce.VirtualMidiServices$VirtualUmpService" android:enabled="false" android:exported="true"
++             android:permission="android.permission.BIND_MIDI_DEVICE_SERVICE">
++      <intent-filter>
++        <action android:name="android.media.midi.MidiUmpDeviceService"/>
++      </intent-filter>
++      <property android:name="android.media.midi.MidiUmpDeviceService" android:resource="@xml/juce_midi_virtual_ump"/>
++    </service>
++    <service android:name="com.rmsl.juce.VirtualMidiServices$VirtualBytestreamService" android:enabled="false" android:exported="true"
++             android:permission="android.permission.BIND_MIDI_DEVICE_SERVICE">
++      <intent-filter>
++        <action android:name="android.media.midi.MidiDeviceService"/>
++      </intent-filter>
++      <meta-data android:name="android.media.midi.MidiDeviceService" android:resource="@xml/juce_midi_virtual_bytestream"/>
++    </service>
++    <provider android:name="com.rmsl.juce.JuceSharingContentProvider"
++              android:authorities="io.github.swtdr34mz.d4wn.sharingcontentprovider"
++              android:grantUriPermissions="true" android:exported="true"/>
++  </application>
++</manifest>
+diff --git a/android/app/src/main/res/drawable/icon.png b/android/app/src/main/res/drawable/icon.png
+new file mode 100644
+index 0000000..80e26a9
+Binary files /dev/null and b/android/app/src/main/res/drawable/icon.png differ
+diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml
+new file mode 100644
+index 0000000..7902349
+--- /dev/null
++++ b/android/app/src/main/res/values/strings.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="app_name">D4WN</string>
++</resources>
+diff --git a/android/app/src/main/res/xml/juce_midi_virtual_bytestream.xml b/android/app/src/main/res/xml/juce_midi_virtual_bytestream.xml
+new file mode 100644
+index 0000000..ccaca5a
+--- /dev/null
++++ b/android/app/src/main/res/xml/juce_midi_virtual_bytestream.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<devices>
++  <device manufacturer="swtdr34mz" product="D4WN" name="swtdr34mz D4WN">
++    <input-port name="In"/>
++    <output-port name="Out"/>
++  </device>
++</devices>
+diff --git a/android/app/src/main/res/xml/juce_midi_virtual_ump.xml b/android/app/src/main/res/xml/juce_midi_virtual_ump.xml
+new file mode 100644
+index 0000000..c859601
+--- /dev/null
++++ b/android/app/src/main/res/xml/juce_midi_virtual_ump.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<devices>
++  <device manufacturer="swtdr34mz" product="D4WN" name="swtdr34mz D4WN">
++    <port name="MIDI 2.0"/>
++  </device>
++</devices>
+diff --git a/android/build.gradle b/android/build.gradle
+new file mode 100644
+index 0000000..22299c9
+--- /dev/null
++++ b/android/build.gradle
+@@ -0,0 +1,16 @@
++buildscript {
++   repositories {
++       google()
++       mavenCentral()
++   }
++   dependencies {
++       classpath 'com.android.tools.build:gradle:8.13.2'
++   }
++}
++
++allprojects {
++   repositories {
++       google()
++       mavenCentral()
++   }
++}
+diff --git a/android/gradle.properties b/android/gradle.properties
+new file mode 100644
+index 0000000..37b1b0c
+--- /dev/null
++++ b/android/gradle.properties
+@@ -0,0 +1,2 @@
++android.useAndroidX=true
++org.gradle.jvmargs=-Xmx3g
+diff --git a/android/gradle/wrapper/gradle-wrapper.jar b/android/gradle/wrapper/gradle-wrapper.jar
+new file mode 100644
+index 0000000..13372ae
+Binary files /dev/null and b/android/gradle/wrapper/gradle-wrapper.jar differ
+diff --git a/android/gradle/wrapper/gradle-wrapper.properties b/android/gradle/wrapper/gradle-wrapper.properties
+new file mode 100644
+index 0000000..b22426a
+--- /dev/null
++++ b/android/gradle/wrapper/gradle-wrapper.properties
+@@ -0,0 +1 @@
++distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.5-all.zip
+\ No newline at end of file
+diff --git a/android/gradlew b/android/gradlew
+new file mode 100755
+index 0000000..9d82f78
+--- /dev/null
++++ b/android/gradlew
+@@ -0,0 +1,160 @@
++#!/usr/bin/env bash
++
++##############################################################################
++##
++##  Gradle start up script for UN*X
++##
++##############################################################################
++
++# Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
++DEFAULT_JVM_OPTS=""
++
++APP_NAME="Gradle"
++APP_BASE_NAME=`basename "$0"`
++
++# Use the maximum available, or set MAX_FD != -1 to use that value.
++MAX_FD="maximum"
++
++warn ( ) {
++    echo "$*"
++}
++
++die ( ) {
++    echo
++    echo "$*"
++    echo
++    exit 1
++}
++
++# OS specific support (must be 'true' or 'false').
++cygwin=false
++msys=false
++darwin=false
++case "`uname`" in
++  CYGWIN* )
++    cygwin=true
++    ;;
++  Darwin* )
++    darwin=true
++    ;;
++  MINGW* )
++    msys=true
++    ;;
++esac
++
++# Attempt to set APP_HOME
++# Resolve links: $0 may be a link
++PRG="$0"
++# Need this for relative symlinks.
++while [ -h "$PRG" ] ; do
++    ls=`ls -ld "$PRG"`
++    link=`expr "$ls" : '.*-> \(.*\)$'`
++    if expr "$link" : '/.*' > /dev/null; then
++        PRG="$link"
++    else
++        PRG=`dirname "$PRG"`"/$link"
++    fi
++done
++SAVED="`pwd`"
++cd "`dirname \"$PRG\"`/" >/dev/null
++APP_HOME="`pwd -P`"
++cd "$SAVED" >/dev/null
++
++CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
++
++# Determine the Java command to use to start the JVM.
++if [ -n "$JAVA_HOME" ] ; then
++    if [ -x "$JAVA_HOME/jre/sh/java" ] ; then
++        # IBM's JDK on AIX uses strange locations for the executables
++        JAVACMD="$JAVA_HOME/jre/sh/java"
++    else
++        JAVACMD="$JAVA_HOME/bin/java"
++    fi
++    if [ ! -x "$JAVACMD" ] ; then
++        die "ERROR: JAVA_HOME is set to an invalid directory: $JAVA_HOME
++
++Please set the JAVA_HOME variable in your environment to match the
++location of your Java installation."
++    fi
++else
++    JAVACMD="java"
++    which java >/dev/null 2>&1 || die "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
++
++Please set the JAVA_HOME variable in your environment to match the
++location of your Java installation."
++fi
++
++# Increase the maximum file descriptors if we can.
++if [ "$cygwin" = "false" -a "$darwin" = "false" ] ; then
++    MAX_FD_LIMIT=`ulimit -H -n`
++    if [ $? -eq 0 ] ; then
++        if [ "$MAX_FD" = "maximum" -o "$MAX_FD" = "max" ] ; then
++            MAX_FD="$MAX_FD_LIMIT"
++        fi
++        ulimit -n $MAX_FD
++        if [ $? -ne 0 ] ; then
++            warn "Could not set maximum file descriptor limit: $MAX_FD"
++        fi
++    else
++        warn "Could not query maximum file descriptor limit: $MAX_FD_LIMIT"
++    fi
++fi
++
++# For Darwin, add options to specify how the application appears in the dock
++if $darwin; then
++    GRADLE_OPTS="$GRADLE_OPTS \"-Xdock:name=$APP_NAME\" \"-Xdock:icon=$APP_HOME/media/gradle.icns\""
++fi
++
++# For Cygwin, switch paths to Windows format before running java
++if $cygwin ; then
++    APP_HOME=`cygpath --path --mixed "$APP_HOME"`
++    CLASSPATH=`cygpath --path --mixed "$CLASSPATH"`
++    JAVACMD=`cygpath --unix "$JAVACMD"`
++
++    # We build the pattern for arguments to be converted via cygpath
++    ROOTDIRSRAW=`find -L / -maxdepth 1 -mindepth 1 -type d 2>/dev/null`
++    SEP=""
++    for dir in $ROOTDIRSRAW ; do
++        ROOTDIRS="$ROOTDIRS$SEP$dir"
++        SEP="|"
++    done
++    OURCYGPATTERN="(^($ROOTDIRS))"
++    # Add a user-defined pattern to the cygpath arguments
++    if [ "$GRADLE_CYGPATTERN" != "" ] ; then
++        OURCYGPATTERN="$OURCYGPATTERN|($GRADLE_CYGPATTERN)"
++    fi
++    # Now convert the arguments - kludge to limit ourselves to /bin/sh
++    i=0
++    for arg in "$@" ; do
++        CHECK=`echo "$arg"|egrep -c "$OURCYGPATTERN" -`
++        CHECK2=`echo "$arg"|egrep -c "^-"`                                 ### Determine if an option
++
++        if [ $CHECK -ne 0 ] && [ $CHECK2 -eq 0 ] ; then                    ### Added a condition
++            eval `echo args$i`=`cygpath --path --ignore --mixed "$arg"`
++        else
++            eval `echo args$i`="\"$arg\""
++        fi
++        i=$((i+1))
++    done
++    case $i in
++        (0) set -- ;;
++        (1) set -- "$args0" ;;
++        (2) set -- "$args0" "$args1" ;;
++        (3) set -- "$args0" "$args1" "$args2" ;;
++        (4) set -- "$args0" "$args1" "$args2" "$args3" ;;
++        (5) set -- "$args0" "$args1" "$args2" "$args3" "$args4" ;;
++        (6) set -- "$args0" "$args1" "$args2" "$args3" "$args4" "$args5" ;;
++        (7) set -- "$args0" "$args1" "$args2" "$args3" "$args4" "$args5" "$args6" ;;
++        (8) set -- "$args0" "$args1" "$args2" "$args3" "$args4" "$args5" "$args6" "$args7" ;;
++        (9) set -- "$args0" "$args1" "$args2" "$args3" "$args4" "$args5" "$args6" "$args7" "$args8" ;;
++    esac
++fi
++
++# Split up the JVM_OPTS And GRADLE_OPTS values into an array, following the shell quoting and substitution rules
++function splitJvmOpts() {
++    JVM_OPTS=("$@")
++}
++eval splitJvmOpts $DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS
++JVM_OPTS[${#JVM_OPTS[*]}]="-Dorg.gradle.appname=$APP_BASE_NAME"
++
++exec "$JAVACMD" "${JVM_OPTS[@]}" -classpath "$CLASSPATH" org.gradle.wrapper.GradleWrapperMain "$@"
+diff --git a/android/gradlew.bat b/android/gradlew.bat
+new file mode 100644
+index 0000000..aec9973
+--- /dev/null
++++ b/android/gradlew.bat
+@@ -0,0 +1,90 @@
++@if "%DEBUG%" == "" @echo off
++@rem ##########################################################################
++@rem
++@rem  Gradle startup script for Windows
++@rem
++@rem ##########################################################################
++
++@rem Set local scope for the variables with windows NT shell
++if "%OS%"=="Windows_NT" setlocal
++
++@rem Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
++set DEFAULT_JVM_OPTS=
++
++set DIRNAME=%~dp0
++if "%DIRNAME%" == "" set DIRNAME=.
++set APP_BASE_NAME=%~n0
++set APP_HOME=%DIRNAME%
++
++@rem Find java.exe
++if defined JAVA_HOME goto findJavaFromJavaHome
++
++set JAVA_EXE=java.exe
++%JAVA_EXE% -version >NUL 2>&1
++if "%ERRORLEVEL%" == "0" goto init
++
++echo.
++echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
++echo.
++echo Please set the JAVA_HOME variable in your environment to match the
++echo location of your Java installation.
++
++goto fail
++
++:findJavaFromJavaHome
++set JAVA_HOME=%JAVA_HOME:"=%
++set JAVA_EXE=%JAVA_HOME%/bin/java.exe
++
++if exist "%JAVA_EXE%" goto init
++
++echo.
++echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME%
++echo.
++echo Please set the JAVA_HOME variable in your environment to match the
++echo location of your Java installation.
++
++goto fail
++
++:init
++@rem Get command-line arguments, handling Windowz variants
++
++if not "%OS%" == "Windows_NT" goto win9xME_args
++if "%@eval[2+2]" == "4" goto 4NT_args
++
++:win9xME_args
++@rem Slurp the command line arguments.
++set CMD_LINE_ARGS=
++set _SKIP=2
++
++:win9xME_args_slurp
++if "x%~1" == "x" goto execute
++
++set CMD_LINE_ARGS=%*
++goto execute
++
++:4NT_args
++@rem Get arguments from the 4NT Shell from JP Software
++set CMD_LINE_ARGS=%$
++
++:execute
++@rem Setup the command line
++
++set CLASSPATH=%APP_HOME%\gradle\wrapper\gradle-wrapper.jar
++
++@rem Execute Gradle
++"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" org.gradle.wrapper.GradleWrapperMain %CMD_LINE_ARGS%
++
++:end
++@rem End local scope for the variables with windows NT shell
++if "%ERRORLEVEL%"=="0" goto mainEnd
++
++:fail
++rem Set variable GRADLE_EXIT_CONSOLE if you need the _script_ return code instead of
++rem the _cmd.exe /c_ return code!
++if  not "" == "%GRADLE_EXIT_CONSOLE%" exit 1
++exit /b 1
++
++:mainEnd
++if "%OS%"=="Windows_NT" endlocal
++
++:omega
+diff --git a/android/settings.gradle b/android/settings.gradle
+new file mode 100644
+index 0000000..d46ee1a
+--- /dev/null
++++ b/android/settings.gradle
+@@ -0,0 +1,7 @@
++// D4WN - Android Studio / gradle project. The native code is built by the CMake project at the
++// repository root (android/app/CMakeLists.txt adds it), this project only wraps the result into an APK.
++plugins {
++    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
++}
++rootProject.name = 'D4WN'
++include ':app'
+diff --git a/docs/ANDROID.md b/docs/ANDROID.md
+new file mode 100644
+index 0000000..37a5fe4
+--- /dev/null
++++ b/docs/ANDROID.md
+@@ -0,0 +1,69 @@
++# D4WN on Android
++
++D4WN is a Tracktion Engine + JUCE 9 app, and both of those build for Android - so the port is the
++same CMake tree the desktop uses, wrapped in a small gradle project (`android/`) that turns the
++resulting `libjuce_jni.so` plus JUCE's Java glue into an APK.
++
++## What changed for Android
++
++- **`android/`** - gradle/Android Studio project: manifest (RECORD_AUDIO + INTERNET, JUCE's
++  `JuceActivity`), Java glue from the JUCE checkout, launcher icon, virtual-MIDI resources.
++  `android/app/CMakeLists.txt` just adds the repository root, so the native build *is* the
++  desktop build (JUCE, pinned Tracktion Engine, D4WN, ERROR KIT, fonts, binary data).
++- **`CMakeLists.txt`** - no desktop plugin hosting (`JUCE_PLUGINHOST_VST3/AU=0`; Android hosts no
++  VST3/AU/LV2 - every built-in SWTD instrument and effect still works), no nested message loop
++  (`JUCE_MODAL_LOOPS_PERMITTED=0`; JUCE has no `runDispatchLoopUntil` on mobile), the shared
++  library is named `juce_jni` (what JUCE's Java `System.loadLibrary` loads), `-latomic`, and the
++  host test programs are skipped on cross builds.
++- **`src/Common.h`** - `d4wnHome()` is the app's own folder on Android (`userApplicationDataDirectory`):
++  songs, autosaves, samples and settings live there, no storage permissions needed (scoped storage
++  would break the shared Documents/Music the desktop uses). `d4wnPump()` replaces
++  `runDispatchLoopUntil` - a no-op on Android, used only by the desktop self-tests.
++- **`src/Main.cpp`** - the window is fullscreen on Android (no resize, no saved window state, no
++  native title bar); the microphone permission is requested at runtime when inputs are wanted.
++- **`src/AudioInputs.h`** - `start()`/`ensure()` ask for `RECORD_AUDIO` before opening an input.
++- **`src/ui/MainView.cpp`** - no VST3 folders to scan on Android; export dialog starts in D4WN's
++  own folder.
++- **Workflows** - `build.yml` builds the Android APK only (SDK/NDK via `sdkmanager`, gradle build,
++  `D4WN-<version>-android.apk` as artifact, attached to releases); `release.yml` only got the
++  matching comment.
++
++## Build it yourself
++
++Requirements: Linux (or macOS) with JDK 17, the Android SDK, CMake >= 3.22, git.
++
++```sh
++# 1. the pinned Tracktion Engine + its JUCE (same as the desktop build)
++tools/get_engine.sh deps/tracktion_engine
++
++# 2. SDK pieces the build needs (or install them in Android Studio's SDK manager)
++yes | sdkmanager --licenses
++sdkmanager "ndk;28.1.13356709" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
++
++# 3. the debug keystore the gradle project signs with (once)
++mkdir -p ~/.android && keytool -genkeypair -keystore ~/.android/debug.keystore \
++  -storepass android -keypass android -alias androiddebugkey -keyalg RSA \
++  -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
++
++# 4. build
++cd android && ./gradlew assembleRelease
++#    APK: app/build/outputs/apk/release/app-release.apk
++#    other ABIs:  ./gradlew assembleRelease -Pabis=arm64-v8a,armeabi-v7a
++#    engine somewhere else:  -PdawTeDir=/path/to/tracktion_engine
++```
++
++Install and run: `adb install -r app/build/outputs/apk/release/app-release.apk`.
++
++## Notes and limits of this first port
++
++- The UI is the desktop UI: touch works as mouse (tap = click, long-press = right-click), but the
++  layout still wants a tablet / large screen; phone-sized layout is future work.
++- No desktop plugins on Android (no VST3 host) - the built-in instruments, the ERROR KIT, the
++  master chain and everything else in the app are all there.
++- Songs are in the app's own folder (`files/D4WN`); use the system file picker (FILE > Open /
++  Save as ...) to move them in and out. Exports go to the folder you pick there.
++- The CI APK is signed with the Android **debug** key, fine for sideloading. For a Play Store /
++  public release, point `signingConfigs` in `android/app/build.gradle` at your own keystore and
++  bump `versionCode`.
++- OpenGL ES 3 is used for the smooth meters/playheads (`JUCE_ANDROID_GL_ES_VERSION_3_0`, set
++  automatically); SETUP > "Draw with the graphics card" / `D4WN_NO_GL=1` still switch it off.
+diff --git a/src/AudioInputs.h b/src/AudioInputs.h
+index 38211ba..28793dc 100644
+--- a/src/AudioInputs.h
++++ b/src/AudioInputs.h
+@@ -27,6 +27,10 @@ namespace d4wn::inputs
+     {
+         auto& storage = e.getPropertyStorage();
+         const bool on = wanted();
++       #if JUCE_ANDROID
++        if (on && ! RuntimePermissions::isGranted (RuntimePermissions::recordAudio))
++            RuntimePermissions::request (RuntimePermissions::recordAudio, [] (bool) {});   /* Android asks at runtime */
++       #endif
+         if (! on)
+             if (auto xml = storage.getXmlProperty (te::SettingID::audio_device_setup))
+             {
+@@ -47,6 +51,13 @@ namespace d4wn::inputs
+     inline bool ensure (te::Engine& e)
+     {
+         if (areOpen (e)) return false;
++       #if JUCE_ANDROID
++        if (! RuntimePermissions::isGranted (RuntimePermissions::recordAudio))
++        {
++            RuntimePermissions::request (RuntimePermissions::recordAudio, [] (bool) {});   /* asked again after the grant */
++            return false;
++        }
++       #endif
+         remember (true);
+         auto& dm = e.getDeviceManager().deviceManager;
+         auto setup = dm.getAudioDeviceSetup();
+diff --git a/src/Common.h b/src/Common.h
+index e2e7edb..f1fd4bb 100644
+--- a/src/Common.h
++++ b/src/Common.h
+@@ -12,15 +12,33 @@ namespace te = tracktion;
+ inline std::function<bool (const juce::KeyPress&)>& hostKeys() { static std::function<bool (const juce::KeyPress&)> f; return f; }
+ 
+ /* D4WN's own folder: settings, autosaves, samples, the default place for songs.
+-   Mac: in Music - Documents is a protected folder there, and every access would ask the user again and again. */
++   Mac: in Music - Documents is a protected folder there, and every access would ask the user again and again.
++   Android: the app-private folder - the shared Documents/Music need storage permissions an app
++   never gets on modern Android (scoped storage), and losing autosaves to that would be worse. */
+ inline juce::File d4wnHome()
+ {
+    #if JUCE_MAC
+     return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("D4WN");
++   #elif JUCE_ANDROID
++    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("D4WN");
+    #else
+     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("D4WN");
+    #endif
+ }
+ 
++/* Pump the message queue for a moment - the desktop's tests and dialogs wait for the app to catch up.
++   Android has no nested dispatch loop (JUCE's runDispatchLoopUntil is desktop-only): the app lives on
++   the system's own loop, so waiting is a no-op there. Only the desktop self-tests (--shot/--export/...)
++   use this; they never run on a phone. */
++inline bool d4wnPump (int millisecondsToRunFor)
++{
++   #if JUCE_ANDROID
++    ignoreUnused (millisecondsToRunFor);
++    return true;
++   #else
++    return juce::MessageManager::getInstance()->runDispatchLoopUntil (millisecondsToRunFor);
++   #endif
++}
++
+ /* the song that is open: the engine asks for it to send played keys to the armed track (live notes while REC runs) */
+ inline tracktion::engine::Edit*& focusedEdit() { static tracktion::engine::Edit* e = nullptr; return e; }
+diff --git a/src/Main.cpp b/src/Main.cpp
+index 92c283c..d227c17 100644
+--- a/src/Main.cpp
++++ b/src/Main.cpp
+@@ -87,6 +87,11 @@ public:
+         const String lastAudio = audioRecover ? audioMark.loadFileAsString().trim() : String();
+         audioMark.getParentDirectory().createDirectory();
+         audioMark.replaceWithText ("start");
++       #if JUCE_ANDROID
++        /* Android asks for the microphone at runtime - before an input opens, not at install time */
++        if (d4wn::inputs::wanted())
++            RuntimePermissions::request (RuntimePermissions::recordAudio, [] (bool) {});
++       #endif
+         struct Behaviour : te::EngineBehaviour
+         {
+             explicit Behaviour (bool r) : recover (r) {}
+@@ -197,8 +202,8 @@ public:
+                 }
+                 const auto start = Time::getMillisecondCounter();
+                 while (s.exporting() && Time::getMillisecondCounter() - start < 120000)
+-                    MessageManager::getInstance()->runDispatchLoopUntil (50);
+-                MessageManager::getInstance()->runDispatchLoopUntil (200);
++                    d4wnPump (50);
++                d4wnPump (200);
+                 AudioFormatManager fm; fm.registerBasicFormats();
+                 for (auto& f : dir.findChildFiles (File::findFiles, true, "*.wav"))
+                 {
+@@ -247,7 +252,11 @@ private:
+     {
+         explicit Window (te::Engine& e) : DocumentWindow (String (DAW_APP_NAME) + " " + DAW_VERSION, theme::BG, allButtons)
+         {
++           #if JUCE_ANDROID
++            setUsingNativeTitleBar (false);   /* the activity owns the screen: JUCE draws the frame itself */
++           #else
+             setUsingNativeTitleBar (true);
++           #endif
+             MainView::bootOnOpen() = true;   /* the start sequence only in the real window, never in shots or tests */
+             setContentOwned (new MainView (e), false);
+             MainView::bootOnOpen() = false;
+@@ -260,6 +269,7 @@ private:
+                 gl.setComponentPaintingEnabled (true);
+                 gl.attachTo (*getContentComponent());
+             }
++           #if ! JUCE_ANDROID
+             setResizable (true, false);
+             setResizeLimits (1100, 680, 10000, 10000);
+             /* a pleasant first size: at most 1600 x 960 and 85 % of the screen */
+@@ -274,11 +284,16 @@ private:
+                 if (getBounds().getIntersection (all).getWidth() < 300 || getWidth() < 1100 || getHeight() < 680)
+                     centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
+             }
++           #endif
+             setVisible (true);
++           #if JUCE_ANDROID
++            setFullScreen (true);   /* the phone owns the screen: fullscreen, no resize, no saved window state */
++           #else
+             /* in front of the folder it was started from (Windows keeps a new window behind it otherwise) */
+             Process::makeForegroundProcess();
+             toFront (true);
+             Timer::callAfterDelay (400, [sp = Component::SafePointer<Component> (this)] { if (sp != nullptr) { Process::makeForegroundProcess(); sp->toFront (true); } });
++           #endif
+             getContentComponent()->grabKeyboardFocus();
+             if (auto* mv = dynamic_cast<MainView*> (getContentComponent()))
+                 {
+@@ -443,12 +458,12 @@ private:
+             {
+                 auto& se = v.session;
+                 v.setView (2);
+-                MessageManager::getInstance()->runDispatchLoopUntil (100);
++                d4wnPump (100);
+                 if (auto* t = se.tracks()[1]) se.deleteTrack (t);
+                 int lit = 0;
+                 for (auto* c : CapButton::all()) lit += c->lit() ? 1 : 0;   /* before the mixer rebuilt itself */
+                 auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+-                MessageManager::getInstance()->runDispatchLoopUntil (200);
++                d4wnPump (200);
+                 std::printf ("delcheck: %d tracks left, %d lit\n", se.tracks().size(), lit);
+                 v.setView (args[2].getIntValue());
+             }
+@@ -460,7 +475,7 @@ private:
+                 for (int view : { 1, 0, 2, 4, 3, 1 })
+                 {
+                     v.setView (view);
+-                    MessageManager::getInstance()->runDispatchLoopUntil (60);
++                    d4wnPump (60);
+                     Array<Component::SafePointer<CapButton>> now;
+                     for (auto* c : CapButton::all()) if (shown (c)) now.add (c);
+                     for (auto& c : now)
+@@ -471,7 +486,7 @@ private:
+                         if (skipIt) continue;
+                         c->onClick();
+                         ++clicks;
+-                        MessageManager::getInstance()->runDispatchLoopUntil (15);
++                        d4wnPump (15);
+                         PopupMenu::dismissAllActiveMenus();
+                         if (auto* mm = ModalComponentManager::getInstance()) mm->cancelAllModalComponents();
+                         for (auto* b : CapButton::all()) ignoreUnused (b->lit());
+@@ -486,11 +501,11 @@ private:
+                 v.setView (1);
+                 auto* t = se.addTrack (nullptr);   /* earlier tests may have deleted tracks: a fresh one */
+                 se.selectTrack (t);
+-                MessageManager::getInstance()->runDispatchLoopUntil (300);
++                d4wnPump (300);
+                 expect (v.routingTest() == 0, "routing: OUT shows the group, then MASTER again");
+                 se.makeGroup ({ t }, "SYNTHS");
+                 se.selectTrack (t);
+-                MessageManager::getInstance()->runDispatchLoopUntil (400);
++                d4wnPump (400);
+                 auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                 PNGImageFormat png;
+                 FileOutputStream os (File ("/tmp/routing.png"));
+@@ -500,7 +515,7 @@ private:
+             if (args.contains ("male"))   /* D4WN as him: a picture of the inspector, then back to her */
+             {
+                 Hologram::setMale (true);
+-                MessageManager::getInstance()->runDispatchLoopUntil (300);
++                d4wnPump (300);
+                 auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                 PNGImageFormat png;
+                 FileOutputStream os (File ("/tmp/holo_male.png"));
+@@ -529,7 +544,7 @@ private:
+                 int spots = 0, steps = 0;
+                 for (int guard = 0; t->running() && guard < 40; ++guard)
+                 {
+-                    MessageManager::getInstance()->runDispatchLoopUntil (650);
++                    d4wnPump (650);
+                     if (! t->running()) break;
+                     const int i = t->step();
+                     ++steps;
+@@ -729,7 +744,7 @@ private:
+                         m->ringL[i] = b + a; m->ringR[i] = b + d;
+                     }
+                     m->ringPos = 0;
+-                    MessageManager::getInstance()->runDispatchLoopUntil (700);
++                    d4wnPump (700);
+                     bool on = false;
+                     for (auto* p : v.session.edit->getMasterPluginList()) on |= dynamic_cast<MonitorPlugin*> (p) != nullptr;
+                     expect (on, "CONTROL ROOM sits on the master");
+@@ -766,9 +781,9 @@ private:
+                 for (auto* c : dlg->getChildren()) if (auto* tv = dynamic_cast<TreeView*> (c)) tv->getRootItem()->getSubItem (0)->setOpen (true);
+                 Component holder; holder.setSize (760, 560); holder.addAndMakeVisible (*dlg); holder.addToDesktop (0); holder.setVisible (true);
+                #if JUCE_MODAL_LOOPS_PERMITTED
+-                MessageManager::getInstance()->runDispatchLoopUntil (300);
++                d4wnPump (300);
+                 for (auto* c : dlg->getChildren()) if (auto* tv = dynamic_cast<TreeView*> (c)) tv->getRootItem()->getSubItem (2)->setOpen (true);
+-                MessageManager::getInstance()->runDispatchLoopUntil (300);
++                d4wnPump (300);
+                #endif
+                 auto img = dlg->createComponentSnapshot (dlg->getLocalBounds(), true, 1.0f);
+                 PNGImageFormat png; FileOutputStream os (File ("/tmp/plugdlg.png")); os.setPosition (0); os.truncate(); png.writeImageToStream (img, os);
+@@ -790,12 +805,12 @@ private:
+             {
+                 auto ts = v.session.tracks();
+                 v.session.moveTrackNextTo (*ts.getLast(), *ts.getFirst(), false);
+-                MessageManager::getInstance()->runDispatchLoopUntil (100);
++                d4wnPump (100);
+                 StringArray n; for (auto* t : v.session.tracks()) n.add (t->getName());
+                 std::printf ("order after moving the last to the front: %s\n", n.joinIntoString (", ").toRawUTF8());
+                 ts = v.session.tracks();
+                 v.session.moveTrackNextTo (*ts.getFirst(), *ts.getLast(), true);
+-                MessageManager::getInstance()->runDispatchLoopUntil (100);
++                d4wnPump (100);
+                 n.clear(); for (auto* t : v.session.tracks()) n.add (t->getName());
+                 std::printf ("and the first behind the last: %s\n", n.joinIntoString (", ").toRawUTF8());
+             }
+@@ -847,7 +862,7 @@ private:
+                 expect (inLib.existsAsFile(), "the sample is kept in D4WN/Samples");
+                 /* a track deleted while the mixer, inspector and devices show it, then the views tick: no crash */
+                 if (auto* doomed = v.session.tracks()[1]) { v.session.selectTrack (doomed); v.session.deleteTrack (doomed); }
+-                for (int i = 0; i < 5; ++i) { MessageManager::getInstance()->runDispatchLoopUntil (60); v.session.surfaceTick(); }
++                for (int i = 0; i < 5; ++i) { d4wnPump (60); v.session.surfaceTick(); }
+                 std::printf ("delete: %d tracks left, views alive\n", v.session.tracks().size());
+                 /* undo: a knob turned, Ctrl+Z, back where it was */
+                 if (k2 != nullptr)
+@@ -1086,15 +1101,15 @@ private:
+             {
+                 /* PLAY twice: plays, then stops - also after a recording was punched out */
+                 auto& tr = v.session.edit->getTransport();
+-                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
++                v.session.togglePlay(); d4wnPump (300);
+                 const bool p1 = tr.isPlaying();
+-                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
++                v.session.togglePlay(); d4wnPump (300);
+                 const bool p2 = tr.isPlaying();
+-                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (200);
+-                v.session.toggleRecord(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+-                v.session.toggleRecord(); MessageManager::getInstance()->runDispatchLoopUntil (300);
++                v.session.togglePlay(); d4wnPump (200);
++                v.session.toggleRecord(); d4wnPump (300);
++                v.session.toggleRecord(); d4wnPump (300);
+                 const bool p3 = tr.isPlaying(), r3 = tr.isRecording();
+-                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
++                v.session.togglePlay(); d4wnPump (300);
+                 const bool p4 = tr.isPlaying();
+                 std::printf ("playtoggle: %d %d | after punch-out playing %d rec %d | then %d\n", p1, p2, p3, r3, p4);
+                 expect (p1 && ! p2 && ! p4, "PLAY toggles play and stop, also after REC punched out");
+@@ -1157,7 +1172,7 @@ private:
+                     arm.setWritingAutomation (true);
+                     v.session.surfaceTick();
+                     v.session.edit->getTransport().play (false);
+-                    MessageManager::getInstance()->runDispatchLoopUntil (400);
++                    d4wnPump (400);
+                     for (auto* tr : v.session.tracks())
+                         for (auto* pl : tr->pluginList.getPlugins())
+                             for (auto* prm : pl->getAutomatableParameters())
+@@ -1165,10 +1180,10 @@ private:
+                                 prm->parameterChangeGestureBegin();
+                                 prm->setParameter (prm->getCurrentValue() * 0.5f + 0.1f, sendNotification);
+                             }
+-                    MessageManager::getInstance()->runDispatchLoopUntil (400);
++                    d4wnPump (400);
+                     v.session.newSong();
+                     v.session.setupSong (Session::beats | Session::synths, Session::Mode::pro);
+-                    MessageManager::getInstance()->runDispatchLoopUntil (300);
++                    d4wnPump (300);
+                 }
+                 std::printf ("newwhilerec: survived\n");
+             }
+@@ -1212,17 +1227,17 @@ private:
+                 for (int i = v.session.tracks().size(); --i >= 0;)
+                     if (auto* c = dynamic_cast<te::MidiClip*> (v.session.tracks()[i]->getClips().getFirst())) { v.session.selectOnly (c); v.session.selectClip (c); break; }
+             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));
+-            MessageManager::getInstance()->runDispatchLoopUntil (200);
++            d4wnPump (200);
+             if (args.contains ("floatpanel"))   /* a 4AM in a window inside D4WN */
+             {
+                 if (auto* t = v.session.addTrack (nullptr))
+                     if (auto* p = instrumentOf (*t)) { if (floatPluginHook()) floatPluginHook() (p); }
+-                MessageManager::getInstance()->runDispatchLoopUntil (300);
++                d4wnPump (300);
+             }
+             if (args.contains ("keysdev"))   /* KEYS: the computer keyboard's virtual MIDI input exists and takes notes */
+             {
+                 v.session.setComputerKeys (true);
+-                MessageManager::getInstance()->runDispatchLoopUntil (600);   /* the engine adds the input a moment later */
++                d4wnPump (600);   /* the engine adds the input a moment later */
+                 bool found = false;
+                 for (auto& d : v.session.engine.getDeviceManager().getMidiInDevices()) if (d != nullptr && d->getName() == "D4WN KEYS") found = true;
+                 v.session.keysNote (60, true); v.session.keysNote (60, false);
+diff --git a/src/ui/MainView.cpp b/src/ui/MainView.cpp
+index d91d859..83addab 100644
+--- a/src/ui/MainView.cpp
++++ b/src/ui/MainView.cpp
+@@ -206,6 +206,8 @@ static FileSearchPath swtdFolders()
+    #elif JUCE_MAC
+     p.add (File ("~/Library/Audio/Plug-Ins/VST3/SWTDR34MZ"));
+     p.add (File ("/Library/Audio/Plug-Ins/VST3/SWTDR34MZ"));
++   #elif JUCE_ANDROID
++    /* no VST3 on Android - the SWTD plugins are desktop plugins, there is nothing to search */
+    #else
+     p.add (File ("~/.vst3/SWTDR34MZ"));
+    #endif
+@@ -235,6 +237,8 @@ static Array<File> looseSwtdPlugins()
+    #elif JUCE_MAC
+     roots.add (File ("~/Library/Audio/Plug-Ins/VST3"));
+     roots.add (File ("/Library/Audio/Plug-Ins/VST3"));
++   #elif JUCE_ANDROID
++    /* no VST3 on Android: no plugin folders to walk */
+    #else
+     roots.add (File ("~/.vst3"));
+     roots.add (File ("/usr/lib/vst3"));
+@@ -703,7 +707,11 @@ void MainView::saveSong (bool askName, std::function<void()> then)
+ void MainView::exportDialog (bool stems)
+ {
+     const auto name = session.isUntitled() ? String ("My song") : session.file.getFileNameWithoutExtension();
++   #if JUCE_ANDROID
++    const auto dir = d4wnHome();                 /* no shared Music folder on Android: D4WN's own folder */
++   #else
+     const auto dir = File::getSpecialLocation (File::userMusicDirectory).getChildFile ("D4WN");
++   #endif
+     dir.createDirectory();
+     if (stems)
+     {

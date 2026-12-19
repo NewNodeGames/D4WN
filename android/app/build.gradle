@@ -1,0 +1,97 @@
+apply plugin: 'com.android.application'
+
+// JUCE's Java glue is plain Java 8 source (the foojay resolver in settings.gradle fetches the toolchain).
+java.toolchain.languageVersion = JavaLanguageVersion.of(8)
+
+// The repository root - everything (JUCE, Tracktion Engine, D4WN) is built by the CMake project there.
+def repoRoot = rootProject.projectDir.parentFile
+
+// The Tracktion Engine checkout that carries JUCE: default deps/tracktion_engine (tools/get_engine.sh),
+// overridable with -PdawTeDir=/path/to/tracktion_engine. It is needed both for the native build
+// (-DDAW_TE_DIR) and for the JUCE Java sources listed further down.
+def teDir = (project.findProperty('dawTeDir') ?: new File(repoRoot, 'deps/tracktion_engine')).toString()
+def juceDir = new File(teDir, 'modules/juce')
+if (! juceDir.isDirectory())
+    throw new GradleException("JUCE not found at ${juceDir}\n" +
+        "Fetch the pinned engine first:  tools/get_engine.sh deps/tracktion_engine\n" +
+        "or point at an existing checkout:  -PdawTeDir=/path/to/tracktion_engine")
+
+// ABIs: arm64-v8a by default; widen with -Pabis=arm64-v8a,armeabi-v7a (or x86_64 for an emulator).
+def abiList = (project.findProperty('abis') ?: 'arm64-v8a').toString().split(',')*.trim()
+
+android {
+    compileSdk(35)
+    ndkVersion = "28.1.13356709"
+    namespace = "io.github.swtdr34mz.d4wn"
+
+    externalNativeBuild {
+        cmake {
+            path("CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
+    signingConfigs {
+        // The Android debug keystore - enough for CI artifacts and sideloading.
+        // Release signing: replace with your own keystore (see docs/ANDROID.md).
+        juceSigning {
+            storeFile(file("${System.properties['user.home']}${File.separator}.android${File.separator}debug.keystore"))
+            storePassword("android")
+            keyAlias("androiddebugkey")
+            keyPassword("android")
+            storeType("jks")
+        }
+    }
+
+    defaultConfig {
+        applicationId("io.github.swtdr34mz.d4wn")
+        minSdkVersion(26)      // AAudio (via Oboe) and android/font_matcher.h
+        targetSdkVersion(35)
+        versionCode(1)
+        versionName(new File(repoRoot, 'VERSION').text.trim())
+
+        ndk {
+            abiFilters(*abiList)
+        }
+
+        externalNativeBuild {
+            cmake {
+                arguments("-DANDROID_TOOLCHAIN=clang",
+                          "-DANDROID_STL=c++_static",
+                          "-DANDROID_CPP_FEATURES=exceptions rtti",
+                          "-DANDROID_ARM_NEON=TRUE",
+                          "-DDAW_TE_DIR=${teDir}")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable(true)
+            jniDebuggable(true)
+            signingConfig = signingConfigs.juceSigning
+        }
+        release {
+            debuggable(false)
+            jniDebuggable(false)
+            signingConfig = signingConfigs.juceSigning
+            minifyEnabled(false)
+        }
+    }
+
+    sourceSets {
+        // JUCE's Android Java glue (activity, app, virtual MIDI): the same set the JUCE
+        // DemoRunner Android project uses.
+        main.java.srcDirs += [
+            "${juceDir}/modules/juce_core/native/javacore/init",
+            "${juceDir}/modules/juce_core/native/javacore/app",
+            "${juceDir}/modules/juce_gui_basics/native/javaopt/app",
+            "${juceDir}/modules/juce_audio_devices/native/javaopt/app" ]
+    }
+
+    repositories {
+    }
+
+    dependencies {
+    }
+}

@@ -206,6 +206,8 @@ static FileSearchPath swtdFolders()
    #elif JUCE_MAC
     p.add (File ("~/Library/Audio/Plug-Ins/VST3/SWTDR34MZ"));
     p.add (File ("/Library/Audio/Plug-Ins/VST3/SWTDR34MZ"));
+   #elif JUCE_ANDROID
+    /* no VST3 on Android - the SWTD plugins are desktop plugins, there is nothing to search */
    #else
     p.add (File ("~/.vst3/SWTDR34MZ"));
    #endif
@@ -235,6 +237,8 @@ static Array<File> looseSwtdPlugins()
    #elif JUCE_MAC
     roots.add (File ("~/Library/Audio/Plug-Ins/VST3"));
     roots.add (File ("/Library/Audio/Plug-Ins/VST3"));
+   #elif JUCE_ANDROID
+    /* no VST3 on Android: no plugin folders to walk */
    #else
     roots.add (File ("~/.vst3"));
     roots.add (File ("/usr/lib/vst3"));
@@ -703,7 +707,11 @@ void MainView::saveSong (bool askName, std::function<void()> then)
 void MainView::exportDialog (bool stems)
 {
     const auto name = session.isUntitled() ? String ("My song") : session.file.getFileNameWithoutExtension();
+   #if JUCE_ANDROID
+    const auto dir = d4wnHome();                 /* no shared Music folder on Android: D4WN's own folder */
+   #else
     const auto dir = File::getSpecialLocation (File::userMusicDirectory).getChildFile ("D4WN");
+   #endif
     dir.createDirectory();
     if (stems)
     {

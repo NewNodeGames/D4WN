@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Android: D4WN builds and installs as an APK (android/ gradle project, NDK build of the same CMake tree; see docs/ANDROID.md). The CI workflows build only this APK - D4WN-<version>-android.apk, attached to releases. Songs and settings live in the app's own folder; the mic input asks for the Android permission at runtime; desktop plugins (VST3/AU/LV2) are not hosted on Android - every built-in SWTD instrument and effect is.
 
 ## 2.7
 - Mastering: LISTEN ON - hear your master on a phone speaker, earbuds, a laptop, in a car or a club (only while listening, never in the export)

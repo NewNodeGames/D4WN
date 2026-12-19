@@ -1,0 +1,7 @@
+// D4WN - Android Studio / gradle project. The native code is built by the CMake project at the
+// repository root (android/app/CMakeLists.txt adds it), this project only wraps the result into an APK.
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+rootProject.name = 'D4WN'
+include ':app'

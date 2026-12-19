@@ -87,6 +87,11 @@ public:
         const String lastAudio = audioRecover ? audioMark.loadFileAsString().trim() : String();
         audioMark.getParentDirectory().createDirectory();
         audioMark.replaceWithText ("start");
+       #if JUCE_ANDROID
+        /* Android asks for the microphone at runtime - before an input opens, not at install time */
+        if (d4wn::inputs::wanted())
+            RuntimePermissions::request (RuntimePermissions::recordAudio, [] (bool) {});
+       #endif
         struct Behaviour : te::EngineBehaviour
         {
             explicit Behaviour (bool r) : recover (r) {}
@@ -197,8 +202,8 @@ public:
                 }
                 const auto start = Time::getMillisecondCounter();
                 while (s.exporting() && Time::getMillisecondCounter() - start < 120000)
-                    MessageManager::getInstance()->runDispatchLoopUntil (50);
-                MessageManager::getInstance()->runDispatchLoopUntil (200);
+                    d4wnPump (50);
+                d4wnPump (200);
                 AudioFormatManager fm; fm.registerBasicFormats();
                 for (auto& f : dir.findChildFiles (File::findFiles, true, "*.wav"))
                 {
@@ -247,7 +252,11 @@ private:
     {
         explicit Window (te::Engine& e) : DocumentWindow (String (DAW_APP_NAME) + " " + DAW_VERSION, theme::BG, allButtons)
         {
+           #if JUCE_ANDROID
+            setUsingNativeTitleBar (false);   /* the activity owns the screen: JUCE draws the frame itself */
+           #else
             setUsingNativeTitleBar (true);
+           #endif
             MainView::bootOnOpen() = true;   /* the start sequence only in the real window, never in shots or tests */
             setContentOwned (new MainView (e), false);
             MainView::bootOnOpen() = false;
@@ -260,6 +269,7 @@ private:
                 gl.setComponentPaintingEnabled (true);
                 gl.attachTo (*getContentComponent());
             }
+           #if ! JUCE_ANDROID
             setResizable (true, false);
             setResizeLimits (1100, 680, 10000, 10000);
             /* a pleasant first size: at most 1600 x 960 and 85 % of the screen */
@@ -274,11 +284,16 @@ private:
                 if (getBounds().getIntersection (all).getWidth() < 300 || getWidth() < 1100 || getHeight() < 680)
                     centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
             }
+           #endif
             setVisible (true);
+           #if JUCE_ANDROID
+            setFullScreen (true);   /* the phone owns the screen: fullscreen, no resize, no saved window state */
+           #else
             /* in front of the folder it was started from (Windows keeps a new window behind it otherwise) */
             Process::makeForegroundProcess();
             toFront (true);
             Timer::callAfterDelay (400, [sp = Component::SafePointer<Component> (this)] { if (sp != nullptr) { Process::makeForegroundProcess(); sp->toFront (true); } });
+           #endif
             getContentComponent()->grabKeyboardFocus();
             if (auto* mv = dynamic_cast<MainView*> (getContentComponent()))
                 {
@@ -443,12 +458,12 @@ private:
             {
                 auto& se = v.session;
                 v.setView (2);
-                MessageManager::getInstance()->runDispatchLoopUntil (100);
+                d4wnPump (100);
                 if (auto* t = se.tracks()[1]) se.deleteTrack (t);
                 int lit = 0;
                 for (auto* c : CapButton::all()) lit += c->lit() ? 1 : 0;   /* before the mixer rebuilt itself */
                 auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
-                MessageManager::getInstance()->runDispatchLoopUntil (200);
+                d4wnPump (200);
                 std::printf ("delcheck: %d tracks left, %d lit\n", se.tracks().size(), lit);
                 v.setView (args[2].getIntValue());
             }
@@ -460,7 +475,7 @@ private:
                 for (int view : { 1, 0, 2, 4, 3, 1 })
                 {
                     v.setView (view);
-                    MessageManager::getInstance()->runDispatchLoopUntil (60);
+                    d4wnPump (60);
                     Array<Component::SafePointer<CapButton>> now;
                     for (auto* c : CapButton::all()) if (shown (c)) now.add (c);
                     for (auto& c : now)
@@ -471,7 +486,7 @@ private:
                         if (skipIt) continue;
                         c->onClick();
                         ++clicks;
-                        MessageManager::getInstance()->runDispatchLoopUntil (15);
+                        d4wnPump (15);
                         PopupMenu::dismissAllActiveMenus();
                         if (auto* mm = ModalComponentManager::getInstance()) mm->cancelAllModalComponents();
                         for (auto* b : CapButton::all()) ignoreUnused (b->lit());
@@ -486,11 +501,11 @@ private:
                 v.setView (1);
                 auto* t = se.addTrack (nullptr);   /* earlier tests may have deleted tracks: a fresh one */
                 se.selectTrack (t);
-                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                d4wnPump (300);
                 expect (v.routingTest() == 0, "routing: OUT shows the group, then MASTER again");
                 se.makeGroup ({ t }, "SYNTHS");
                 se.selectTrack (t);
-                MessageManager::getInstance()->runDispatchLoopUntil (400);
+                d4wnPump (400);
                 auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
                 PNGImageFormat png;
                 FileOutputStream os (File ("/tmp/routing.png"));
@@ -500,7 +515,7 @@ private:
             if (args.contains ("male"))   /* D4WN as him: a picture of the inspector, then back to her */
             {
                 Hologram::setMale (true);
-                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                d4wnPump (300);
                 auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
                 PNGImageFormat png;
                 FileOutputStream os (File ("/tmp/holo_male.png"));
@@ -529,7 +544,7 @@ private:
                 int spots = 0, steps = 0;
                 for (int guard = 0; t->running() && guard < 40; ++guard)
                 {
-                    MessageManager::getInstance()->runDispatchLoopUntil (650);
+                    d4wnPump (650);
                     if (! t->running()) break;
                     const int i = t->step();
                     ++steps;
@@ -729,7 +744,7 @@ private:
                         m->ringL[i] = b + a; m->ringR[i] = b + d;
                     }
                     m->ringPos = 0;
-                    MessageManager::getInstance()->runDispatchLoopUntil (700);
+                    d4wnPump (700);
                     bool on = false;
                     for (auto* p : v.session.edit->getMasterPluginList()) on |= dynamic_cast<MonitorPlugin*> (p) != nullptr;
                     expect (on, "CONTROL ROOM sits on the master");
@@ -766,9 +781,9 @@ private:
                 for (auto* c : dlg->getChildren()) if (auto* tv = dynamic_cast<TreeView*> (c)) tv->getRootItem()->getSubItem (0)->setOpen (true);
                 Component holder; holder.setSize (760, 560); holder.addAndMakeVisible (*dlg); holder.addToDesktop (0); holder.setVisible (true);
                #if JUCE_MODAL_LOOPS_PERMITTED
-                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                d4wnPump (300);
                 for (auto* c : dlg->getChildren()) if (auto* tv = dynamic_cast<TreeView*> (c)) tv->getRootItem()->getSubItem (2)->setOpen (true);
-                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                d4wnPump (300);
                #endif
                 auto img = dlg->createComponentSnapshot (dlg->getLocalBounds(), true, 1.0f);
                 PNGImageFormat png; FileOutputStream os (File ("/tmp/plugdlg.png")); os.setPosition (0); os.truncate(); png.writeImageToStream (img, os);
@@ -790,12 +805,12 @@ private:
             {
                 auto ts = v.session.tracks();
                 v.session.moveTrackNextTo (*ts.getLast(), *ts.getFirst(), false);
-                MessageManager::getInstance()->runDispatchLoopUntil (100);
+                d4wnPump (100);
                 StringArray n; for (auto* t : v.session.tracks()) n.add (t->getName());
                 std::printf ("order after moving the last to the front: %s\n", n.joinIntoString (", ").toRawUTF8());
                 ts = v.session.tracks();
                 v.session.moveTrackNextTo (*ts.getFirst(), *ts.getLast(), true);
-                MessageManager::getInstance()->runDispatchLoopUntil (100);
+                d4wnPump (100);
                 n.clear(); for (auto* t : v.session.tracks()) n.add (t->getName());
                 std::printf ("and the first behind the last: %s\n", n.joinIntoString (", ").toRawUTF8());
             }
@@ -847,7 +862,7 @@ private:
                 expect (inLib.existsAsFile(), "the sample is kept in D4WN/Samples");
                 /* a track deleted while the mixer, inspector and devices show it, then the views tick: no crash */
                 if (auto* doomed = v.session.tracks()[1]) { v.session.selectTrack (doomed); v.session.deleteTrack (doomed); }
-                for (int i = 0; i < 5; ++i) { MessageManager::getInstance()->runDispatchLoopUntil (60); v.session.surfaceTick(); }
+                for (int i = 0; i < 5; ++i) { d4wnPump (60); v.session.surfaceTick(); }
                 std::printf ("delete: %d tracks left, views alive\n", v.session.tracks().size());
                 /* undo: a knob turned, Ctrl+Z, back where it was */
                 if (k2 != nullptr)
@@ -1086,15 +1101,15 @@ private:
             {
                 /* PLAY twice: plays, then stops - also after a recording was punched out */
                 auto& tr = v.session.edit->getTransport();
-                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                v.session.togglePlay(); d4wnPump (300);
                 const bool p1 = tr.isPlaying();
-                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                v.session.togglePlay(); d4wnPump (300);
                 const bool p2 = tr.isPlaying();
-                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (200);
-                v.session.toggleRecord(); MessageManager::getInstance()->runDispatchLoopUntil (300);
-                v.session.toggleRecord(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                v.session.togglePlay(); d4wnPump (200);
+                v.session.toggleRecord(); d4wnPump (300);
+                v.session.toggleRecord(); d4wnPump (300);
                 const bool p3 = tr.isPlaying(), r3 = tr.isRecording();
-                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                v.session.togglePlay(); d4wnPump (300);
                 const bool p4 = tr.isPlaying();
                 std::printf ("playtoggle: %d %d | after punch-out playing %d rec %d | then %d\n", p1, p2, p3, r3, p4);
                 expect (p1 && ! p2 && ! p4, "PLAY toggles play and stop, also after REC punched out");
@@ -1157,7 +1172,7 @@ private:
                     arm.setWritingAutomation (true);
                     v.session.surfaceTick();
                     v.session.edit->getTransport().play (false);
-                    MessageManager::getInstance()->runDispatchLoopUntil (400);
+                    d4wnPump (400);
                     for (auto* tr : v.session.tracks())
                         for (auto* pl : tr->pluginList.getPlugins())
                             for (auto* prm : pl->getAutomatableParameters())
@@ -1165,10 +1180,10 @@ private:
                                 prm->parameterChangeGestureBegin();
                                 prm->setParameter (prm->getCurrentValue() * 0.5f + 0.1f, sendNotification);
                             }
-                    MessageManager::getInstance()->runDispatchLoopUntil (400);
+                    d4wnPump (400);
                     v.session.newSong();
                     v.session.setupSong (Session::beats | Session::synths, Session::Mode::pro);
-                    MessageManager::getInstance()->runDispatchLoopUntil (300);
+                    d4wnPump (300);
                 }
                 std::printf ("newwhilerec: survived\n");
             }
@@ -1212,17 +1227,17 @@ private:
                 for (int i = v.session.tracks().size(); --i >= 0;)
                     if (auto* c = dynamic_cast<te::MidiClip*> (v.session.tracks()[i]->getClips().getFirst())) { v.session.selectOnly (c); v.session.selectClip (c); break; }
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));
-            MessageManager::getInstance()->runDispatchLoopUntil (200);
+            d4wnPump (200);
             if (args.contains ("floatpanel"))   /* a 4AM in a window inside D4WN */
             {
                 if (auto* t = v.session.addTrack (nullptr))
                     if (auto* p = instrumentOf (*t)) { if (floatPluginHook()) floatPluginHook() (p); }
-                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                d4wnPump (300);
             }
             if (args.contains ("keysdev"))   /* KEYS: the computer keyboard's virtual MIDI input exists and takes notes */
             {
                 v.session.setComputerKeys (true);
-                MessageManager::getInstance()->runDispatchLoopUntil (600);   /* the engine adds the input a moment later */
+                d4wnPump (600);   /* the engine adds the input a moment later */
                 bool found = false;
                 for (auto& d : v.session.engine.getDeviceManager().getMidiInDevices()) if (d != nullptr && d->getName() == "D4WN KEYS") found = true;
                 v.session.keysNote (60, true); v.session.keysNote (60, false);

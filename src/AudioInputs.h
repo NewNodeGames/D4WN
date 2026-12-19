@@ -27,6 +27,10 @@ namespace d4wn::inputs
     {
         auto& storage = e.getPropertyStorage();
         const bool on = wanted();
+       #if JUCE_ANDROID
+        if (on && ! RuntimePermissions::isGranted (RuntimePermissions::recordAudio))
+            RuntimePermissions::request (RuntimePermissions::recordAudio, [] (bool) {});   /* Android asks at runtime */
+       #endif
         if (! on)
             if (auto xml = storage.getXmlProperty (te::SettingID::audio_device_setup))
             {
@@ -47,6 +51,13 @@ namespace d4wn::inputs
     inline bool ensure (te::Engine& e)
     {
         if (areOpen (e)) return false;
+       #if JUCE_ANDROID
+        if (! RuntimePermissions::isGranted (RuntimePermissions::recordAudio))
+        {
+            RuntimePermissions::request (RuntimePermissions::recordAudio, [] (bool) {});   /* asked again after the grant */
+            return false;
+        }
+       #endif
         remember (true);
         auto& dm = e.getDeviceManager().deviceManager;
         auto setup = dm.getAudioDeviceSetup();

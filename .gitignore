@@ -2,3 +2,5 @@ build/
 deps/
 shots/
 *.d4wn
+.gradle/
+local.properties
