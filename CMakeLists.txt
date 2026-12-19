@@ -33,6 +33,18 @@ if(NOT DAW_TE_DIR)
     FetchContent_MakeAvailable(tracktion)
     set(DAW_TE_DIR ${tracktion_SOURCE_DIR})
 endif()
+# Android: JuceActivity.onResume()/onNewIntent() call the natives appOnResume/appNewIntent, which
+# JUCE compiles only inside juce_gui_basics (juce_Windowing_android.cpp) when BOTH of these are
+# defined - without them the APK dies with UnsatisfiedLinkError on the first resume (the documented
+# JUCE launch crash, forum.juce.com/t/46643). The value must be a quoted string: DECLARE_JNI_CLASS
+# passes it to JNIClassBase as a C string literal, like every other DECLARE_JNI_CLASS call site.
+# Directory scope BEFORE add_subdirectory(): PRIVATE defines on the app target never reach the juce
+# module targets' sources - that is exactly why the previous attempt still crashed on resume.
+if(ANDROID)
+    add_compile_definitions(
+        JUCE_PUSH_NOTIFICATIONS=1
+        JUCE_PUSH_NOTIFICATIONS_ACTIVITY=\"com/rmsl/juce/JuceActivity\")
+endif()
 add_subdirectory(${DAW_TE_DIR}/modules/juce juce)
 add_subdirectory(${DAW_TE_DIR}/modules tracktion)
 
@@ -106,16 +118,6 @@ target_compile_definitions(SwtdDaw PRIVATE
     TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1
     $<$<PLATFORM_ID:Windows>:JUCE_ASIO=1>
     $<$<PLATFORM_ID:Windows>:JUCE_ASIO_DEBUGGING=1>)   # every ASIO open/close step goes to d4wn.log (driver crashes)
-# Android: JuceActivity.onResume()/onNewIntent() call the natives appOnResume/appNewIntent, which
-# JUCE compiles only when BOTH of these are defined (juce_Windowing_android.cpp) - without them the
-# APK dies with UnsatisfiedLinkError on the first resume (the documented JUCE launch crash,
-# forum.juce.com/t/46643). The value must be a quoted string: DECLARE_JNI_CLASS passes it straight
-# to JNIClassBase as a C string literal, exactly like every other DECLARE_JNI_CLASS call site.
-if(ANDROID)
-    target_compile_definitions(SwtdDaw PRIVATE
-        JUCE_PUSH_NOTIFICATIONS=1
-        JUCE_PUSH_NOTIFICATIONS_ACTIVITY=\"com/rmsl/juce/JuceActivity\")
-endif()
 # ASIO on Windows: small buffers with any audio interface (Steinberg ASIO SDK headers, GPLv3 option)
 if(WIN32)
     target_include_directories(SwtdDaw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/asiosdk)
