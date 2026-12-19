@@ -75,6 +75,17 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+      # AGP calls the SDK's ninja with no -j flag, so it starts one compiler per core (4 here);
+      # the big JUCE unity files can take gigabytes each and both runs after the FreeType fix died
+      # mid-compile after 4-6 minutes (253 s / 351 s). Two at a time keeps the 16 GB runner safe.
+      - name: Cap ninja parallelism (runner memory)
+        run: |
+          N="$ANDROID_HOME/cmake/3.22.1/bin/ninja"
+          if [ -f "$N" ] && [ ! -f "$N.real" ]; then
+            mv "$N" "$N.real"
+            printf '#!/bin/sh\nexec "%s.real" -j2 "$@"\n' "$N" > "$N"
+            chmod +x "$N"
+          fi
       - name: Build the APK
         working-directory: android
         run: |
