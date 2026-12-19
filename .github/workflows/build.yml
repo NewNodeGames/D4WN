@@ -1,10 +1,10 @@
 name: build
-# Linux and Windows on every push and PR; the Mac only for releases, manual runs and PRs labelled "mac".
+# Android only: one NDK cross-build of the same CMake project on the Linux runner, wrapped into an
+# APK by the gradle project in android/ - on every push and PR, on releases, and by hand.
 on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
   release:
     types: [published]
   workflow_dispatch:
@@ -21,102 +21,65 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON((github.event_name == 'release' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || contains(github.event.pull_request.labels.*.name, 'mac')) && '[{"os":"ubuntu-24.04","name":"linux"},{"os":"windows-2022","name":"windows"},{"os":"macos-15","name":"mac"}]' || '[{"os":"ubuntu-24.04","name":"linux"},{"os":"windows-2022","name":"windows"}]') }}
-    runs-on: ${{ matrix.os }}
+  android:
+    # the same CMake project, cross-built with the NDK and wrapped into an APK by android/ (gradle)
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Linux packages
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libasound2-dev libfreetype6-dev libfontconfig1-dev libxrandr-dev libxinerama-dev \
-            libxcursor-dev libxi-dev libxcomposite-dev libxext-dev libxrender-dev libgl1-mesa-dev xvfb
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Cache Tracktion Engine
+        uses: actions/cache@v4
+        with:
+          path: deps/tracktion_engine
+          key: tracktion-${{ hashFiles('tools/get_engine.sh') }}
       - name: Tracktion Engine
-        shell: bash
         run: tools/get_engine.sh deps/tracktion_engine
-      - name: Configure
-        shell: bash
+      - name: Cache Android NDK and CMake
+        uses: actions/cache@v4
+        with:
+          # where the ubuntu-24.04 runner keeps the SDK (ANDROID_HOME)
+          path: |
+            /usr/local/lib/android/sdk/ndk/28.1.13356709
+            /usr/local/lib/android/sdk/cmake/3.22.1
+          key: android-sdk-ndk-28.1.13356709-cmake-3.22.1
+      - name: Android SDK packages
         run: |
-          EXTRA=""
-          if [ "${{ runner.os }}" = "macOS" ]; then EXTRA="-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"; fi
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDAW_TE_DIR=$PWD/deps/tracktion_engine $EXTRA
-      - name: Build
-        run: cmake --build build --config Release --parallel 4
-      - name: Tests
-        run: ctest --test-dir build -C Release --output-on-failure
-      - name: Screenshots and render test (Linux)
-        if: runner.os == 'Linux'
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SM" ] || SM=sdkmanager
+          yes | "$SM" --licenses >/dev/null || true
+          # install only what is missing (the runner image carries some of it already)
+          [ -d "$ANDROID_HOME/ndk/28.1.13356709" ]       || "$SM" --install "ndk;28.1.13356709"
+          [ -d "$ANDROID_HOME/cmake/3.22.1" ]            || "$SM" --install "cmake;3.22.1"
+          [ -d "$ANDROID_HOME/platforms/android-35" ]    || "$SM" --install "platforms;android-35"
+          [ -d "$ANDROID_HOME/build-tools/35.0.0" ]      || "$SM" --install "build-tools;35.0.0"
+      - name: Signing keystore (the Android debug key every local machine has)
         run: |
-          mkdir -p shots && cd shots
-          for v in 0 1 2 3; do timeout 120 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --shot view$v.png $v 1600 960 select; done
-          timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --render builtin render.wav
-          ls -la
-      - name: Start test (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
+          mkdir -p "$HOME/.android"
+          [ -f "$HOME/.android/debug.keystore" ] || keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Build the APK
+        working-directory: android
         run: |
-          $exe = "build/SwtdDaw_artefacts/Release/D4WN.exe"
-          & $exe --shot "$PWD/winshot.png" 1 1600 960 x | Out-Host
-          "shot exit: $LASTEXITCODE"
-          $env:D4WN_SMOKE = "12"
-          $p = Start-Process -FilePath $exe -PassThru -NoNewWindow
-          if (-not $p.WaitForExit(90000)) { "still running after 90 s"; $p.Kill() }
-          "start exit: $($p.ExitCode)"
-          $crash = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "D4WN/crash.txt"
-          if (Test-Path $crash) { Get-Content $crash; exit 1 }
-          if ($p.ExitCode -ne 0) { exit 1 }
-      - name: Start test (Mac, Linux)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          # the real start, as a user gets it: a fresh machine, the window open for 12 s, then quit on its own
-          if [ "$RUNNER_OS" = macOS ]; then B=build/SwtdDaw_artefacts/Release/D4WN.app/Contents/MacOS/D4WN; RUN=""; else B=build/SwtdDaw_artefacts/Release/D4WN; RUN="xvfb-run -a"; fi
-          rm -f "$HOME/Documents/D4WN/crash.txt"
-          set +e
-          # (macOS has no timeout command: a watchdog kills it after 120 s)
-          D4WN_SMOKE=12 $RUN "$B" > start.log 2>&1 & pid=$!
-          ( sleep 120; kill $pid 2>/dev/null ) & dog=$!
-          wait $pid; code=$?
-          kill $dog 2>/dev/null || true
-          set -e
-          grep -E "smoke|CRASH" start.log || true
-          echo "start exit: $code"
-          if [ -f "$HOME/Documents/D4WN/crash.txt" ]; then cat "$HOME/Documents/D4WN/crash.txt"; exit 1; fi
-          [ $code -eq 0 ]
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease -PdawTeDir="$GITHUB_WORKSPACE/deps/tracktion_engine"
       - name: Package
-        shell: bash
         run: |
           V=$(cat VERSION)
           mkdir -p dist
-          A=build/SwtdDaw_artefacts/Release
-          case "${{ runner.os }}" in
-            Windows) (cd "$A" && 7z a -tzip "$GITHUB_WORKSPACE/dist/D4WN-$V-windows.zip" D4WN.exe >/dev/null)
-                     ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
-                     [ -f "$ISCC" ] || { choco install innosetup -y --no-progress >/dev/null; }
-                     "$ISCC" //Q "//DV=$V" "//DSRC=$(cygpath -w "$PWD/$A")" "//DOUT=$(cygpath -w "$PWD/dist")" packaging/d4wn.iss
-                     # the installer must really install: silent into a test folder, D4WN.exe has to be there
-                     T=$(cygpath -u "$RUNNER_TEMP")/d4wn-inst
-                     ./dist/D4WN-$V-windows-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //CURRENTUSER "//DIR=$(cygpath -w "$T")"
-                     for i in $(seq 1 30); do [ -f "$T/D4WN.exe" ] && break; sleep 2; done
-                     test -f "$T/D4WN.exe" && echo "installer: ok" ;;
-            macOS)   # a real (ad-hoc) signature over the whole app, so macOS remembers "allow access" and the mic answer
-                     # (the linker's signature does not cover the bundle: macOS asked again at every start and every scan)
-                     codesign --force --deep --sign - --identifier io.github.swtdr34mz.d4wn "$A/D4WN.app"
-                     codesign --verify --deep --strict "$A/D4WN.app" && echo "signature: ok"
-                     pkgbuild --component "$A/D4WN.app" --install-location /Applications --identifier com.swtdr34mz.d4wn --version "$V" "dist/D4WN-$V-mac.pkg"
-                     (cd "$A" && ditto -c -k --keepParent D4WN.app "$GITHUB_WORKSPACE/dist/D4WN-$V-mac.zip") ;;
-            Linux)   tar -czf "dist/D4WN-$V-linux.tar.gz" -C "$A" D4WN
-                     # a .deb: D4WN in the app menu, removable like any program
-                     P=$RUNNER_TEMP/deb; mkdir -p $P/DEBIAN $P/usr/bin $P/usr/share/applications $P/usr/share/icons/hicolor/512x512/apps
-                     cp "$A/D4WN" $P/usr/bin/d4wn; cp resources/d4wn-icon.png $P/usr/share/icons/hicolor/512x512/apps/d4wn.png
-                     printf '[Desktop Entry]\nType=Application\nName=D4WN\nComment=The DAW - every SWTD synth built in\nExec=d4wn\nIcon=d4wn\nCategories=AudioVideo;Audio;Music;\n' > $P/usr/share/applications/d4wn.desktop
-                     printf 'Package: d4wn\nVersion: %s\nArchitecture: amd64\nMaintainer: SWTDR34MZ <swtdr34mz@gmail.com>\nDepends: libasound2 | libasound2t64, libfreetype6, libcurl4 | libcurl4t64\nDescription: D4WN, a free DAW with every SWTD synth built in\n' "$V" > $P/DEBIAN/control
-                     dpkg-deb --build --root-owner-group $P "dist/D4WN-$V-linux-amd64.deb" ;;
-          esac
+          APK=$(find android/app/build/outputs/apk -name '*.apk' | head -n 1)
+          if [ -z "$APK" ]; then echo "no APK produced"; find android/app/build/outputs -type f; exit 1; fi
+          cp "$APK" "dist/D4WN-$V-android.apk"
           ls -la dist
       - name: Attach to the release
         if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
@@ -125,16 +88,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ github.event.inputs.release_tag || github.event.release.tag_name || github.ref_name }}" dist/* --clobber
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows'
         with:
-          name: D4WN-windows-pdb
-          path: build/SwtdDaw_artefacts/Release/*.pdb
-          retention-days: 30
-      - uses: actions/upload-artifact@v4
-        with:
-          name: D4WN-${{ matrix.name }}
-          path: |
-            build/SwtdDaw_artefacts/Release/
-            shots/
-            dist/
-          if-no-files-found: warn
+          name: D4WN-android
+          path: dist/
+          if-no-files-found: error
