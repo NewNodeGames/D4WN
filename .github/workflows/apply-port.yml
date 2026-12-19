@@ -1,0 +1,31 @@
+name: apply-port
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract the port from the zip
+        run: |
+          unzip -o -q D4WN-android.zip -d /tmp/port
+          cp -a /tmp/port/D4WN/. .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f D4WN-android.zip
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Already applied - nothing to commit"
+          else
+            git commit -m "Apply the Android port"
+            git push
+          fi
+      - name: Start the Android build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run build.yml --ref "${{ github.ref_name }}"
